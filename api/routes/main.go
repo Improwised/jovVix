@@ -132,6 +132,11 @@ func Setup(app *fiber.App, goqu *goqu.Database, logger *zap.Logger, config confi
 		return err
 	}
 
+	err = setupConsentController(v1, goqu, logger, middleware, config)
+	if err != nil {
+		return err
+	}
+
 	return nil
 }
 
@@ -393,6 +398,24 @@ func setupUserPlayedQuizeController(v1 fiber.Router, goqu *goqu.Database, logger
 	userRouter.Get("/", middlewares.KratosAuthenticated, userPlayedQuizeController.ListUserPlayedQuizes)
 	userRouter.Get(fmt.Sprintf("/:%s", constants.UserPlayedQuizId), userPlayedQuizeController.ListUserPlayedQuizesWithQuestionById)
 	userRouter.Post(fmt.Sprintf("/:%s", constants.QuizSessionInvitationCode), middlewares.Authenticated, userPlayedQuizeController.PlayedQuizValidation)
+	return nil
+}
+
+func setupConsentController(v1 fiber.Router, goqu *goqu.Database, logger *zap.Logger, middleware middlewares.Middleware, config config.AppConfig) error {
+	consentController, err := controller.NewConsentController(goqu, logger, config)
+	if err != nil {
+		return err
+	}
+
+	// Config route is ALWAYS registered (public, no auth).
+	v1.Get("/consents/config", consentController.GetConsentConfig)
+
+	// Status and give routes are only registered when flow is enabled.
+	if config.Consent.Enabled() {
+		v1.Get("/consents/status", middleware.Authenticated, consentController.GetConsentStatus)
+		v1.Post("/consents", middleware.Authenticated, consentController.GiveConsent)
+	}
+
 	return nil
 }
 

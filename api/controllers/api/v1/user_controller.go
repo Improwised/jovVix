@@ -126,13 +126,30 @@ func (ctrl *UserController) CreateGuestUser(c *fiber.Ctx) error {
 		return utils.JSONError(c, http.StatusBadRequest, "please provide username and avatar name")
 	}
 
+	// When consent flow is enabled, require consent=true query param.
+	if ctrl.config.Consent.Enabled() {
+		consent := c.Query("consent")
+		if consent != "true" {
+			return utils.JSONError(c, http.StatusBadRequest, "consent_required")
+		}
+	}
+
 	userObj := models.User{
 		FirstName: username,
 		Username:  username,
 		Roles:     "user",
 		ImageKey:  avatarName,
 	}
-	user, err := ctrl.userModel.InsertUser(userObj)
+
+	// Choose insert function based on consent flow state.
+	insertFn := func(u models.User) (models.User, error) {
+		if ctrl.config.Consent.Enabled() {
+			return ctrl.userModel.InsertUserWithConsent(u, ctrl.config.Consent.PolicyVersion, "join")
+		}
+		return ctrl.userModel.InsertUser(u)
+	}
+
+	user, err := insertFn(userObj)
 	if err != nil {
 		pqErr, ok := quizUtilsHelper.ConvertType[*pq.Error](err)
 		retrying := 0
@@ -154,7 +171,7 @@ func (ctrl *UserController) CreateGuestUser(c *fiber.Ctx) error {
 					break
 				} else {
 					user.Username = quizUtilsHelper.GenerateNewStringHavingSuffixName(user.Username, 5, 12)
-					user, err = ctrl.userModel.InsertUser(user)
+					user, err = insertFn(user)
 					if err != nil {
 						retrying++
 					} else {

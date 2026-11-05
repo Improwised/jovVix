@@ -129,6 +129,51 @@ func (model *UserModel) InsertKratosUser(user User) error {
 	return nil
 }
 
+// InsertUserWithConsent creates a user and a consent "given" row in one transaction.
+// Each call generates new xids and uses its own transaction, so it is safe for retry loops.
+// The user insert uses the exact same columns and defaults as InsertUser.
+func (model *UserModel) InsertUserWithConsent(user User, consentVersion, channel string) (User, error) {
+	user.ID = xid.New().String()
+
+	tx, err := model.db.Begin()
+	if err != nil {
+		return user, err
+	}
+	defer tx.Rollback() // no-op if committed
+
+	_, err = tx.Insert(UserTable).Rows(
+		goqu.Record{
+			"id":         user.ID,
+			"first_name": user.FirstName,
+			"last_name":  user.LastName,
+			"email":      user.Email,
+			"password":   user.Password,
+			"roles":      user.Roles,
+			"username":   user.Username,
+			"img_key":    user.ImageKey,
+		},
+	).Executor().Exec()
+	if err != nil {
+		return user, err
+	}
+
+	_, err = tx.Insert(ConsentRecordsTable).Rows(
+		goqu.Record{
+			"id":             xid.New().String(),
+			"user_id":        user.ID,
+			"purpose":        "terms_and_privacy",
+			"policy_version": consentVersion,
+			"action":         "given",
+			"channel":        channel,
+		},
+	).Executor().Exec()
+	if err != nil {
+		return user, err
+	}
+
+	return user, tx.Commit()
+}
+
 func (model *UserModel) CountUsers() (int64, error) {
 	return model.db.From(UserTable).Count()
 }
