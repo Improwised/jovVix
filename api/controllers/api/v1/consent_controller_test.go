@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Improwised/jovvix/api/config"
+	"github.com/Improwised/jovvix/api/constants"
 	"github.com/Improwised/jovvix/api/models"
 	goqu "github.com/doug-martin/goqu/v9"
 	_ "github.com/doug-martin/goqu/v9/dialect/sqlite3"
@@ -190,12 +191,16 @@ func newTestApp(t *testing.T, db *goqu.Database, flowEnabled bool) (*fiber.App, 
 	if flowEnabled {
 		app.Get("/consents/status", func(c *fiber.Ctx) error {
 			// Simulate Authenticated middleware setting ContextUid.
-			c.Locals("userId", c.Query("uid"))
+			c.Locals(constants.ContextUid, c.Query("uid"))
 			return ctrl.GetConsentStatus(c)
 		})
 		app.Post("/consents", func(c *fiber.Ctx) error {
-			c.Locals("userId", c.Query("uid"))
+			c.Locals(constants.ContextUid, c.Query("uid"))
 			return ctrl.GiveConsent(c)
+		})
+		app.Post("/consents/withdraw", func(c *fiber.Ctx) error {
+			c.Locals(constants.ContextUid, c.Query("uid"))
+			return ctrl.WithdrawConsent(c)
 		})
 	}
 
@@ -532,4 +537,75 @@ func TestCreateGuestUserRetryTakesUniqueUsername(t *testing.T) {
 	require.NotNil(t, record)
 	require.Equal(t, "given", record.Action)
 	require.Equal(t, "join", record.Channel)
+}
+
+// ---------- Withdraw consent tests ----------
+
+func TestWithdrawConsentNoPriorConsent(t *testing.T) {
+	db := newTestDB(t)
+	app, _ := newTestApp(t, db, true)
+	uid := xid.New().String()
+	req := httptest.NewRequest(http.MethodPost, "/consents/withdraw?uid="+uid, nil)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := app.Test(req)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	model := models.InitConsentRecordModel(db, zap.NewNop())
+	record, err := model.LatestRecord(uid, "terms_and_privacy")
+	require.NoError(t, err)
+	require.NotNil(t, record)
+	require.Equal(t, "withdrawn", record.Action)
+	require.Equal(t, "settings", record.Channel)
+}
+
+func TestWithdrawConsentOverridesGiven(t *testing.T) {
+	db := newTestDB(t)
+	app, _ := newTestApp(t, db, true)
+	uid := xid.New().String()
+	body := `{"channel":"gate"}`
+	req := httptest.NewRequest(http.MethodPost, "/consents?uid="+uid, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := app.Test(req)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+
+	req2 := httptest.NewRequest(http.MethodPost, "/consents/withdraw?uid="+uid, nil)
+	req2.Header.Set("Content-Type", "application/json")
+	resp2, err := app.Test(req2)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, resp2.StatusCode)
+
+	model := models.InitConsentRecordModel(db, zap.NewNop())
+	record, err := model.LatestRecord(uid, "terms_and_privacy")
+	require.NoError(t, err)
+	require.NotNil(t, record)
+	require.Equal(t, "withdrawn", record.Action)
+}
+
+func TestWithdrawConsentRepeatSafe(t *testing.T) {
+	db := newTestDB(t)
+	app, _ := newTestApp(t, db, true)
+	uid := xid.New().String()
+
+	req := httptest.NewRequest(http.MethodPost, "/consents/withdraw?uid="+uid, nil)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := app.Test(req)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+
+	req2 := httptest.NewRequest(http.MethodPost, "/consents/withdraw?uid="+uid, nil)
+	req2.Header.Set("Content-Type", "application/json")
+	resp2, err := app.Test(req2)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, resp2.StatusCode)
+	var respBody map[string]any
+	require.NoError(t, json.NewDecoder(resp2.Body).Decode(&respBody))
+	data := respBody["data"].(map[string]any)
+	require.Equal(t, "already_withdrawn", data["status"])
+
+	model := models.InitConsentRecordModel(db, zap.NewNop())
+	record, err := model.LatestRecord(uid, "terms_and_privacy")
+	require.NoError(t, err)
+	require.NotNil(t, record)
+	require.Equal(t, "withdrawn", record.Action)
 }

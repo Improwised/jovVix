@@ -165,3 +165,46 @@ func (ctrl *ConsentController) GiveConsent(c *fiber.Ctx) error {
 
 	return utils.JSONSuccess(c, http.StatusOK, map[string]any{"status": "ok"})
 }
+
+// WithdrawConsent records a consent withdrawal for the current user.
+// Only registered when flow is enabled. Always uses channel "settings".
+// Repeat-safe: if the newest row is already "withdrawn" for the current version, no new row is inserted.
+// Exempt from enforcement so a withdrawn user can still call it.
+// swagger:route POST /v1/consents/withdraw Consents WithdrawConsent
+//
+// Withdraw consent for the current user.
+//
+//		Consumes:
+//		- application/json
+//
+//		Schemes: http, https
+//
+//		Responses:
+//		  200: ResponseOkWithMessage
+//		  500: GenericResError
+func (ctrl *ConsentController) WithdrawConsent(c *fiber.Ctx) error {
+	userID, ok := c.Locals(constants.ContextUid).(string)
+	if !ok || userID == "" {
+		return utils.JSONError(c, http.StatusNotFound, "user not found")
+	}
+
+	version := ctrl.config.Consent.PolicyVersion
+
+	// Repeat-safe: check if already withdrawn for this version.
+	latest, err := ctrl.consentModel.LatestRecord(userID, "terms_and_privacy")
+	if err != nil {
+		ctrl.logger.Error("error checking latest consent record", zap.Error(err))
+		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrGetUser)
+	}
+	if latest != nil && latest.Action == "withdrawn" && latest.PolicyVersion == version {
+		return utils.JSONSuccess(c, http.StatusOK, map[string]any{"status": "already_withdrawn"})
+	}
+
+	_, err = ctrl.consentModel.InsertRecord(userID, "terms_and_privacy", version, "withdrawn", "settings")
+	if err != nil {
+		ctrl.logger.Error("error inserting consent record", zap.Error(err))
+		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrGetUser)
+	}
+
+	return utils.JSONSuccess(c, http.StatusOK, map[string]any{"status": "ok"})
+}

@@ -414,6 +414,7 @@ func setupConsentController(v1 fiber.Router, goqu *goqu.Database, logger *zap.Lo
 	if config.Consent.Enabled() {
 		v1.Get("/consents/status", middleware.ConsentExempt, middleware.Authenticated, consentController.GetConsentStatus)
 		v1.Post("/consents", middleware.ConsentExempt, middleware.Authenticated, consentController.GiveConsent)
+		v1.Post("/consents/withdraw", middleware.ConsentExempt, middleware.Authenticated, consentController.WithdrawConsent)
 	}
 
 	return nil

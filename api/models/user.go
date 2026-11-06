@@ -129,7 +129,67 @@ func (model *UserModel) InsertKratosUser(user User) error {
 	return nil
 }
 
-// InsertUserWithConsent creates a user and a consent "given" row in one transaction.
+// InsertKratosUserWithConsent creates a Kratos user and a consent "given" / "signup" row
+// in one transaction. Follows the same pattern as InsertKratosUser (checks existence first)
+// but adds the consent record insert inside the same transaction.
+func (model *UserModel) InsertKratosUserWithConsent(user User, consentVersion, channel string) error {
+	rows, err := model.db.Select(goqu.L("EXISTS ?", model.db.Select().From(UserTable).Where(goqu.L("kratos_id = ?", user.KratosID)))).Executor().Query()
+	if err != nil {
+		return err
+	}
+
+	var exists bool
+	for rows.Next() {
+		err := rows.Scan(&exists)
+		if err != nil {
+			return err
+		}
+	}
+
+	if !exists {
+		user.ID = xid.New().String()
+
+		tx, err := model.db.Begin()
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback() // no-op if committed
+
+		_, err = tx.Insert(UserTable).Rows(
+			goqu.Record{
+				"id":         user.ID,
+				"kratos_id":  user.KratosID.String,
+				"first_name": user.FirstName,
+				"last_name":  user.LastName,
+				"email":      user.Email,
+				"created_at": user.CreatedAt,
+				"updated_at": user.UpdatedAt,
+				"username":   user.Username,
+				"roles":      user.Roles,
+			},
+		).Executor().Exec()
+		if err != nil {
+			return err
+		}
+
+		_, err = tx.Insert(ConsentRecordsTable).Rows(
+			goqu.Record{
+				"id":             xid.New().String(),
+				"user_id":        user.ID,
+				"purpose":        "terms_and_privacy",
+				"policy_version": consentVersion,
+				"action":         "given",
+				"channel":        channel,
+			},
+		).Executor().Exec()
+		if err != nil {
+			return err
+		}
+
+		return tx.Commit()
+	}
+	return nil
+}
 // Each call generates new xids and uses its own transaction, so it is safe for retry loops.
 // The user insert uses the exact same columns and defaults as InsertUser.
 func (model *UserModel) InsertUserWithConsent(user User, consentVersion, channel string) (User, error) {
