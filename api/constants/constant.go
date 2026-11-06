@@ -11,6 +11,8 @@ const (
 	ContextUid            = "userId"
 	ContextUser           = "userContext"
 	ContextQuizPermission = "quiz_permission"
+	ContextConsentExempt  = "consent_exempt"
+	ContextConsentChecked = "consent_checked"
 )
 
 // kratos
@@ -87,6 +89,7 @@ const (
 	ErrCategoryAlreadyExists       = "a category with this name already exists"
 	ErrInvalidCoverImage           = "cover image must be an image"
 	ErrCoverImageTooLarge          = "cover image is too large"
+	ErrConsentRequired             = "consent_required"
 )
 
 // Bad Request Message

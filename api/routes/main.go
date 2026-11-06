@@ -187,7 +187,7 @@ func setupAuthController(v1 fiber.Router, goqu *goqu.Database, logger *zap.Logge
 		kratos.Get("/auth", authController.DoKratosAuth)
 		kratos.Get("/whoami", authController.GetRegisteredUser)
 		kratos.Put("/user", middlewares.KratosAuthenticated, authController.UpadateRegisteredUser)
-		kratos.Delete("/user", middlewares.KratosAuthenticated, authController.DeleteRegisteredUser)
+		kratos.Delete("/user", middlewares.ConsentExempt, middlewares.KratosAuthenticated, authController.DeleteRegisteredUser)
 	}
 	return nil
 }
@@ -200,7 +200,7 @@ func setupUserController(v1 fiber.Router, goqu *goqu.Database, logger *zap.Logge
 
 	// user route
 	userRouter := v1.Group("/user")
-	userRouter.Get("/who", middlewares.Authenticated, userController.GetUserMeta)
+	userRouter.Get("/who", middlewares.ConsentExempt, middlewares.Authenticated, userController.GetUserMeta)
 	userRouter.Post(fmt.Sprintf("/:%s", constants.Username), userController.CreateGuestUser)
 
 	return nil
@@ -412,8 +412,8 @@ func setupConsentController(v1 fiber.Router, goqu *goqu.Database, logger *zap.Lo
 
 	// Status and give routes are only registered when flow is enabled.
 	if config.Consent.Enabled() {
-		v1.Get("/consents/status", middleware.Authenticated, consentController.GetConsentStatus)
-		v1.Post("/consents", middleware.Authenticated, consentController.GiveConsent)
+		v1.Get("/consents/status", middleware.ConsentExempt, middleware.Authenticated, consentController.GetConsentStatus)
+		v1.Post("/consents", middleware.ConsentExempt, middleware.Authenticated, consentController.GiveConsent)
 	}
 
 	return nil
