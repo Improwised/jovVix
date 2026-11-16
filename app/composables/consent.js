@@ -53,3 +53,33 @@ export const consentTextParts = (text, config, fallback) => {
       return { type: "text", text: part };
     });
 };
+
+// getConsentStatus returns the consent status of the signed-in user.
+export const getConsentStatus = async () => {
+  const { apiUrl } = useRuntimeConfig().public;
+  const response = await $fetch(`${apiUrl}/consents/status`, {
+    method: "GET",
+    credentials: "include",
+  });
+  return response?.data;
+};
+
+// giveConsent records consent for the current policy version.
+// The API decides the user and the version; only the channel is sent.
+export const giveConsent = async (channel) => {
+  const { apiUrl } = useRuntimeConfig().public;
+  return await $fetch(`${apiUrl}/consents`, {
+    method: "POST",
+    credentials: "include",
+    body: { channel },
+  });
+};
+
+// withdrawConsent records that the signed-in user withdrew consent.
+export const withdrawConsent = async () => {
+  const { apiUrl } = useRuntimeConfig().public;
+  return await $fetch(`${apiUrl}/consents/withdraw`, {
+    method: "POST",
+    credentials: "include",
+  });
+};
