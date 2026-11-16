@@ -206,6 +206,47 @@
           </form>
         </section>
 
+        <!-- Privacy & consent (only when the consent flow is enabled) -->
+        <section
+          v-if="consentConfig.enabled && consentStatus"
+          class="jv-border-rough bg-jv-white shadow-brutal-lg p-5 sm:p-7 md:p-8"
+        >
+          <h2 class="font-headings text-[22px] leading-tight text-jv-ink">
+            Privacy &amp; consent
+          </h2>
+          <p class="mt-2 text-[15px] font-semibold text-jv-muted">
+            {{
+              consentStatus.accepted
+                ? `You have agreed to the Terms of Use and Privacy Policy (version ${consentStatus.current_version}).`
+                : "You have not agreed to the current Terms of Use and Privacy Policy."
+            }}
+          </p>
+          <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[15px]">
+            <a
+              :href="consentConfig.terms_url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-jv-coral underline underline-offset-4 font-semibold"
+              >Terms of Use</a
+            >
+            <a
+              :href="consentConfig.privacy_url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-jv-coral underline underline-offset-4 font-semibold"
+              >Privacy Policy</a
+            >
+          </div>
+          <div class="mt-5">
+            <NavigationLink
+              v-if="consentStatus.accepted"
+              url-name="Withdraw Consent"
+              class="rounded-[999px] bg-jv-white text-jv-ink"
+              @click="handleWithdrawConsent"
+            />
+          </div>
+        </section>
+
         <section class="jv-border-rough bg-jv-white shadow-brutal-lg">
           <div
             class="flex flex-col gap-4 border-b-2 border-jv-ink p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
@@ -299,6 +340,12 @@ import NavigationLink from "@/components/common/NavigationLink.vue";
 import QuizListCard from "@/components/QuizListCard.vue";
 import Pagination from "~/components/Pagination.vue";
 import { useEmailVerified } from "@/composables/email_verification";
+import { handleLogout } from "@/composables/auth";
+import {
+  getConsentStatus,
+  loadConsentConfig,
+  withdrawConsent,
+} from "@/composables/consent";
 
 definePageMeta({
   layout: "empty",
@@ -456,6 +503,42 @@ const hideCancleButton = () => {
   userData.last_name = user.value.data.identity.traits.name.last;
   cancleButton.value = false;
 };
+
+const consentConfig = ref({ enabled: false });
+const consentStatus = ref(null);
+
+const loadConsent = async () => {
+  consentConfig.value = await loadConsentConfig();
+  if (!consentConfig.value.enabled) {
+    return;
+  }
+  try {
+    consentStatus.value = await getConsentStatus();
+  } catch (error) {
+    console.log("unable to read consent status", error.message);
+  }
+};
+
+const handleWithdrawConsent = async () => {
+  const isconfirm = confirm(
+    "Withdraw your consent? You will be signed out and will need to agree again to use jovVix."
+  );
+  if (!isconfirm) {
+    return;
+  }
+  try {
+    await withdrawConsent();
+    toast.success("Your consent has been withdrawn.");
+    await handleLogout();
+  } catch (error) {
+    console.error("Failed to withdraw consent", error);
+    toast.error("Failed to withdraw consent. Please try again.");
+  }
+};
+
+if (import.meta.client) {
+  loadConsent();
+}
 
 const deleteAccount = async () => {
   const isconfirm = confirm("are you sure?");
