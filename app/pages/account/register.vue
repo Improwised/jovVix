@@ -13,6 +13,8 @@ import { usePush } from "notivue";
 import { useUsersStore } from "~~/store/users";
 import { useUserPasswordRules } from "@/composables/user_password_rules";
 import NavigationLink from "@/components/common/NavigationLink.vue";
+import ConsentCheckbox from "@/components/common/ConsentCheckbox.vue";
+import { loadConsentConfig } from "@/composables/consent";
 
 definePageMeta({
   layout: "auth",
@@ -68,11 +70,20 @@ const signInLink = computed(() =>
     ? `/account/login?returnTo=${encodeURIComponent(returnTo.value)}`
     : "/account/login"
 );
+const consentConfig = ref({ enabled: false });
+const consentTicked = ref(false);
+const consentMissing = computed(
+  () => consentConfig.value.enabled && !consentTicked.value
+);
 
 console.log(); // required so async IIFE below doesn't trigger Nuxt 5xx
 function onSubmit(event) {
   submitted.value = true;
-  if (passwordErrors.value.length > 0 || firstnameLengthError.value) {
+  if (
+    passwordErrors.value.length > 0 ||
+    firstnameLengthError.value ||
+    consentMissing.value
+  ) {
     return;
   }
   event.target.submit();
@@ -80,6 +91,9 @@ function onSubmit(event) {
 
 (async () => {
   if (import.meta.client) {
+    loadConsentConfig().then((config) => {
+      consentConfig.value = config;
+    });
     const user = getUserData();
     if (user && user?.role == "admin-user") {
       navigateTo("/");
@@ -415,14 +429,31 @@ async function setFlowIDAndCSRFToken() {
             </p>
           </div>
 
+          <!-- Consent (only when the consent flow is enabled) -->
+          <ConsentCheckbox
+            id="signup-consent"
+            v-model="consentTicked"
+            :config="consentConfig"
+            :text="consentConfig.signup_text"
+            class="mt-1"
+          />
+
           <input type="hidden" name="csrf_token" :value="csrfToken" />
           <input type="hidden" name="method" value="password" />
+          <input
+            v-if="consentConfig.enabled && consentTicked"
+            type="hidden"
+            name="traits.consent_version"
+            :value="consentConfig.version"
+          />
 
           <!-- Submit button -->
           <NavigationLink
             type="submit"
             class="mt-1 w-full bg-jv-coral text-white py-2.5 sm:py-3 text-sm sm:text-base"
-            :disabled="!csrfToken || !registerURLWithFlowQuery"
+            :disabled="
+              !csrfToken || !registerURLWithFlowQuery || consentMissing
+            "
           >
             <template v-if="!csrfToken || !registerURLWithFlowQuery">
               <Loader2 class="size-[18px] animate-spin" :stroke-width="2.4" />
