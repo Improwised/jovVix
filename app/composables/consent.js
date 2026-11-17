@@ -1,7 +1,6 @@
 export const DEFAULT_SIGNUP_TEXT =
   "I have read and agree to the {terms} and the {privacy}.";
-export const DEFAULT_JOIN_TEXT =
-  "By joining you agree to the {terms} and the {privacy}.";
+export const DEFAULT_JOIN_TEXT = "I agree to the {terms} and the {privacy}.";
 
 export const useConsentConfig = () =>
   useState("consent-config", () => ({ enabled: false, loaded: false }));

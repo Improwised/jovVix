@@ -248,11 +248,21 @@
               </span>
             </div>
 
+            <!-- Consent for guests (only when the consent flow is enabled) -->
+            <ConsentCheckbox
+              v-if="showJoinNotice"
+              id="join-consent"
+              v-model="joinConsentTicked"
+              :config="consentConfig"
+              :text="consentConfig.join_text"
+              :default-text="DEFAULT_JOIN_TEXT"
+            />
+
             <!-- Submit -->
             <NavigationLink
               type="submit"
               class="mt-1 w-full bg-jv-coral text-white py-2.5 sm:py-3 text-sm sm:text-base"
-              :disabled="authChecking || quickUserPending"
+              :disabled="authChecking || quickUserPending || joinConsentMissing"
             >
               <template v-if="authChecking">
                 <Loader2 class="size-[18px] animate-spin" :stroke-width="2.4" />
@@ -294,6 +304,9 @@
           </NuxtLink>
         </p>
       </div>
+
+      <!-- Terms and Privacy links (only when the consent flow is enabled) -->
+      <AppFooter class="mt-4" />
     </div>
   </div>
 </template>
@@ -318,6 +331,17 @@ import {
   X,
 } from "lucide-vue-next";
 import NavigationLink from "@/components/common/NavigationLink.vue";
+import AppFooter from "@/components/common/AppFooter.vue";
+import ConsentCheckbox from "@/components/common/ConsentCheckbox.vue";
+import {
+  DEFAULT_JOIN_TEXT,
+  giveConsent,
+  loadConsentConfig,
+} from "@/composables/consent";
+import {
+  handleConsentRequired,
+  isConsentRequired,
+} from "@/composables/apiError";
 
 definePageMeta({
   layout: false,
@@ -408,8 +432,21 @@ const quizTitle = ref("");
 const avatarName = ref("Sophia");
 const avatarUrl = computed(() => getAvatarUrlByName(avatarName.value));
 
-onMounted(() => {
+const consentConfig = ref({ enabled: false });
+const isRegisteredUser = ref(false);
+// Guests tick the consent box before joining; registered users
+// already agreed at sign-up or on the consent page.
+const showJoinNotice = computed(
+  () => consentConfig.value.enabled && !isRegisteredUser.value
+);
+const joinConsentTicked = ref(false);
+const joinConsentMissing = computed(
+  () => showJoinNotice.value && !joinConsentTicked.value
+);
+
+onMounted(async () => {
   avatarName.value = getRandomAvatarName();
+  consentConfig.value = await loadConsentConfig();
 });
 
 const codeDisplay = computed({
@@ -430,6 +467,12 @@ function rerollAvatar() {
 
 const join_quiz = async () => {
   username.value = username.value.trim().replace(/\s+/g, "");
+  // Make sure the consent settings are loaded (cached after the first call).
+  consentConfig.value = await loadConsentConfig();
+  if (joinConsentMissing.value) {
+    toast.error("Please tick the box to agree before joining.");
+    return;
+  }
 
   if (!code.value || code.value.length !== 6) {
     toast.error("Please enter a valid quiz code (6 characters)");
@@ -451,8 +494,11 @@ const join_quiz = async () => {
     quickUserPending.value = true;
 
     try {
+      // When the consent flow is on, pressing Enter Lobby under the notice
+      // is the guest's consent; the API saves it with the guest row.
+      const consentParam = consentConfig.value.enabled ? "&consent=true" : "";
       await $fetch(
-        `${apiUrl}/user/${username.value}?avatar_name=${avatarName.value}`,
+        `${apiUrl}/user/${username.value}?avatar_name=${avatarName.value}${consentParam}`,
         {
           method: "POST",
           credentials: "include",
@@ -474,6 +520,9 @@ const join_quiz = async () => {
         }
       );
     } catch (error) {
+      if (isConsentRequired(error)) {
+        toast.error("Please accept the terms to join.");
+      }
       userError.value = error.message;
       quickUserPending.value = false;
       return;
@@ -482,27 +531,29 @@ const join_quiz = async () => {
 
   try {
     quickUserPending.value = true;
-    await $fetch(`${apiUrl}/user_played_quizes/${code.value}`, {
-      method: "POST",
-      credentials: "include",
-      headers: {
-        Accept: "application/json",
-      },
-      onResponse({ response }) {
-        if (response.status == 200) {
-          userPlayedQuiz.value = response._data?.data?.user_played_quiz;
-          sessionId.value = response._data?.data?.session_id;
-          quizTitle.value = response._data?.data?.quiz_title || "";
-          if (quizTitle.value) {
-            setActiveQuizTitle(quizTitle.value);
-          }
-          quickUserPending.value = false;
-        }
-      },
-    });
+    try {
+      await joinSession();
+    } catch (error) {
+      // A returning guest who has not agreed to the current policy version:
+      // pressing Enter Lobby under the notice records consent, then retry once.
+      if (!isConsentRequired(error) || !consentConfig.value.enabled) {
+        throw error;
+      }
+      if (isRegisteredUser.value) {
+        quickUserPending.value = false;
+        handleConsentRequired();
+        return;
+      }
+      await giveConsent("gate");
+      await joinSession();
+    }
   } catch (error) {
     userError.value = error.message;
     quickUserPending.value = false;
+    if (isConsentRequired(error)) {
+      toast.error("Please accept the terms to join.");
+      return;
+    }
     if (error?.status == 400) {
       toast.error("Please enter a valid quiz code (6 characters)");
       code.value = "";
@@ -521,6 +572,28 @@ const join_quiz = async () => {
   router.push(`/join/play/${code.value}`);
 };
 
+// joinSession asks the API to add this user to the quiz session.
+const joinSession = async () => {
+  await $fetch(`${apiUrl}/user_played_quizes/${code.value}`, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+    },
+    onResponse({ response }) {
+      if (response.status == 200) {
+        userPlayedQuiz.value = response._data?.data?.user_played_quiz;
+        sessionId.value = response._data?.data?.session_id;
+        quizTitle.value = response._data?.data?.quiz_title || "";
+        if (quizTitle.value) {
+          setActiveQuizTitle(quizTitle.value);
+        }
+        quickUserPending.value = false;
+      }
+    },
+  });
+};
+
 // get user data — 401 is the expected guest case, so don't throw on it.
 (async () => {
   try {
@@ -532,6 +605,7 @@ const join_quiz = async () => {
     });
     if (response.status === 200) {
       isUserLoggedIn.value = true;
+      isRegisteredUser.value = response._data?.data?.role === "admin-user";
       firstname.value = response._data?.data?.firstname;
       username.value = response._data?.data?.username;
     } else if (response.status === 401) {

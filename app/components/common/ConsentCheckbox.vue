@@ -43,11 +43,16 @@ const props = defineProps({
     type: String,
     default: "consent",
   },
+  // Sentence used when the text setting is empty.
+  defaultText: {
+    type: String,
+    default: DEFAULT_SIGNUP_TEXT,
+  },
 });
 
 const checked = defineModel({ type: Boolean, default: false });
 
 const parts = computed(() =>
-  consentTextParts(props.text, props.config, DEFAULT_SIGNUP_TEXT)
+  consentTextParts(props.text, props.config, props.defaultText)
 );
 </script>
