@@ -92,4 +92,20 @@ describe("loadConsentConfig", () => {
     const result = await loadConsentConfig();
     expect(result.enabled).toBe(false);
   });
+
+  it("tries again after a failed call", async () => {
+    endpointReply = () => {
+      throw new Error("down");
+    };
+    await loadConsentConfig();
+    const callsAfterFailure = endpointCalls;
+
+    endpointReply = () => ({
+      status: "success",
+      data: { ...config, version: "1" },
+    });
+    const result = await loadConsentConfig();
+    expect(result.enabled).toBe(true);
+    expect(endpointCalls).toBe(callsAfterFailure + 1);
+  });
 });

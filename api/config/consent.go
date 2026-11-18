@@ -57,6 +57,25 @@ func (c ConsentConfig) Validate(isDevelopment bool) error {
 		return fmt.Errorf("CONSENT_WITHDRAW_GRACE_DAYS must not be negative")
 	}
 
+	if err := validateConsentText(c.SignupText); err != nil {
+		return fmt.Errorf("CONSENT_SIGNUP_TEXT: %w", err)
+	}
+	if err := validateConsentText(c.JoinText); err != nil {
+		return fmt.Errorf("CONSENT_JOIN_TEXT: %w", err)
+	}
+
+	return nil
+}
+
+// validateConsentText checks that a custom consent sentence links to both
+// policies. An empty text is allowed; the app then uses its built-in sentence.
+func validateConsentText(text string) error {
+	if strings.TrimSpace(text) == "" {
+		return nil
+	}
+	if !strings.Contains(text, "{terms}") || !strings.Contains(text, "{privacy}") {
+		return fmt.Errorf("must contain both {terms} and {privacy}")
+	}
 	return nil
 }
 

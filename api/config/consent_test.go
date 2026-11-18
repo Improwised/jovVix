@@ -171,6 +171,43 @@ func TestConsentConfig_Validate_On(t *testing.T) {
 			wantErr:       true,
 		},
 		{
+			name: "custom texts with both placeholders",
+			config: ConsentConfig{
+				Flow:             "enable",
+				PrivacyPolicyURL: "http://example.com/privacy",
+				TermsURL:         "http://example.com/terms",
+				PolicyVersion:    "1",
+				SignupText:       "I agree to the {terms} and the {privacy} of jovVix.",
+				JoinText:         "I agree to the {terms} and the {privacy}.",
+			},
+			isDevelopment: true,
+			wantErr:       false,
+		},
+		{
+			name: "signup text without links fails",
+			config: ConsentConfig{
+				Flow:             "enable",
+				PrivacyPolicyURL: "http://example.com/privacy",
+				TermsURL:         "http://example.com/terms",
+				PolicyVersion:    "1",
+				SignupText:       "I agree to continue.",
+			},
+			isDevelopment: true,
+			wantErr:       true,
+		},
+		{
+			name: "join text missing {privacy} fails",
+			config: ConsentConfig{
+				Flow:             "enable",
+				PrivacyPolicyURL: "http://example.com/privacy",
+				TermsURL:         "http://example.com/terms",
+				PolicyVersion:    "1",
+				JoinText:         "I agree to the {terms}.",
+			},
+			isDevelopment: true,
+			wantErr:       true,
+		},
+		{
 			name: "all fields missing when enabled",
 			config: ConsentConfig{
 				Flow: "enable",

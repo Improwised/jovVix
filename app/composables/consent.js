@@ -6,7 +6,8 @@ export const useConsentConfig = () =>
   useState("consent-config", () => ({ enabled: false, loaded: false }));
 
 // loadConsentConfig reads the consent settings from the API once.
-// If the call fails the flow is treated as not enabled.
+// If the call fails the flow is treated as not enabled for now,
+// and the next call tries again.
 export const loadConsentConfig = async () => {
   const consentConfig = useConsentConfig();
   if (consentConfig.value.loaded) {
@@ -26,7 +27,7 @@ export const loadConsentConfig = async () => {
     };
   } catch (error) {
     console.log("unable to read consent config", error.message);
-    consentConfig.value = { enabled: false, loaded: true };
+    consentConfig.value = { enabled: false, loaded: false };
   }
 
   return consentConfig.value;

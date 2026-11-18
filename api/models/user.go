@@ -137,6 +137,7 @@ func (model *UserModel) InsertKratosUserWithConsent(user User, consentVersion, c
 	if err != nil {
 		return err
 	}
+	defer rows.Close()
 
 	var exists bool
 	for rows.Next() {
