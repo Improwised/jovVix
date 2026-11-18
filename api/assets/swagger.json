@@ -438,6 +438,102 @@
         }
       }
     },
+    "/v1/consents": {
+      "post": {
+        "consumes": [
+          "application/json"
+        ],
+        "schemes": [
+          "http",
+          "https"
+        ],
+        "tags": [
+          "Consents"
+        ],
+        "summary": "Record consent for the current user.",
+        "operationId": "GiveConsent",
+        "responses": {
+          "200": {
+            "$ref": "#/responses/ResponseOkWithMessage"
+          },
+          "400": {
+            "$ref": "#/responses/GenericResFailBadRequest"
+          }
+        }
+      }
+    },
+    "/v1/consents/config": {
+      "get": {
+        "consumes": [
+          "application/json"
+        ],
+        "schemes": [
+          "http",
+          "https"
+        ],
+        "tags": [
+          "Consents"
+        ],
+        "summary": "Get consent configuration.",
+        "operationId": "GetConsentConfig",
+        "responses": {
+          "200": {
+            "$ref": "#/responses/ResponseConsentConfig"
+          }
+        }
+      }
+    },
+    "/v1/consents/status": {
+      "get": {
+        "consumes": [
+          "application/json"
+        ],
+        "schemes": [
+          "http",
+          "https"
+        ],
+        "tags": [
+          "Consents"
+        ],
+        "summary": "Get consent status for the current user.",
+        "operationId": "GetConsentStatus",
+        "responses": {
+          "200": {
+            "$ref": "#/responses/ResponseConsentStatus"
+          },
+          "401": {
+            "$ref": "#/responses/GenericResFailConflict"
+          },
+          "404": {
+            "$ref": "#/responses/GenericResFailNotFound"
+          }
+        }
+      }
+    },
+    "/v1/consents/withdraw": {
+      "post": {
+        "consumes": [
+          "application/json"
+        ],
+        "schemes": [
+          "http",
+          "https"
+        ],
+        "tags": [
+          "Consents"
+        ],
+        "summary": "Withdraw consent for the current user.",
+        "operationId": "WithdrawConsent",
+        "responses": {
+          "200": {
+            "$ref": "#/responses/ResponseOkWithMessage"
+          },
+          "500": {
+            "$ref": "#/responses/GenericResError"
+          }
+        }
+      }
+    },
     "/v1/final_score/admin": {
       "get": {
         "consumes": [
@@ -2306,6 +2402,91 @@
         "properties": {
           "data": {
             "$ref": "#/definitions/ResAppendAIQuestions"
+          },
+          "status": {
+            "type": "string",
+            "x-go-name": "Status"
+          }
+        }
+      }
+    },
+    "ResponseConsentConfig": {
+      "description": "",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean",
+                "x-go-name": "Enabled"
+              },
+              "join_text": {
+                "type": "string",
+                "x-go-name": "JoinText"
+              },
+              "privacy_url": {
+                "type": "string",
+                "x-go-name": "PrivacyURL"
+              },
+              "signup_text": {
+                "type": "string",
+                "x-go-name": "SignupText"
+              },
+              "terms_url": {
+                "type": "string",
+                "x-go-name": "TermsURL"
+              },
+              "version": {
+                "type": "string",
+                "x-go-name": "Version"
+              },
+              "withdraw_grace_days": {
+                "type": "integer",
+                "format": "int64",
+                "x-go-name": "WithdrawGraceDays"
+              }
+            },
+            "x-go-name": "Data"
+          },
+          "status": {
+            "type": "string",
+            "x-go-name": "Status"
+          }
+        }
+      }
+    },
+    "ResponseConsentStatus": {
+      "description": "",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "accepted": {
+                "type": "boolean",
+                "x-go-name": "Accepted"
+              },
+              "current_version": {
+                "type": "string",
+                "x-go-name": "CurrentVersion"
+              },
+              "delete_on": {
+                "type": "string",
+                "x-go-name": "DeleteOn"
+              },
+              "has_previous": {
+                "type": "boolean",
+                "x-go-name": "HasPrevious"
+              },
+              "withdrawn_at": {
+                "type": "string",
+                "x-go-name": "WithdrawnAt"
+              }
+            },
+            "x-go-name": "Data"
           },
           "status": {
             "type": "string",
