@@ -1,0 +1,227 @@
+package v1
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"time"
+
+	"github.com/Improwised/jovvix/api/config"
+	"github.com/Improwised/jovvix/api/constants"
+	"github.com/Improwised/jovvix/api/models"
+	"github.com/Improwised/jovvix/api/utils"
+	goqu "github.com/doug-martin/goqu/v9"
+	fiber "github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
+	"go.uber.org/zap"
+)
+
+// CookieConsentCookie is the strictly necessary cookie that holds the visitor's choice.
+const CookieConsentCookie = "jovvix_consent"
+
+// cookieConsentLifetime is how long the choice is kept in the browser (12 months).
+const cookieConsentLifetime = 365 * 24 * time.Hour
+
+// CookieCategories are the optional categories a visitor can allow.
+type CookieCategories struct {
+	Functional bool `json:"functional"`
+	Analytics  bool `json:"analytics"`
+}
+
+// cookieChoice is what the jovvix_consent cookie holds (URL-encoded JSON).
+type cookieChoice struct {
+	ID         string           `json:"id"`
+	Version    string           `json:"v"`
+	Categories CookieCategories `json:"c"`
+	Time       string           `json:"t"`
+}
+
+// CookieConsentController handles the cookie pop-up endpoints.
+type CookieConsentController struct {
+	model         *models.CookieConsentModel
+	logger        *zap.Logger
+	cookieConfig  config.CookieConsentConfig
+	isDevelopment bool
+}
+
+// NewCookieConsentController returns a new CookieConsentController.
+// It fails when the cookie settings are not valid, so the API does not start with bad settings.
+func NewCookieConsentController(goqu *goqu.Database, logger *zap.Logger, cookieConfig config.CookieConsentConfig, isDevelopment bool) (*CookieConsentController, error) {
+	if err := cookieConfig.Validate(isDevelopment); err != nil {
+		return nil, err
+	}
+	return &CookieConsentController{
+		model:         models.InitCookieConsentModel(goqu, logger),
+		logger:        logger,
+		cookieConfig:  cookieConfig,
+		isDevelopment: isDevelopment,
+	}, nil
+}
+
+// GetCookieConsentConfig returns the public cookie pop-up settings.
+// swagger:route GET /v1/cookie-consents/config CookieConsents GetCookieConsentConfig
+//
+// Get cookie pop-up settings.
+//
+//	Schemes: http, https
+//
+//	Responses:
+//	  200: ResponseOkWithMessage
+func (ctrl *CookieConsentController) GetCookieConsentConfig(c *fiber.Ctx) error {
+	if !ctrl.cookieConfig.Enabled() {
+		return utils.JSONSuccess(c, http.StatusOK, map[string]any{
+			"enabled": false,
+		})
+	}
+
+	return utils.JSONSuccess(c, http.StatusOK, map[string]any{
+		"enabled":     true,
+		"version":     ctrl.cookieConfig.PolicyVersion,
+		"ga_id":       ctrl.cookieConfig.GAID,
+		"privacy_url": ctrl.cookieConfig.PrivacyPolicyURL,
+	})
+}
+
+// SaveCookieConsent saves the visitor's cookie choice and sets the jovvix_consent cookie.
+// Public: works before sign-in. Only registered when COOKIE_FLOW is enable.
+// swagger:route POST /v1/cookie-consents CookieConsents SaveCookieConsent
+//
+// Save the visitor's cookie choice.
+//
+//	Consumes:
+//	- application/json
+//
+//	Schemes: http, https
+//
+//	Responses:
+//	  200: ResponseOkWithMessage
+//	  400: GenericResFailNotFound
+//	  500: GenericResError
+func (ctrl *CookieConsentController) SaveCookieConsent(c *fiber.Ctx) error {
+	var body struct {
+		Functional *bool `json:"functional"`
+		Analytics  *bool `json:"analytics"`
+	}
+	if err := json.Unmarshal(c.Body(), &body); err != nil || body.Functional == nil || body.Analytics == nil {
+		return utils.JSONFail(c, http.StatusBadRequest, "functional and analytics must be true or false")
+	}
+
+	categories := CookieCategories{Functional: *body.Functional, Analytics: *body.Analytics}
+	// Analytics cannot be allowed when no analytics tool is set up.
+	if ctrl.cookieConfig.GAID == "" {
+		categories.Analytics = false
+	}
+
+	// Keep the same anon_id for this browser if it already has a valid choice cookie.
+	anonID := ""
+	if previous, ok := readCookieChoice(c.Cookies(CookieConsentCookie)); ok {
+		anonID = previous.ID
+	} else {
+		anonID = uuid.New().String()
+	}
+
+	action := "given"
+	latest, err := ctrl.model.LatestByAnon(anonID)
+	if err != nil {
+		ctrl.logger.Error("error reading latest cookie consent", zap.Error(err))
+		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrGetUser)
+	}
+	if latest != nil {
+		var before CookieCategories
+		if err := json.Unmarshal([]byte(latest.Categories), &before); err == nil {
+			if (before.Functional && !categories.Functional) || (before.Analytics && !categories.Analytics) {
+				action = "withdrawn"
+			}
+		}
+	}
+
+	categoriesJSON, err := json.Marshal(categories)
+	if err != nil {
+		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrGetUser)
+	}
+
+	version := ctrl.cookieConfig.PolicyVersion
+	if _, err := ctrl.model.Insert(anonID, string(categoriesJSON), version, action); err != nil {
+		ctrl.logger.Error("error inserting cookie consent", zap.Error(err))
+		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrGetUser)
+	}
+
+	now := time.Now().UTC()
+	choice := cookieChoice{ID: anonID, Version: version, Categories: categories, Time: now.Format(time.RFC3339)}
+	choiceJSON, err := json.Marshal(choice)
+	if err != nil {
+		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrGetUser)
+	}
+
+	c.Cookie(&fiber.Cookie{
+		Name:     CookieConsentCookie,
+		Value:    url.QueryEscape(string(choiceJSON)),
+		Path:     "/",
+		Domain:   ctrl.cookieConfig.Domain,
+		Expires:  now.Add(cookieConsentLifetime),
+		MaxAge:   int(cookieConsentLifetime.Seconds()),
+		Secure:   !ctrl.isDevelopment,
+		SameSite: fiber.CookieSameSiteLaxMode,
+		// Not HttpOnly: the page must read the choice to decide what may load.
+		HTTPOnly: false,
+	})
+
+	return utils.JSONSuccess(c, http.StatusOK, map[string]any{
+		"version":    version,
+		"categories": categories,
+		"action":     action,
+	})
+}
+
+// LinkCookieConsent links this browser's cookie choices to the signed-in user.
+// Runs behind the existing ConsentExempt + Authenticated middlewares.
+// swagger:route POST /v1/cookie-consents/link CookieConsents LinkCookieConsent
+//
+// Link the browser's cookie choices to the signed-in user.
+//
+//	Schemes: http, https
+//
+//	Responses:
+//	  200: ResponseOkWithMessage
+//	  401: GenericResFailConflict
+//	  500: GenericResError
+func (ctrl *CookieConsentController) LinkCookieConsent(c *fiber.Ctx) error {
+	userID, ok := c.Locals(constants.ContextUid).(string)
+	if !ok || userID == "" {
+		return utils.JSONFail(c, http.StatusUnauthorized, constants.Unauthenticated)
+	}
+
+	choice, ok := readCookieChoice(c.Cookies(CookieConsentCookie))
+	if !ok {
+		return utils.JSONSuccess(c, http.StatusOK, map[string]any{"linked": 0})
+	}
+
+	linked, err := ctrl.model.LinkAnonToUser(choice.ID, userID)
+	if err != nil {
+		ctrl.logger.Error("error linking cookie consent to user", zap.Error(err))
+		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrGetUser)
+	}
+
+	return utils.JSONSuccess(c, http.StatusOK, map[string]any{"linked": linked})
+}
+
+// readCookieChoice decodes the jovvix_consent cookie. ok is false when it is missing or broken.
+func readCookieChoice(raw string) (cookieChoice, bool) {
+	var choice cookieChoice
+	if raw == "" {
+		return choice, false
+	}
+	decoded, err := url.QueryUnescape(raw)
+	if err != nil {
+		return choice, false
+	}
+	if err := json.Unmarshal([]byte(decoded), &choice); err != nil {
+		return choice, false
+	}
+	parsed, err := uuid.Parse(choice.ID)
+	if err != nil {
+		return choice, false
+	}
+	choice.ID = parsed.String()
+	return choice, true
+}

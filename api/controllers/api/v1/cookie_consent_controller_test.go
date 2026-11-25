@@ -1,0 +1,304 @@
+package v1
+
+import (
+	"database/sql"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/Improwised/jovvix/api/config"
+	"github.com/Improwised/jovvix/api/constants"
+	"github.com/Improwised/jovvix/api/models"
+	goqu "github.com/doug-martin/goqu/v9"
+	fiber "github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+)
+
+// ---------- helpers ----------
+
+func newCookieTestDB(t *testing.T) *goqu.Database {
+	t.Helper()
+	db, err := sql.Open("sqlite3", ":memory:")
+	require.NoError(t, err)
+	_, err = db.Exec(`CREATE TABLE cookie_consents (
+		id             char(20) PRIMARY KEY,
+		anon_id        text NOT NULL,
+		user_id        char(20),
+		categories     text NOT NULL,
+		policy_version text NOT NULL,
+		action         text NOT NULL CHECK (action IN ('given','withdrawn')),
+		created_at     timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+	)`)
+	require.NoError(t, err)
+	return goqu.New("sqlite3", db)
+}
+
+func cookieTestConfig(flow, gaID string) config.CookieConsentConfig {
+	return config.CookieConsentConfig{
+		Flow:             flow,
+		PolicyVersion:    "2",
+		Domain:           "",
+		GAID:             gaID,
+		PrivacyPolicyURL: "https://example.com/privacy",
+	}
+}
+
+func newCookieTestApp(t *testing.T, db *goqu.Database, cfg config.CookieConsentConfig, isDev bool) *fiber.App {
+	t.Helper()
+	ctrl, err := NewCookieConsentController(db, zap.NewNop(), cfg, isDev)
+	require.NoError(t, err)
+
+	app := fiber.New()
+	app.Get("/cookie-consents/config", ctrl.GetCookieConsentConfig)
+	if cfg.Enabled() {
+		app.Post("/cookie-consents", ctrl.SaveCookieConsent)
+		app.Post("/cookie-consents/link", func(c *fiber.Ctx) error {
+			// Simulate the Authenticated middleware setting ContextUid.
+			if uid := c.Query("uid"); uid != "" {
+				c.Locals(constants.ContextUid, uid)
+			}
+			return ctrl.LinkCookieConsent(c)
+		})
+	}
+	return app
+}
+
+func postChoice(t *testing.T, app *fiber.App, body, cookie string) *http.Response {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/cookie-consents", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	if cookie != "" {
+		req.Header.Set("Cookie", CookieConsentCookie+"="+cookie)
+	}
+	resp, err := app.Test(req)
+	require.NoError(t, err)
+	return resp
+}
+
+func choiceCookie(t *testing.T, resp *http.Response) (*http.Cookie, cookieChoice) {
+	t.Helper()
+	for _, ck := range resp.Cookies() {
+		if ck.Name == CookieConsentCookie {
+			choice, ok := readCookieChoice(ck.Value)
+			require.True(t, ok, "cookie value must decode")
+			return ck, choice
+		}
+	}
+	t.Fatalf("%s cookie not set", CookieConsentCookie)
+	return nil, cookieChoice{}
+}
+
+func responseData(t *testing.T, resp *http.Response) map[string]any {
+	t.Helper()
+	raw, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	var parsed struct {
+		Data map[string]any `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &parsed))
+	return parsed.Data
+}
+
+func cookieRows(t *testing.T, db *goqu.Database) []models.CookieConsent {
+	t.Helper()
+	var rows []models.CookieConsent
+	require.NoError(t, db.From(models.CookieConsentsTable).Order(goqu.I("id").Asc()).ScanStructs(&rows))
+	return rows
+}
+
+// ---------- settings ----------
+
+func TestNewCookieConsentControllerRejectsBadSettings(t *testing.T) {
+	cfg := cookieTestConfig("enable", "not-a-ga-id")
+	_, err := NewCookieConsentController(newCookieTestDB(t), zap.NewNop(), cfg, false)
+	require.ErrorContains(t, err, "COOKIE_GA_ID")
+}
+
+// ---------- GET /cookie-consents/config ----------
+
+func TestCookieConfigFlowOff(t *testing.T) {
+	app := newCookieTestApp(t, newCookieTestDB(t), cookieTestConfig("disable", "G-ABC1234"), false)
+	resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/cookie-consents/config", nil))
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	data := responseData(t, resp)
+	require.Equal(t, false, data["enabled"])
+	require.Len(t, data, 1, "nothing else is shared when the flow is off")
+}
+
+func TestCookieConfigFlowOn(t *testing.T) {
+	app := newCookieTestApp(t, newCookieTestDB(t), cookieTestConfig("enable", "G-ABC1234"), false)
+	resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/cookie-consents/config", nil))
+	require.NoError(t, err)
+	data := responseData(t, resp)
+	require.Equal(t, true, data["enabled"])
+	require.Equal(t, "2", data["version"])
+	require.Equal(t, "G-ABC1234", data["ga_id"])
+	require.Equal(t, "https://example.com/privacy", data["privacy_url"])
+}
+
+func TestCookieRoutesAbsentWhenFlowOff(t *testing.T) {
+	app := newCookieTestApp(t, newCookieTestDB(t), cookieTestConfig("disable", ""), false)
+	resp := postChoice(t, app, `{"functional":true,"analytics":false}`, "")
+	require.Equal(t, http.StatusNotFound, resp.StatusCode)
+}
+
+// ---------- POST /cookie-consents ----------
+
+func TestSaveChoiceSetsCookieAndRow(t *testing.T) {
+	db := newCookieTestDB(t)
+	app := newCookieTestApp(t, db, cookieTestConfig("enable", "G-ABC1234"), false)
+
+	resp := postChoice(t, app, `{"functional":true,"analytics":false}`, "")
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+
+	ck, choice := choiceCookie(t, resp)
+	require.Equal(t, "/", ck.Path)
+	require.True(t, ck.Secure, "Secure outside development")
+	require.False(t, ck.HttpOnly, "the page must be able to read the choice")
+	require.Equal(t, http.SameSiteLaxMode, ck.SameSite)
+	require.Equal(t, int(cookieConsentLifetime.Seconds()), ck.MaxAge)
+	require.Equal(t, "2", choice.Version)
+	require.Equal(t, CookieCategories{Functional: true, Analytics: false}, choice.Categories)
+	_, err := uuid.Parse(choice.ID)
+	require.NoError(t, err)
+
+	rows := cookieRows(t, db)
+	require.Len(t, rows, 1)
+	require.Equal(t, choice.ID, rows[0].AnonID)
+	require.Nil(t, rows[0].UserID, "no user before sign-in")
+	require.Equal(t, "given", rows[0].Action)
+	require.Equal(t, "2", rows[0].PolicyVersion)
+	require.JSONEq(t, `{"functional":true,"analytics":false}`, rows[0].Categories)
+}
+
+func TestSaveChoiceNotSecureInDevelopment(t *testing.T) {
+	app := newCookieTestApp(t, newCookieTestDB(t), cookieTestConfig("enable", ""), true)
+	resp := postChoice(t, app, `{"functional":false,"analytics":false}`, "")
+	ck, _ := choiceCookie(t, resp)
+	require.False(t, ck.Secure)
+}
+
+func TestSaveChoiceUsesConfiguredDomain(t *testing.T) {
+	cfg := cookieTestConfig("enable", "")
+	cfg.Domain = ".jovvix.com"
+	app := newCookieTestApp(t, newCookieTestDB(t), cfg, false)
+	resp := postChoice(t, app, `{"functional":false,"analytics":false}`, "")
+	ck, _ := choiceCookie(t, resp)
+	require.Equal(t, "jovvix.com", strings.TrimPrefix(ck.Domain, "."))
+}
+
+func TestSaveChoiceBadBody(t *testing.T) {
+	db := newCookieTestDB(t)
+	app := newCookieTestApp(t, db, cookieTestConfig("enable", ""), false)
+	for _, body := range []string{``, `not json`, `{}`, `{"functional":true}`, `{"functional":"yes","analytics":false}`} {
+		resp := postChoice(t, app, body, "")
+		require.Equal(t, http.StatusBadRequest, resp.StatusCode, "body %q", body)
+	}
+	require.Empty(t, cookieRows(t, db), "no row for a bad request")
+}
+
+func TestSaveChoiceAnalyticsOffWithoutGA(t *testing.T) {
+	db := newCookieTestDB(t)
+	app := newCookieTestApp(t, db, cookieTestConfig("enable", ""), false)
+	resp := postChoice(t, app, `{"functional":true,"analytics":true}`, "")
+	_, choice := choiceCookie(t, resp)
+	require.False(t, choice.Categories.Analytics, "analytics cannot be allowed when GA is not set up")
+	require.JSONEq(t, `{"functional":true,"analytics":false}`, cookieRows(t, db)[0].Categories)
+}
+
+func TestSaveChoiceReusesAnonIDAndDetectsWithdraw(t *testing.T) {
+	db := newCookieTestDB(t)
+	app := newCookieTestApp(t, db, cookieTestConfig("enable", "G-ABC1234"), false)
+
+	first := postChoice(t, app, `{"functional":true,"analytics":true}`, "")
+	firstCookie, firstChoice := choiceCookie(t, first)
+
+	second := postChoice(t, app, `{"functional":true,"analytics":false}`, firstCookie.Value)
+	_, secondChoice := choiceCookie(t, second)
+	require.Equal(t, firstChoice.ID, secondChoice.ID, "same browser keeps its anon_id")
+	require.Equal(t, "withdrawn", responseData(t, second)["action"])
+
+	rows := cookieRows(t, db)
+	require.Len(t, rows, 2)
+	require.Equal(t, "given", rows[0].Action)
+	require.Equal(t, "withdrawn", rows[1].Action)
+}
+
+func TestSaveChoiceAddingCategoryIsGiven(t *testing.T) {
+	db := newCookieTestDB(t)
+	app := newCookieTestApp(t, db, cookieTestConfig("enable", "G-ABC1234"), false)
+	first := postChoice(t, app, `{"functional":false,"analytics":false}`, "")
+	firstCookie, _ := choiceCookie(t, first)
+	second := postChoice(t, app, `{"functional":true,"analytics":true}`, firstCookie.Value)
+	require.Equal(t, "given", responseData(t, second)["action"])
+}
+
+func TestSaveChoiceBrokenCookieGetsNewAnonID(t *testing.T) {
+	db := newCookieTestDB(t)
+	app := newCookieTestApp(t, db, cookieTestConfig("enable", ""), false)
+	broken := url.QueryEscape(`{"id":"not-a-uuid","v":"2"}`)
+	resp := postChoice(t, app, `{"functional":false,"analytics":false}`, broken)
+	_, choice := choiceCookie(t, resp)
+	_, err := uuid.Parse(choice.ID)
+	require.NoError(t, err)
+	require.NotEqual(t, "not-a-uuid", choice.ID)
+}
+
+// ---------- POST /cookie-consents/link ----------
+
+func TestLinkNeedsSignedInUser(t *testing.T) {
+	app := newCookieTestApp(t, newCookieTestDB(t), cookieTestConfig("enable", ""), false)
+	resp, err := app.Test(httptest.NewRequest(http.MethodPost, "/cookie-consents/link", nil))
+	require.NoError(t, err)
+	require.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+}
+
+func TestLinkSetsUserOnUnlinkedRows(t *testing.T) {
+	db := newCookieTestDB(t)
+	app := newCookieTestApp(t, db, cookieTestConfig("enable", ""), false)
+
+	first := postChoice(t, app, `{"functional":true,"analytics":false}`, "")
+	ck, choice := choiceCookie(t, first)
+	postChoice(t, app, `{"functional":false,"analytics":false}`, ck.Value)
+
+	// A different browser's row must not be touched.
+	postChoice(t, app, `{"functional":true,"analytics":false}`, "")
+
+	req := httptest.NewRequest(http.MethodPost, "/cookie-consents/link?uid=user0000000000000001", nil)
+	req.Header.Set("Cookie", CookieConsentCookie+"="+ck.Value)
+	resp, err := app.Test(req)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	require.EqualValues(t, 2, responseData(t, resp)["linked"])
+
+	for _, row := range cookieRows(t, db) {
+		if row.AnonID == choice.ID {
+			require.NotNil(t, row.UserID)
+			require.Equal(t, "user0000000000000001", strings.TrimSpace(*row.UserID))
+		} else {
+			require.Nil(t, row.UserID)
+		}
+	}
+
+	// Linking again changes nothing; rows already linked keep their user.
+	req = httptest.NewRequest(http.MethodPost, "/cookie-consents/link?uid=user0000000000000002", nil)
+	req.Header.Set("Cookie", CookieConsentCookie+"="+ck.Value)
+	resp, err = app.Test(req)
+	require.NoError(t, err)
+	require.EqualValues(t, 0, responseData(t, resp)["linked"])
+}
+
+func TestLinkWithoutChoiceCookie(t *testing.T) {
+	app := newCookieTestApp(t, newCookieTestDB(t), cookieTestConfig("enable", ""), false)
+	resp, err := app.Test(httptest.NewRequest(http.MethodPost, "/cookie-consents/link?uid=user0000000000000001", nil))
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	require.EqualValues(t, 0, responseData(t, resp)["linked"])
+}

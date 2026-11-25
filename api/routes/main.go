@@ -137,6 +137,11 @@ func Setup(app *fiber.App, goqu *goqu.Database, logger *zap.Logger, config confi
 		return err
 	}
 
+	err = setupCookieConsentController(v1, goqu, logger, middleware, config)
+	if err != nil {
+		return err
+	}
+
 	return nil
 }
 
