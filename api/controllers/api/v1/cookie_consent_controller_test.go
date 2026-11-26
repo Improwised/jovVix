@@ -189,9 +189,45 @@ func TestSaveChoiceUsesConfiguredDomain(t *testing.T) {
 	cfg := cookieTestConfig("enable", "")
 	cfg.Domain = ".jovvix.com"
 	app := newCookieTestApp(t, newCookieTestDB(t), cfg, false)
-	resp := postChoice(t, app, `{"functional":false,"analytics":false}`, "")
+	req := httptest.NewRequest(http.MethodPost, "/cookie-consents", strings.NewReader(`{"functional":false,"analytics":false}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Host = "api.jovvix.com"
+	resp, err := app.Test(req)
+	require.NoError(t, err)
 	ck, _ := choiceCookie(t, resp)
 	require.Equal(t, "jovvix.com", strings.TrimPrefix(ck.Domain, "."))
+}
+
+func TestSaveChoiceDomainNotMatchingHostFallsBackToHostOnly(t *testing.T) {
+	cfg := cookieTestConfig("enable", "")
+	cfg.Domain = ".jovvix.com"
+	app := newCookieTestApp(t, newCookieTestDB(t), cfg, true)
+	req := httptest.NewRequest(http.MethodPost, "/cookie-consents", strings.NewReader(`{"functional":true,"analytics":false}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Host = "127.0.0.1:3000"
+	resp, err := app.Test(req)
+	require.NoError(t, err)
+	ck, _ := choiceCookie(t, resp)
+	require.Empty(t, ck.Domain, "a domain the browser would reject must not be sent")
+}
+
+func TestHostMatchesDomain(t *testing.T) {
+	cases := []struct {
+		host, domain string
+		want         bool
+	}{
+		{"jovvix.com", ".jovvix.com", true},
+		{"app.jovvix.com", ".jovvix.com", true},
+		{"api.jovvix.com:443", "jovvix.com", true},
+		{"APP.Jovvix.com", ".jovvix.com", true},
+		{"127.0.0.1:3000", ".jovvix.com", false},
+		{"localhost", ".jovvix.com", false},
+		{"evil-jovvix.com", ".jovvix.com", false},
+		{"jovvix.com.evil.io", ".jovvix.com", false},
+	}
+	for _, tc := range cases {
+		require.Equal(t, tc.want, hostMatchesDomain(tc.host, tc.domain), "host %q domain %q", tc.host, tc.domain)
+	}
 }
 
 func TestSaveChoiceBadBody(t *testing.T) {

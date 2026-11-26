@@ -2,8 +2,10 @@ package v1
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/Improwised/jovvix/api/config"
@@ -157,7 +159,7 @@ func (ctrl *CookieConsentController) SaveCookieConsent(c *fiber.Ctx) error {
 		Name:     CookieConsentCookie,
 		Value:    url.QueryEscape(string(choiceJSON)),
 		Path:     "/",
-		Domain:   ctrl.cookieConfig.Domain,
+		Domain:   ctrl.cookieDomain(c),
 		Expires:  now.Add(cookieConsentLifetime),
 		MaxAge:   int(cookieConsentLifetime.Seconds()),
 		Secure:   !ctrl.isDevelopment,
@@ -203,6 +205,33 @@ func (ctrl *CookieConsentController) LinkCookieConsent(c *fiber.Ctx) error {
 	}
 
 	return utils.JSONSuccess(c, http.StatusOK, map[string]any{"linked": linked})
+}
+
+// cookieDomain returns COOKIE_CONSENT_DOMAIN when the request host belongs to it.
+// Otherwise it returns "" (this host only): a browser silently drops a cookie whose
+// domain does not match the host (e.g. ".jovvix.com" on 127.0.0.1), and the
+// visitor would be asked again on every page load.
+func (ctrl *CookieConsentController) cookieDomain(c *fiber.Ctx) string {
+	domain := ctrl.cookieConfig.Domain
+	if domain == "" {
+		return ""
+	}
+	if hostMatchesDomain(c.Hostname(), domain) {
+		return domain
+	}
+	ctrl.logger.Warn("COOKIE_CONSENT_DOMAIN does not match the request host; setting the cookie for this host only",
+		zap.String("domain", domain), zap.String("host", c.Hostname()))
+	return ""
+}
+
+// hostMatchesDomain reports whether host (with or without a port) is the domain or one of its sub-domains.
+func hostMatchesDomain(host, domain string) bool {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.ToLower(host)
+	domain = strings.ToLower(strings.TrimPrefix(domain, "."))
+	return host == domain || strings.HasSuffix(host, "."+domain)
 }
 
 // readCookieChoice decodes the jovvix_consent cookie. ok is false when it is missing or broken.
