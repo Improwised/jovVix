@@ -148,6 +148,28 @@ const handleUpdateCategory = async (category) => {
   }
 };
 
+const deleteModalOpen = ref(false);
+const categoryPendingDelete = ref(null);
+
+// Quizzes keep existing when their category goes; the FK is ON DELETE SET NULL.
+const deleteCategoryMessage = computed(() => {
+  const name = categoryPendingDelete.value?.name;
+  return `Deleting ${
+    name ? `"${name}"` : "this category"
+  } moves its quizzes to "Other". This cannot be undone.`;
+});
+
+const askDeleteCategory = (category) => {
+  categoryPendingDelete.value = category;
+  deleteModalOpen.value = true;
+};
+
+const confirmDeleteCategory = async () => {
+  const category = categoryPendingDelete.value;
+  categoryPendingDelete.value = null;
+  if (category) await handleDeleteCategory(category);
+};
+
 const handleDeleteCategory = async (category) => {
   if (deletingId.value) return;
 
@@ -355,7 +377,7 @@ const handleDeleteCategory = async (category) => {
               :disabled="deletingId === category.id"
               class="grid size-9 shrink-0 place-items-center border-2 border-jv-ink bg-jv-white text-jv-ink shadow-[1px_1px_0_#2D2D2D] transition-all hover:rotate-[3deg] hover:text-jv-coral disabled:cursor-wait disabled:opacity-60"
               aria-label="Delete category"
-              @click="handleDeleteCategory(category)"
+              @click="askDeleteCategory(category)"
             >
               <Trash2 class="size-4" :stroke-width="2.4" />
             </button>
@@ -363,5 +385,12 @@ const handleDeleteCategory = async (category) => {
         </template>
       </div>
     </div>
+    <DeleteDialog
+      v-model="deleteModalOpen"
+      title="Delete category"
+      :message="deleteCategoryMessage"
+      confirm-label="Delete category"
+      @confirm-delete="confirmDeleteCategory"
+    />
   </main>
 </template>
