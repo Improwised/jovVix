@@ -209,7 +209,7 @@
             :key="index"
             role="button"
             tabindex="0"
-            class="jv-border-rough bg-jv-white p-4 shadow-brutal-sm sm:p-5 scroll-mt-24 cursor-pointer transition-transform hover:rotate-[0.25deg] focus:outline-none focus:shadow-brutal"
+            class="jv-border-rough bg-jv-white p-4 shadow-brutal-sm sm:p-5 scroll-mt-24 cursor-pointer transition-transform hover:rotate-[0.25deg] focus-visible:shadow-brutal"
             @click="openQuestionModal(quiz, index)"
             @keydown.enter.prevent="openQuestionModal(quiz, index)"
             @keydown.space.prevent="openQuestionModal(quiz, index)"

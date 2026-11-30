@@ -115,7 +115,6 @@
           >
             <NavigationLink
               type="button"
-              aria-label="Profile menu"
               class="px-3 py-2 justify-start w-full bg-white !p-2 border-0 shadow-none text-sm hover:rotate-0 hover:bg-jv-coral hover:border-2 hover:jv-border-even hover:rounded-md"
               @click="handleDesktopLogout"
             >
@@ -151,6 +150,7 @@
       </NuxtLink>
 
       <button
+        ref="menuToggle"
         type="button"
         class="grid size-10 place-items-center rounded-[10px] border-[3px] border-jv-ink bg-jv-yellow text-jv-ink shadow-brutal-sm active:shadow-none active:translate-x-[2px] active:translate-y-[2px] transition-transform"
         :aria-expanded="open"
@@ -227,7 +227,6 @@
             >
               <NavigationLink
                 type="button"
-                aria-label="Profile menu"
                 class="px-3 py-2 justify-start w-full bg-white !p-2 border-0 shadow-none text-sm hover:rotate-0 hover:bg-jv-coral hover:border-2 hover:jv-border-even hover:rounded-md"
                 @click="handleMobileLogout"
               >
@@ -261,6 +260,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { onKeyStroke } from "@vueuse/core";
 import {
   BarChart3,
   HelpCircle,
@@ -293,6 +293,16 @@ const route = useRoute();
 const open = ref(false);
 const desktopMenuOpen = ref(false);
 const mobileMenuOpen = ref(false);
+const menuToggle = ref(null);
+
+// Escape closes the mobile menu and hands focus back to its toggle. A popover
+// open inside the menu (profile actions) closes itself first.
+onKeyStroke("Escape", () => {
+  if (!open.value || mobileMenuOpen.value) return;
+  open.value = false;
+  menuToggle.value?.focus();
+});
+
 const mounted = ref(false);
 const userDataStore = useUsersStore();
 const emailVerified = useEmailVerified();

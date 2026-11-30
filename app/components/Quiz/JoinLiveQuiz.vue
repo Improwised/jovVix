@@ -26,11 +26,14 @@
       method="get"
       class="mt-4 sm:mt-5 flex flex-col sm:flex-row items-stretch gap-3 sm:gap-0 bg-white jv-border-rough shadow-brutal p-2 max-w-lg mx-auto"
     >
-      <div class="flex items-center flex-1 gap-2 px-3 font-body text-jv-ink">
+      <div
+        class="jv-focus-within flex items-center flex-1 gap-2 px-3 font-body text-jv-ink"
+      >
         <Hash size="18" class="text-jv-muted shrink-0" />
         <input
           type="text"
           name="code"
+          aria-label="Game code"
           inputmode="numeric"
           autocomplete="off"
           placeholder="Enter 6-digit code"

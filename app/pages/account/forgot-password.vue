@@ -133,7 +133,7 @@ const handleForgotPassword = async () => {
               Email Address
             </label>
             <div
-              class="jv-card flex items-center gap-2.5 border-2 border-jv-ink bg-jv-white px-3 py-2.5 shadow-brutal-sm transition-all focus-within:translate-x-[1px] focus-within:translate-y-[1px] focus-within:shadow-none"
+              class="jv-focus-within jv-card flex items-center gap-2.5 border-2 border-jv-ink bg-jv-white px-3 py-2.5 shadow-brutal-sm transition-all focus-within:translate-x-[1px] focus-within:translate-y-[1px] focus-within:shadow-none"
             >
               <Mail
                 class="size-[18px] shrink-0 text-jv-ink/70"

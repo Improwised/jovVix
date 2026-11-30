@@ -108,14 +108,20 @@ const handleCreateFromSearch = async () => {
   }
 };
 
-const startEdit = (category) => {
+// The row swaps between read and edit markup, so move keyboard focus with it.
+const startEdit = async (category) => {
   editingId.value = category.id;
   editingName.value = category.name;
+  await nextTick();
+  document.querySelector('input[aria-label="Category name"]')?.focus();
 };
 
-const cancelEdit = () => {
+const cancelEdit = async () => {
+  const id = editingId.value;
   editingId.value = "";
   editingName.value = "";
+  await nextTick();
+  document.querySelector(`[data-rename-category="${id}"]`)?.focus();
 };
 
 const handleUpdateCategory = async (category) => {
@@ -218,11 +224,12 @@ const handleDeleteCategory = async (category) => {
       class="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4 justify-between"
     >
       <label
-        class="flex h-11 w-full min-w-0 rotate-[1deg] items-center gap-2.5 jv-border-rough bg-jv-white px-3 shadow-brutal-sm sm:h-12 sm:max-w-[448px] sm:gap-3 sm:px-4"
+        class="jv-focus-within flex h-11 w-full min-w-0 rotate-[1deg] items-center gap-2.5 jv-border-rough bg-jv-white px-3 shadow-brutal-sm sm:h-12 sm:max-w-[448px] sm:gap-3 sm:px-4"
       >
         <Search class="size-5 shrink-0 text-jv-ink/40" :stroke-width="2.4" />
         <input
           v-model="searchQuery"
+          aria-label="Search or add a category"
           type="search"
           maxlength="50"
           class="h-full min-w-0 flex-1 bg-transparent text-[15px] text-jv-ink outline-none placeholder:text-jv-ink/45 sm:text-[17px]"
@@ -308,10 +315,11 @@ const handleDeleteCategory = async (category) => {
             </span>
             <input
               v-model.trim="editingName"
+              aria-label="Category name"
               type="text"
               required
               maxlength="50"
-              class="h-10 min-w-0 flex-1 border-[3px] border-jv-ink bg-jv-canvas px-3 text-[16px] font-semibold text-jv-ink outline-none"
+              class="h-10 min-w-0 flex-1 border-[3px] border-jv-ink bg-jv-canvas px-3 text-[16px] font-semibold text-jv-ink"
               @keyup.enter="handleUpdateCategory(category)"
               @keyup.esc="cancelEdit"
             />
@@ -367,7 +375,8 @@ const handleDeleteCategory = async (category) => {
             <button
               type="button"
               class="grid size-9 shrink-0 place-items-center border-2 border-jv-ink bg-jv-white text-jv-ink shadow-[1px_1px_0_#2D2D2D] transition-transform hover:rotate-[3deg]"
-              aria-label="Rename category"
+              :data-rename-category="category.id"
+              :aria-label="`Rename ${category.name}`"
               @click="startEdit(category)"
             >
               <Pencil class="size-4" :stroke-width="2.4" />
@@ -376,7 +385,7 @@ const handleDeleteCategory = async (category) => {
               type="button"
               :disabled="deletingId === category.id"
               class="grid size-9 shrink-0 place-items-center border-2 border-jv-ink bg-jv-white text-jv-ink shadow-[1px_1px_0_#2D2D2D] transition-all hover:rotate-[3deg] hover:text-jv-coral disabled:cursor-wait disabled:opacity-60"
-              aria-label="Delete category"
+              :aria-label="`Delete ${category.name}`"
               @click="askDeleteCategory(category)"
             >
               <Trash2 class="size-4" :stroke-width="2.4" />

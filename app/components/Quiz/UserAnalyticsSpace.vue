@@ -7,6 +7,7 @@ import {
   X,
 } from "lucide-vue-next";
 import CodeBlockComponent from "@/components/CodeBlockComponent.vue";
+import { useDialogFocus } from "@/composables/useDialogFocus";
 
 const props = defineProps({
   data: {
@@ -23,6 +24,9 @@ const analysis = ref({});
 const unattemptedWidth = ref(0);
 const incorrectWidth = ref(0);
 const isOpen = ref(false);
+const panel = ref(null);
+const titleId = useId();
+useDialogFocus(panel, isOpen);
 
 onMounted(() => {
   analysis.value = questionsAnalysis(props.data);
@@ -241,11 +245,16 @@ onBeforeUnmount(() => {
       class="fixed inset-0 z-50 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
-      :aria-labelledby="`${props.userName}-title`"
+      :aria-labelledby="titleId"
     >
-      <div class="absolute inset-0 bg-jv-ink/60" @click="isOpen = false"></div>
+      <div
+        class="absolute inset-0 bg-jv-ink/60"
+        aria-hidden="true"
+        @click="isOpen = false"
+      ></div>
 
       <div
+        ref="panel"
         class="relative z-10 flex max-h-[92vh] w-full max-w-[1000px] rotate-[-0.4deg] flex-col border-[4px] border-jv-ink bg-jv-white shadow-brutal-lg"
       >
         <!-- Dark header -->
@@ -262,7 +271,7 @@ onBeforeUnmount(() => {
             />
             <div class="min-w-0">
               <h2
-                :id="`${props.userName}-title`"
+                :id="titleId"
                 class="font-headings text-[22px] leading-tight text-jv-white sm:text-[26px] truncate"
               >
                 {{ props.data[0].firstname }}
