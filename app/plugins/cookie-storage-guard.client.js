@@ -18,28 +18,61 @@ export const shouldBlockWrite = (key, config, choice) =>
   FUNCTIONAL_STORAGE_KEYS.includes(key) &&
   !isAllowed(config, choice, "functional");
 
-export default defineNuxtPlugin(async () => {
+// createGuardedSetItem wraps localStorage.setItem.
+// Until the settings have loaded, writes to the functional keys are held
+// (last value per key). settle() then saves them if they are allowed (always
+// when the flow is off) or drops them. After that the guard rule applies.
+export const createGuardedSetItem = (originalSetItem, getConfig, getChoice) => {
+  const held = new Map();
+  let settled = false;
+
+  const setItem = function (key, value) {
+    if (this === window.localStorage) {
+      if (!settled && FUNCTIONAL_STORAGE_KEYS.includes(key)) {
+        held.set(key, String(value));
+        return;
+      }
+      if (shouldBlockWrite(key, getConfig(), getChoice())) {
+        return;
+      }
+    }
+    return originalSetItem.call(this, key, value);
+  };
+
+  const settle = () => {
+    settled = true;
+    held.forEach((value, key) => {
+      if (!shouldBlockWrite(key, getConfig(), getChoice())) {
+        originalSetItem.call(window.localStorage, key, value);
+      }
+    });
+    held.clear();
+  };
+
+  return { setItem, settle };
+};
+
+export default defineNuxtPlugin(() => {
   const config = useCookieConsentConfig();
   const choice = useCookieChoice();
 
-  if (!Storage.prototype[GUARD_FLAG]) {
-    const originalSetItem = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (key, value) {
-      if (
-        this === window.localStorage &&
-        shouldBlockWrite(key, config.value, choice.value)
-      ) {
-        return;
-      }
-      return originalSetItem.call(this, key, value);
-    };
-    Storage.prototype[GUARD_FLAG] = true;
+  if (Storage.prototype[GUARD_FLAG]) {
+    return;
   }
+  const guard = createGuardedSetItem(
+    Storage.prototype.setItem,
+    () => config.value,
+    () => choice.value
+  );
+  Storage.prototype.setItem = guard.setItem;
+  Storage.prototype[GUARD_FLAG] = true;
 
-  // Wait for the settings before the app starts, so no optional write slips
-  // through. With the flow on, remove optional data the visitor has not allowed.
-  await loadCookieConsentConfig();
-  if (config.value.enabled) {
-    clearOptional();
-  }
+  // Do not make the app wait for the settings: load them in the background.
+  // With the flow on, remove optional data the visitor has not allowed.
+  loadCookieConsentConfig().then(() => {
+    guard.settle();
+    if (config.value.enabled) {
+      clearOptional();
+    }
+  });
 });

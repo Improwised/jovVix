@@ -76,12 +76,19 @@ func (ctrl *CookieConsentController) GetCookieConsentConfig(c *fiber.Ctx) error 
 		})
 	}
 
-	return utils.JSONSuccess(c, http.StatusOK, map[string]any{
+	data := map[string]any{
 		"enabled":     true,
 		"version":     ctrl.cookieConfig.PolicyVersion,
 		"ga_id":       ctrl.cookieConfig.GAID,
 		"privacy_url": ctrl.cookieConfig.PrivacyPolicyURL,
-	})
+	}
+	// Send back the visitor's current choice from the jovvix_consent cookie.
+	// When the web app runs on another host than the API, the page cannot read
+	// that cookie itself, so it uses this copy instead.
+	if choice, ok := readCookieChoice(c.Cookies(CookieConsentCookie)); ok {
+		data["choice"] = choice
+	}
+	return utils.JSONSuccess(c, http.StatusOK, data)
 }
 
 // SaveCookieConsent saves the visitor's cookie choice and sets the jovvix_consent cookie.

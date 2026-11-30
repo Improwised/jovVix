@@ -12,13 +12,18 @@ import {
 } from "@/composables/cookieConsent";
 
 export const GA_SCRIPT_ID = "jovvix-google-analytics";
+// Set once the Google tag has been set up for a GA ID in this page.
+export const GA_READY_FLAG = "__jovvixGaReady";
 
-// enableAnalytics adds the Google tag once and lets it send data.
+// enableAnalytics adds the Google tag once per page and lets it send data.
+// Turned off and on again in the same page, it only lets it send again, so
+// GA is not set up twice (no double page view).
 export const enableAnalytics = (gaId) => {
   window[`ga-disable-${gaId}`] = false;
-  if (document.getElementById(GA_SCRIPT_ID)) {
+  if (window[GA_READY_FLAG] === gaId || document.getElementById(GA_SCRIPT_ID)) {
     return;
   }
+  window[GA_READY_FLAG] = gaId;
   window.dataLayer = window.dataLayer || [];
   window.gtag = function () {
     window.dataLayer.push(arguments);
@@ -56,12 +61,14 @@ export const applyAnalyticsChoice = (config, choice) => {
   }
 };
 
-export default defineNuxtPlugin(async () => {
+export default defineNuxtPlugin(() => {
   const config = useCookieConsentConfig();
   const choice = useCookieChoice();
 
-  await loadCookieConsentConfig();
+  // Do not make the app wait for the settings: the watch below applies them
+  // as soon as they arrive. Until then GA stays off.
   applyAnalyticsChoice(config.value, choice.value);
+  loadCookieConsentConfig();
 
   watch(
     [config, choice],

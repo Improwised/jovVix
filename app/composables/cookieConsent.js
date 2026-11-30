@@ -76,6 +76,7 @@ export const needsChoice = () => {
 // and reads the current choice from the cookie.
 // If the call fails the flow is treated as off and the next call tries again.
 let configRequest = null;
+let serverChoice = null;
 export const loadCookieConsentConfig = async () => {
   const config = useCookieConsentConfig();
   if (config.value.loaded) {
@@ -94,15 +95,20 @@ export const loadCookieConsentConfig = async () => {
         // The plugins wait for this call, so never let it hang the app.
         timeout: 5000,
       });
-      config.value = {
-        ...(response?.data?.enabled ? response.data : { enabled: false }),
-        loaded: true,
-      };
+      const data = response?.data?.enabled ? response.data : null;
+      // The API also sends the choice it read from the cookie. Use it when this
+      // page cannot read the cookie itself (web app and API on different hosts).
+      serverChoice = data?.choice || null;
+      if (data) {
+        delete data.choice;
+      }
+      config.value = { ...(data || { enabled: false }), loaded: true };
     } catch (error) {
       console.log("unable to read cookie consent config", error.message);
       config.value = { enabled: false, loaded: false };
+      serverChoice = null;
     }
-    useCookieChoice().value = readCookieChoice();
+    useCookieChoice().value = readCookieChoice() || serverChoice;
     return config.value;
   })();
 

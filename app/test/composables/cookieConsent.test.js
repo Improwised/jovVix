@@ -12,9 +12,13 @@ import {
   useCookieChoice,
   useCookieConsentConfig,
 } from "../../composables/cookieConsent";
-import { shouldBlockWrite } from "../../plugins/cookie-storage-guard.client";
+import {
+  createGuardedSetItem,
+  shouldBlockWrite,
+} from "../../plugins/cookie-storage-guard.client";
 import {
   applyAnalyticsChoice,
+  GA_READY_FLAG,
   GA_SCRIPT_ID,
 } from "../../plugins/analytics.client";
 
@@ -101,6 +105,7 @@ const reset = () => {
   localStorage.clear();
   document.getElementById(GA_SCRIPT_ID)?.remove();
   delete window[`ga-disable-${GA_ID}`];
+  delete window[GA_READY_FLAG];
   savedBodies = [];
   linkCalls = 0;
 };
@@ -176,6 +181,31 @@ describe("loadCookieConsentConfig", () => {
     configReply = () => ({ status: "success", data: { enabled: false } });
     const config = await loadCookieConsentConfig();
     expect(config).toEqual({ enabled: false, loaded: true });
+  });
+
+  it("uses the choice sent by the API when the page cannot read the cookie", async () => {
+    const choice = choiceOf(true, false);
+    configReply = () => ({
+      status: "success",
+      data: { enabled: true, version: "2", ga_id: GA_ID, choice },
+    });
+
+    const config = await loadCookieConsentConfig();
+    expect(config).not.toHaveProperty("choice");
+    expect(useCookieChoice().value).toEqual(choice);
+    expect(hasConsent("functional")).toBe(true);
+  });
+
+  it("prefers the page's own cookie over the API copy", async () => {
+    const own = choiceOf(false, false);
+    setCookie(COOKIE_CONSENT_COOKIE, encodeURIComponent(JSON.stringify(own)));
+    configReply = () => ({
+      status: "success",
+      data: { enabled: true, version: "2", choice: choiceOf(true, true) },
+    });
+
+    await loadCookieConsentConfig();
+    expect(useCookieChoice().value).toEqual(own);
   });
 
   it("loads the settings and reads the choice cookie", async () => {
@@ -279,6 +309,63 @@ describe("storage guard rule", () => {
   });
 });
 
+describe("storage guard before the settings arrive", () => {
+  // A fake localStorage write: records what really reaches storage.
+  const setup = (config, choice) => {
+    const written = [];
+    const original = function (key, value) {
+      written.push([key, value]);
+    };
+    const guard = createGuardedSetItem(
+      original,
+      () => config,
+      () => choice
+    );
+    const write = (key, value) =>
+      guard.setItem.call(window.localStorage, key, value);
+    return { guard, write, written };
+  };
+
+  it("holds functional writes, then saves them when the flow is off", () => {
+    const { guard, write, written } = setup({ enabled: false }, null);
+    write("music-store", "a");
+    write("music-store", "b");
+    write("users-store", "u");
+    // Necessary keys are never held.
+    expect(written).toEqual([["users-store", "u"]]);
+
+    guard.settle();
+    // Flow off = same result as before: the last music value is saved.
+    expect(written).toEqual([
+      ["users-store", "u"],
+      ["music-store", "b"],
+    ]);
+  });
+
+  it("drops held functional writes when the flow is on without a yes", () => {
+    const { guard, write, written } = setup(
+      enabledConfig,
+      choiceOf(false, false)
+    );
+    write("ai-settings-store", "x");
+    guard.settle();
+    expect(written).toEqual([]);
+    // After settling, the normal guard rule applies.
+    write("ai-settings-store", "y");
+    expect(written).toEqual([]);
+  });
+
+  it("saves held functional writes after a functional yes", () => {
+    const { guard, write, written } = setup(
+      enabledConfig,
+      choiceOf(true, false)
+    );
+    write("music-store", "on");
+    guard.settle();
+    expect(written).toEqual([["music-store", "on"]]);
+  });
+});
+
 describe("Google Analytics gate", () => {
   afterEach(reset);
 
@@ -308,6 +395,19 @@ describe("Google Analytics gate", () => {
     applyAnalyticsChoice(enabledConfig, choiceOf(false, true));
     expect(gaScripts().length).toBe(1);
     expect(gaScripts()[0].getAttribute("src")).toContain(`id=${GA_ID}`);
+    expect(window[`ga-disable-${GA_ID}`]).toBe(false);
+  });
+
+  it("sets GA up only once when Analytics is turned off and on again", () => {
+    const configCalls = () =>
+      (window.dataLayer || []).filter((entry) => entry[0] === "config").length;
+    window.dataLayer = [];
+
+    applyAnalyticsChoice(enabledConfig, choiceOf(false, true));
+    applyAnalyticsChoice(enabledConfig, choiceOf(false, false));
+    applyAnalyticsChoice(enabledConfig, choiceOf(false, true));
+
+    expect(configCalls()).toBe(1);
     expect(window[`ga-disable-${GA_ID}`]).toBe(false);
   });
 

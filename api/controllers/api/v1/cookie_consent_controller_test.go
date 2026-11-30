@@ -143,6 +143,36 @@ func TestCookieConfigFlowOn(t *testing.T) {
 	require.Equal(t, "https://example.com/privacy", data["privacy_url"])
 }
 
+func TestCookieConfigReturnsChoiceFromCookie(t *testing.T) {
+	db := newCookieTestDB(t)
+	app := newCookieTestApp(t, db, cookieTestConfig("enable", "G-ABC1234"), false)
+
+	// No cookie: no choice in the reply.
+	resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/cookie-consents/config", nil))
+	require.NoError(t, err)
+	require.NotContains(t, responseData(t, resp), "choice")
+
+	// A saved choice comes back, so a page on another host can still use it.
+	saved := postChoice(t, app, `{"functional":true,"analytics":false}`, "")
+	savedCookie, savedChoice := choiceCookie(t, saved)
+	req := httptest.NewRequest(http.MethodGet, "/cookie-consents/config", nil)
+	req.Header.Set("Cookie", CookieConsentCookie+"="+savedCookie.Value)
+	resp, err = app.Test(req)
+	require.NoError(t, err)
+	choice, ok := responseData(t, resp)["choice"].(map[string]any)
+	require.True(t, ok, "choice must be returned")
+	require.Equal(t, savedChoice.ID, choice["id"])
+	require.Equal(t, "2", choice["v"])
+	require.Equal(t, map[string]any{"functional": true, "analytics": false}, choice["c"])
+
+	// A broken cookie is ignored.
+	req = httptest.NewRequest(http.MethodGet, "/cookie-consents/config", nil)
+	req.Header.Set("Cookie", CookieConsentCookie+"=not-json")
+	resp, err = app.Test(req)
+	require.NoError(t, err)
+	require.NotContains(t, responseData(t, resp), "choice")
+}
+
 func TestCookieRoutesAbsentWhenFlowOff(t *testing.T) {
 	app := newCookieTestApp(t, newCookieTestDB(t), cookieTestConfig("disable", ""), false)
 	resp := postChoice(t, app, `{"functional":true,"analytics":false}`, "")
