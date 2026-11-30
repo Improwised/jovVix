@@ -11,7 +11,7 @@
         id="edit-question-text"
         v-model="editableQuestion.question"
         placeholder="Edit Question"
-        class="jv-card w-full border-2 border-jv-ink bg-jv-white px-4 py-3 font-body text-base font-bold text-jv-ink shadow-brutal-sm outline-none transition-all focus:translate-x-[1px] focus:translate-y-[1px] focus:shadow-none"
+        class="jv-card w-full border-2 border-jv-ink bg-jv-white px-4 py-3 font-body text-base font-bold text-jv-ink shadow-brutal-sm transition-all focus:translate-x-[1px] focus:translate-y-[1px] focus:shadow-none"
       />
     </div>
 
@@ -20,7 +20,7 @@
       class="flex flex-col gap-3"
     >
       <label
-        class="jv-card flex w-fit cursor-pointer items-center gap-2 border-2 border-jv-ink bg-jv-yellow px-4 py-2 font-headings text-sm text-jv-ink shadow-brutal-sm transition-transform hover:rotate-[1deg] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
+        class="jv-focus-within jv-card flex w-fit cursor-pointer items-center gap-2 border-2 border-jv-ink bg-jv-yellow px-4 py-2 font-headings text-sm text-jv-ink shadow-brutal-sm transition-transform hover:rotate-[1deg] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
       >
         <Camera class="size-4" :stroke-width="2.4" />
         {{ processingImage ? "Processing…" : "Replace Image" }}
@@ -28,7 +28,7 @@
           id="image-attachment-question"
           type="file"
           accept="image/*"
-          class="hidden"
+          class="sr-only"
           :name="editableQuestion.question_id"
           :disabled="processingImage"
           @change="onImageChange"
@@ -61,7 +61,7 @@
           class="flex flex-col gap-2"
         >
           <label
-            class="jv-card flex w-fit cursor-pointer items-center gap-2 border-2 border-jv-ink bg-jv-yellow-soft px-3 py-1.5 font-headings text-xs text-jv-ink shadow-brutal-sm transition-transform hover:rotate-[1deg] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
+            class="jv-focus-within jv-card flex w-fit cursor-pointer items-center gap-2 border-2 border-jv-ink bg-jv-yellow-soft px-3 py-1.5 font-headings text-xs text-jv-ink shadow-brutal-sm transition-transform hover:rotate-[1deg] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
           >
             <Camera class="size-3.5" :stroke-width="2.4" />
             Option {{ order }}
@@ -69,7 +69,7 @@
               :id="`image-attachment-option-${order}`"
               type="file"
               accept="image/*"
-              class="hidden"
+              class="sr-only"
               :name="`${order}_${props.question.question_id}`"
               :disabled="processingImage"
               @change="onImageChange"
@@ -95,8 +95,9 @@
         <input
           v-if="editableQuestion.options_media === 'text'"
           v-model="editableOptions[order]"
+          :aria-label="`Option ${order}`"
           placeholder="Edit Option"
-          class="jv-card w-full border-2 border-jv-ink bg-jv-white px-3 py-2 font-body text-sm text-jv-ink shadow-brutal-sm outline-none transition-all focus:translate-x-[1px] focus:translate-y-[1px] focus:shadow-none"
+          class="jv-card w-full border-2 border-jv-ink bg-jv-white px-3 py-2 font-body text-sm text-jv-ink shadow-brutal-sm transition-all focus:translate-x-[1px] focus:translate-y-[1px] focus:shadow-none"
         />
 
         <label

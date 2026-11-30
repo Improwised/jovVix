@@ -138,7 +138,7 @@
                   v-model="userData.first_name"
                   type="text"
                   maxlength="12"
-                  class="h-14 w-full border-2 border-jv-ink bg-jv-canvas px-4 text-[17px] font-semibold text-jv-ink outline-none transition-colors placeholder:text-jv-ink/35 focus:bg-jv-white"
+                  class="h-14 w-full border-2 border-jv-ink bg-jv-canvas px-4 text-[17px] font-semibold text-jv-ink transition-colors placeholder:text-jv-ink/35 focus:bg-jv-white"
                   placeholder="Pending..."
                   required
                   @focus="showCancleButton"
@@ -156,7 +156,7 @@
                   v-model="userData.last_name"
                   type="text"
                   maxlength="50"
-                  class="h-14 w-full border-2 border-jv-ink bg-jv-canvas px-4 text-[17px] font-semibold text-jv-ink outline-none transition-colors placeholder:text-jv-ink/35 focus:bg-jv-white"
+                  class="h-14 w-full border-2 border-jv-ink bg-jv-canvas px-4 text-[17px] font-semibold text-jv-ink transition-colors placeholder:text-jv-ink/35 focus:bg-jv-white"
                   placeholder="Pending..."
                   required
                   @focus="showCancleButton"
@@ -174,7 +174,7 @@
                 id="email"
                 v-model="userData.email"
                 type="email"
-                class="h-14 w-full border-2 border-jv-ink bg-jv-canvas px-4 text-[17px] font-semibold text-jv-ink outline-none disabled:text-jv-ink/80"
+                class="h-14 w-full border-2 border-jv-ink bg-jv-canvas px-4 text-[17px] font-semibold text-jv-ink disabled:text-jv-ink/80"
                 placeholder="Pending..."
                 disabled
               />
@@ -226,9 +226,10 @@
             </div>
             <input
               v-model="titleInput"
+              aria-label="Search quiz"
               type="text"
               placeholder="Search quiz"
-              class="h-12 w-full border-2 border-jv-ink bg-jv-canvas px-4 text-[16px] font-semibold text-jv-ink outline-none placeholder:text-jv-ink/35 focus:bg-jv-white sm:w-64"
+              class="h-12 w-full border-2 border-jv-ink bg-jv-canvas px-4 text-[16px] font-semibold text-jv-ink placeholder:text-jv-ink/35 focus:bg-jv-white sm:w-64"
             />
           </div>
 

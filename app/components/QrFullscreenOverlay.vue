@@ -1,6 +1,7 @@
 <script setup>
 import { X } from "lucide-vue-next";
 import { onKeyStroke } from "@vueuse/core";
+import { useDialogFocus } from "@/composables/useDialogFocus";
 
 const props = defineProps({
   joinUrl: {
@@ -15,6 +16,7 @@ const props = defineProps({
 
 const isOpen = ref(false);
 const overlayEl = ref(null);
+useDialogFocus(overlayEl, isOpen);
 
 const displayUrl = computed(() =>
   (props.joinUrl || "").replace(/^https?:\/\//, "")

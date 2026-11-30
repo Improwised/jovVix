@@ -1,5 +1,6 @@
 <script setup lang="js">
 import { AlertTriangle, X } from "lucide-vue-next";
+import { useDialogFocus } from "@/composables/useDialogFocus";
 
 const props = defineProps({
   modalTitle: {
@@ -28,6 +29,8 @@ const emits = defineEmits(["confirmMessage"]);
 
 const isSent = ref(false);
 const visible = ref(false);
+const card = ref(null);
+useDialogFocus(card, visible);
 
 const handleClose = (confirm) => {
   if (isSent.value) return;
@@ -68,12 +71,14 @@ onUnmounted(() => {
       >
         <button
           type="button"
+          tabindex="-1"
           class="absolute inset-0 cursor-default bg-jv-ink/60"
           aria-label="Close"
           @click="handleClose(false)"
         ></button>
 
         <div
+          ref="card"
           class="jv-modal-card relative z-10 w-full max-w-[480px] -rotate-[0.4deg] jv-border-rough bg-jv-white p-5 shadow-brutal-lg sm:p-7"
         >
           <span
@@ -83,6 +88,7 @@ onUnmounted(() => {
 
           <button
             type="button"
+            data-dialog-close
             class="absolute right-3 top-3 grid size-9 place-items-center rounded-[8px] border-[2px] border-jv-ink bg-jv-white text-jv-ink shadow-brutal-sm transition-transform hover:rotate-[2deg] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none sm:right-4 sm:top-4"
             aria-label="Close"
             @click="handleClose(false)"

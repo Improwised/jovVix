@@ -59,7 +59,7 @@ beforeEach(() => {
 });
 
 const clickTrash = async () => {
-  await page.find('button[aria-label="Delete category"]').trigger("click");
+  await page.find('button[aria-label="Delete Science"]').trigger("click");
   await flushPromises();
 };
 
