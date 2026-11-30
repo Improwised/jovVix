@@ -120,7 +120,7 @@ onMounted(() => {
   }
 });
 
-const handleHostNameSubmit = async ({ name, avatarName }) => {
+const handleHostNameSubmit = async ({ name, avatarName, consent }) => {
   if (hostNameSubmitting.value) return;
   if (!pendingQuizId.value) {
     toast.error("Missing quiz to host. Please pick a quiz again.");
@@ -132,7 +132,10 @@ const handleHostNameSubmit = async ({ name, avatarName }) => {
     const userRes = await $fetch(
       `${apiUrl}/user/${encodeURIComponent(
         name
-      )}?avatar_name=${encodeURIComponent(avatarName)}`,
+      )}?avatar_name=${encodeURIComponent(avatarName)}${
+        // The guest ticked the consent box (consent flow on only).
+        consent ? "&consent=true" : ""
+      }`,
       {
         method: "POST",
         credentials: "include",

@@ -1,5 +1,6 @@
 import { useUsersStore } from "~~/store/users";
 import { getConsentStatus, loadConsentConfig } from "@/composables/consent";
+import { setUserDataStore } from "@/composables/auth";
 
 // Pages a signed-in user can always open, even without consent.
 const openPaths = ["/", "/consent", "/recovery", "/verification", "/error"];
@@ -12,18 +13,32 @@ const isOpenPath = (path) =>
 // Sends a registered user who has not agreed to the current policy version
 // to the consent page. Does nothing when the consent flow is off.
 // Guests agree on the join page, so they are never sent here.
+//
+// Right after login the saved user data is still empty (the sidebar fills it a
+// moment later), so when it is empty we ask the API who is signed in, once per
+// app load, before deciding.
+let userLookedUp = false;
+// Used by tests to start as a new app load.
+export const resetUserLookup = () => {
+  userLookedUp = false;
+};
+
 export default defineNuxtRouteMiddleware(async (to) => {
   if (import.meta.server || isOpenPath(to.path)) {
     return;
   }
 
-  const { getUserData } = useUsersStore();
-  if (getUserData()?.role !== "admin-user") {
+  const config = await loadConsentConfig();
+  if (!config.enabled) {
     return;
   }
 
-  const config = await loadConsentConfig();
-  if (!config.enabled) {
+  const { getUserData } = useUsersStore();
+  if (!getUserData() && !userLookedUp) {
+    userLookedUp = true;
+    await setUserDataStore();
+  }
+  if (getUserData()?.role !== "admin-user") {
     return;
   }
 

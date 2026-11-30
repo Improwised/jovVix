@@ -3,6 +3,8 @@ import { ref, computed, onMounted, onUnmounted } from "vue";
 import { User, RefreshCw, ArrowRight, Loader2, X } from "lucide-vue-next";
 import { getRandomAvatarName, getAvatarUrlByName } from "~~/composables/avatar";
 import NavigationLink from "@/components/common/NavigationLink.vue";
+import ConsentCheckbox from "@/components/common/ConsentCheckbox.vue";
+import { DEFAULT_JOIN_TEXT, loadConsentConfig } from "@/composables/consent";
 
 const props = defineProps({
   submitting: {
@@ -26,12 +28,21 @@ const avatarName = ref(getRandomAvatarName());
 const avatarUrl = computed(() => getAvatarUrlByName(avatarName.value));
 const visible = ref(false);
 
+// Guests who host a public quiz tick the same consent box as on the join page
+// (only when the consent flow is on). With the flow off nothing changes.
+const consentConfig = ref({ enabled: false });
+const consentTicked = ref(false);
+const consentMissing = computed(
+  () => consentConfig.value.enabled && !consentTicked.value
+);
+
 const trimmedName = computed(() =>
   (username.value || "").trim().replace(/\s+/g, "")
 );
 const canSubmit = computed(
   () =>
     !props.submitting &&
+    !consentMissing.value &&
     trimmedName.value.length > 0 &&
     trimmedName.value.length <= 12
 );
@@ -45,6 +56,7 @@ const handleSubmit = () => {
   emits("submit", {
     name: trimmedName.value,
     avatarName: avatarName.value,
+    consent: consentConfig.value.enabled && consentTicked.value,
   });
 };
 
@@ -57,12 +69,13 @@ const onKeydown = (e) => {
   if (e.key === "Escape") handleClose();
 };
 
-onMounted(() => {
+onMounted(async () => {
   visible.value = true;
   if (import.meta.client) {
     document.addEventListener("keydown", onKeydown);
     document.body.style.overflow = "hidden";
   }
+  consentConfig.value = await loadConsentConfig();
 });
 
 onUnmounted(() => {
@@ -191,6 +204,14 @@ onUnmounted(() => {
                 </div>
               </div>
             </div>
+
+            <ConsentCheckbox
+              id="host-consent"
+              v-model="consentTicked"
+              :config="consentConfig"
+              :text="consentConfig.join_text"
+              :default-text="DEFAULT_JOIN_TEXT"
+            />
 
             <NavigationLink
               type="submit"

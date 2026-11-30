@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
-import consentMiddleware from "../../middleware/consent.global";
+import consentMiddleware, {
+  resetUserLookup,
+} from "../../middleware/consent.global";
 import { useConsentConfig } from "../../composables/consent";
 import { useUsersStore } from "~~/store/users";
 
@@ -20,6 +22,16 @@ const { navigateToMock } = vi.hoisted(() => ({
   navigateToMock: vi.fn((target) => target),
 }));
 mockNuxtImport("navigateTo", () => navigateToMock);
+
+// Who the API says is signed in when the saved user data is empty.
+const { whoMock } = vi.hoisted(() => ({ whoMock: { role: null, calls: 0 } }));
+vi.mock("../../composables/auth", () => ({
+  setUserDataStore: async () => {
+    whoMock.calls += 1;
+    const { useUsersStore: store } = await import("~~/store/users");
+    store().setUserData(whoMock.role ? { role: whoMock.role } : null);
+  },
+}));
 
 let configCalls = 0;
 let configReply = () => ({ status: "success", data: { enabled: true } });
@@ -49,6 +61,9 @@ beforeEach(() => {
   statusReply = () => ({ status: "success", data: { accepted: false } });
   useConsentConfig().value = { enabled: false, loaded: false };
   useUsersStore().setUserData(null);
+  whoMock.role = null;
+  whoMock.calls = 0;
+  resetUserLookup();
 });
 
 describe("consent gate middleware", () => {
@@ -103,6 +118,38 @@ describe("consent gate middleware", () => {
     await consentMiddleware(route("/admin/quiz"));
     // $fetch retries a failed GET once, so the status may be asked twice.
     expect(statusCalls).toBeGreaterThan(0);
+    expect(navigateToMock).not.toHaveBeenCalled();
+  });
+
+  it("asks who is signed in when the saved user data is empty (right after login)", async () => {
+    whoMock.role = "admin-user";
+    await consentMiddleware(route("/admin/quiz/list-quiz"));
+    expect(whoMock.calls).toBe(1);
+    expect(navigateToMock).toHaveBeenCalledWith({
+      path: "/consent",
+      query: { next: "/admin/quiz/list-quiz" },
+    });
+  });
+
+  it("asks only once per app load when nobody is signed in", async () => {
+    await consentMiddleware(route("/admin/quiz"));
+    await consentMiddleware(route("/admin/reports"));
+    expect(whoMock.calls).toBe(1);
+    expect(statusCalls).toBe(0);
+    expect(navigateToMock).not.toHaveBeenCalled();
+  });
+
+  it("does not ask who is signed in when the consent flow is off", async () => {
+    configReply = () => ({ status: "success", data: { enabled: false } });
+    await consentMiddleware(route("/admin/quiz"));
+    expect(whoMock.calls).toBe(0);
+    expect(navigateToMock).not.toHaveBeenCalled();
+  });
+
+  it("never sends a guest found by the lookup to the consent page", async () => {
+    whoMock.role = "guest-user";
+    await consentMiddleware(route("/admin/arrange/123"));
+    expect(statusCalls).toBe(0);
     expect(navigateToMock).not.toHaveBeenCalled();
   });
 });

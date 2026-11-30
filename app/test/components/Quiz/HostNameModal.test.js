@@ -1,0 +1,85 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  mockNuxtImport,
+  mountSuspended,
+  registerEndpoint,
+} from "@nuxt/test-utils/runtime";
+import { flushPromises } from "@vue/test-utils";
+import HostNameModal from "~/components/Quiz/HostNameModal.vue";
+import { useConsentConfig } from "../../../composables/consent";
+
+// Point the API at a relative path so registerEndpoint can answer the calls.
+mockNuxtImport("useRuntimeConfig", (original) => {
+  return () => {
+    const runtimeConfig = original();
+    return {
+      ...runtimeConfig,
+      public: { ...runtimeConfig.public, apiUrl: "/test-api" },
+    };
+  };
+});
+
+let configReply = () => ({ status: "success", data: { enabled: false } });
+registerEndpoint("/test-api/consents/config", () => configReply());
+
+const flowOn = () => ({
+  status: "success",
+  data: {
+    enabled: true,
+    version: "4",
+    terms_url: "https://example.com/terms",
+    privacy_url: "https://example.com/privacy",
+  },
+});
+
+const mountModal = async () => {
+  const wrapper = await mountSuspended(HostNameModal, {
+    global: { stubs: { teleport: true } },
+  });
+  await flushPromises();
+  return wrapper;
+};
+
+const typeName = async (wrapper, name = "Vanshi") => {
+  await wrapper.find("#hostName").setValue(name);
+};
+
+describe("HostNameModal consent (guest hosting a public quiz)", () => {
+  beforeEach(() => {
+    useConsentConfig().value = { enabled: false, loaded: false };
+  });
+
+  it("shows no tick box and sends no consent when the flow is off", async () => {
+    configReply = () => ({ status: "success", data: { enabled: false } });
+    const wrapper = await mountModal();
+    await typeName(wrapper);
+
+    expect(wrapper.find("#host-consent").exists()).toBe(false);
+    await wrapper.find("form").trigger("submit");
+    expect(wrapper.emitted("submit")[0][0]).toMatchObject({
+      name: "Vanshi",
+      consent: false,
+    });
+  });
+
+  it("needs the tick box before hosting when the flow is on", async () => {
+    configReply = flowOn;
+    const wrapper = await mountModal();
+    await typeName(wrapper);
+
+    const box = wrapper.find("#host-consent");
+    expect(box.exists()).toBe(true);
+    expect(box.element.checked).toBe(false);
+
+    // Not ticked: the form does not submit.
+    await wrapper.find("form").trigger("submit");
+    expect(wrapper.emitted("submit")).toBeUndefined();
+
+    await box.setValue(true);
+    await wrapper.find("form").trigger("submit");
+    expect(wrapper.emitted("submit")[0][0]).toMatchObject({
+      name: "Vanshi",
+      consent: true,
+    });
+  });
+});
