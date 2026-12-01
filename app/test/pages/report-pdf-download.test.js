@@ -59,13 +59,13 @@ const ranks = [
   { username: "bob", rank: 2, score: 0, response_time: 2, img_key: "" },
 ];
 
-const mountPage = async () => {
+const mountPage = async (analyticsRows = analytics) => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url) => ({
       ok: true,
       json: async () => ({
-        data: String(url).includes("final_score") ? ranks : analytics,
+        data: String(url).includes("final_score") ? ranks : analyticsRows,
       }),
     }))
   );
@@ -112,6 +112,13 @@ describe("Report page: Download PDF", () => {
     expect(pdf.build).toHaveBeenCalledTimes(1);
     const input = pdf.build.mock.calls[0][0];
     expect(input.title).toBe("Geography");
+    expect(input.logoUrl).toBe("/images/jovvix-logo.png");
+    expect(input.recap).toEqual({
+      message: "A tough round.",
+      accuracy: 50,
+      players: 2,
+      avgAnswerTime: 2,
+    });
     expect(input.questions[0].question).toBe("Capital of France?");
     expect(input.participants).toEqual([
       {
@@ -121,13 +128,76 @@ describe("Report page: Download PDF", () => {
         correct: 1,
         incorrect: 0,
         skipped: 0,
+        totalSurveyQuestions: 0,
+        attemptedSurveyQuestions: 0,
       },
-      { name: "Bob", rank: 2, score: 0, correct: 0, incorrect: 1, skipped: 0 },
+      {
+        name: "Bob",
+        rank: 2,
+        score: 0,
+        correct: 0,
+        incorrect: 1,
+        skipped: 0,
+        totalSurveyQuestions: 0,
+        attemptedSurveyQuestions: 0,
+      },
     ]);
     expect(pdf.save).toHaveBeenCalledWith(
       expect.stringMatching(/^geography-report-\d{4}-\d{2}-\d{2}\.pdf$/)
     );
   });
+
+  it.each([
+    { includeGraded: true, accuracy: 50, correct: 1, incorrect: 1 },
+    { includeGraded: false, accuracy: null, correct: 0, incorrect: 0 },
+  ])(
+    "reports survey participation separately with graded questions: $includeGraded",
+    async ({ includeGraded, accuracy, correct, incorrect }) => {
+      const surveyQuestion = {
+        question: "Favourite colour?",
+        type: 2,
+        options: { 1: "Blue" },
+        correct_answer: [1],
+        selected_answers: { ann: [1], bob: null },
+        avg_response_time: 1000,
+      };
+      state.analysis = () => ({
+        data: [...(includeGraded ? analysis().data : []), surveyQuestion],
+      });
+      const surveyRows = analytics.map((row, index) => ({
+        ...row,
+        question_type: "survey",
+        is_attend: index === 0,
+        calculated_score: 0,
+      }));
+      const wrapper = await mountPage([
+        ...(includeGraded ? analytics : []),
+        ...surveyRows,
+      ]);
+
+      await downloadButton(wrapper).trigger("click");
+      await flushPromises();
+
+      const [input] = pdf.build.mock.calls[0];
+      expect(input.recap.accuracy).toBe(accuracy);
+      expect(input.participants).toMatchObject([
+        {
+          correct,
+          incorrect: 0,
+          skipped: 0,
+          totalSurveyQuestions: 1,
+          attemptedSurveyQuestions: 1,
+        },
+        {
+          correct: 0,
+          incorrect,
+          skipped: 0,
+          totalSurveyQuestions: 1,
+          attemptedSurveyQuestions: 0,
+        },
+      ]);
+    }
+  );
 
   // GitHub #44: the button shows progress and takes no second click while the PDF builds.
   it("shows a busy state while the PDF builds", async () => {
