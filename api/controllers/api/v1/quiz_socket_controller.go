@@ -1582,9 +1582,17 @@ func handleSkipTimer(c *websocket.Conn, qc *quizSocketController, wg *sync.WaitG
 	drainStaleAdminEvent(chanSkipTimer)
 	drainStaleAdminEvent(chanPauseQuiz)
 
-	remainingTime := time.Duration(scoreboardMaxDuration) * time.Second
+	duration := time.Duration(scoreboardMaxDuration) * time.Second
+	waitSkipTimer(time.NewTimer(duration), duration, chanSkipTimer, chanPauseQuiz, disconnected, func(event string) {
+		response.Component = constants.Score
+		response.Data = event
+		shareEvenWithUser(c, qc, response, event, session.ID.String(), int(session.InvitationCode.Int32), constants.ToUser, arrangeMu)
+	})
+}
+
+func waitSkipTimer(isTimeout *time.Timer, remainingTime time.Duration, chanSkipTimer, chanPauseQuiz <-chan bool, disconnected <-chan struct{}, notify func(event string)) {
 	startTime := time.Now()
-	isTimeout := time.NewTimer(remainingTime)
+	defer isTimeout.Stop()
 	timerPaused := false
 
 	for {
@@ -1601,30 +1609,27 @@ func handleSkipTimer(c *websocket.Conn, qc *quizSocketController, wg *sync.WaitG
 			}
 		case isPause := <-chanPauseQuiz:
 			if isPause {
-				// Stop the timer and calculate the remaining time
+				if timerPaused {
+					continue
+				}
+				// In Go 1.23+, Timer.Stop guarantees no stale tick remains on
+				// isTimeout.C, so draining <-isTimeout.C when Stop returns
+				// false blocks forever. Exit cleanly if the timer already
+				// expired or has no remaining time left.
 				if !isTimeout.Stop() {
-					// drain the channel if the timer has expired
-					<-isTimeout.C
+					return
 				}
 				remainingTime -= time.Since(startTime)
-				timerPaused = true
-
-				// send event to the user
-				response.Component = constants.Score
-				response.Data = constants.EventPauseQuiz
-				shareEvenWithUser(c, qc, response, constants.EventPauseQuiz, session.ID.String(), int(session.InvitationCode.Int32), constants.ToUser, arrangeMu)
-			} else {
-				// Resume with the remaining time
-				if timerPaused {
-					startTime = time.Now()
-					isTimeout.Reset(remainingTime)
-					timerPaused = false
-
-					// send event to the user
-					response.Component = constants.Score
-					response.Data = constants.EventResumeQuiz
-					shareEvenWithUser(c, qc, response, constants.EventResumeQuiz, session.ID.String(), int(session.InvitationCode.Int32), constants.ToUser, arrangeMu)
+				if remainingTime <= 0 {
+					return
 				}
+				timerPaused = true
+				notify(constants.EventPauseQuiz)
+			} else if timerPaused {
+				startTime = time.Now()
+				isTimeout.Reset(remainingTime)
+				timerPaused = false
+				notify(constants.EventResumeQuiz)
 			}
 		}
 	}
