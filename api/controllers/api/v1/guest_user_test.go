@@ -21,24 +21,22 @@ import (
 	"go.uber.org/zap"
 )
 
-// GitHub #402: the join page sends the player's name URL-encoded in the path.
-// A name with a space or in a non-Latin script must join, stored as typed,
-// within the 12-character username column. Set JOVVIX_TEST_DSN to run it.
-func TestCreateGuestUserNamesPostgres(t *testing.T) {
+func newUserTestDatabase(t *testing.T) *sql.DB {
+	t.Helper()
 	dsn := os.Getenv("JOVVIX_TEST_DSN")
 	if dsn == "" {
-		t.Skip("set JOVVIX_TEST_DSN to run the guest user Postgres test")
+		t.Skip("set JOVVIX_TEST_DSN to run the user Postgres tests")
 	}
 	admin, err := sql.Open("postgres", dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer admin.Close()
-	schema := "guest_test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	t.Cleanup(func() { admin.Close() })
+	schema := "user_test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
 	if _, err = admin.Exec("CREATE SCHEMA " + schema); err != nil {
 		t.Fatal(err)
 	}
-	defer admin.Exec("DROP SCHEMA " + schema + " CASCADE")
+	t.Cleanup(func() { admin.Exec("DROP SCHEMA " + schema + " CASCADE") })
 	sep := "?"
 	if strings.Contains(dsn, "?") {
 		sep = "&"
@@ -47,11 +45,36 @@ func TestCreateGuestUserNamesPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
-	// The columns InsertUser writes, with username as the migrations define it.
-	if _, err = db.Exec(`CREATE TABLE users(id bpchar(20) PRIMARY KEY, first_name text, last_name text,
- email text, password text, roles text, img_key text default '',
- username varchar(12) NOT NULL CONSTRAINT users_username_ukey UNIQUE)`); err != nil {
+	t.Cleanup(func() { db.Close() })
+	for _, file := range []string{
+		"000001_create_user_table.up.sql",
+		"20240213163802_create_username_column.up.sql",
+		"20240213191111_remove_unique_users_email.up.sql",
+		"20240214191648_remove_not_null_users_email.up.sql",
+		"20240926151621_alter_users_add_img_key_column.up.sql",
+	} {
+		if _, err := db.Exec(readUserTestMigration(t, file)); err != nil {
+			t.Fatalf("apply %s: %v", file, err)
+		}
+	}
+	return db
+}
+
+func readUserTestMigration(t *testing.T, filename string) string {
+	t.Helper()
+	contents, err := os.ReadFile("../../../database/migrations/" + filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(contents)
+}
+
+// GitHub #402: the join page sends the player's name URL-encoded in the path.
+// Guests can join with spaces and non-Latin names, within the 12-character
+// guest limit, after the registered username column has been widened.
+func TestCreateGuestUserNamesPostgres(t *testing.T) {
+	db := newUserTestDatabase(t)
+	if _, err := db.Exec(readUserTestMigration(t, "20261201120000_widen_users_username.up.sql")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -101,9 +124,13 @@ func TestCreateGuestUserNamesPostgres(t *testing.T) {
 			}
 		})
 	}
+
+	if status, _ := join("Thirteen char"); status != http.StatusBadRequest {
+		t.Fatalf("13-character guest join after migration: got %d, want 400", status)
+	}
 }
 
-// Names the username column can't hold are a 400, refused before any insert,
+// Names longer than the guest limit are a 400, refused before any insert,
 // so this runs without a database.
 func TestCreateGuestUserRefusesBadNames(t *testing.T) {
 	app := fiber.New()
