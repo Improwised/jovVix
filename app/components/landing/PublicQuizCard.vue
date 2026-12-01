@@ -39,13 +39,13 @@
     >
       <QuizModeAction
         label="Play solo"
-        :disabled="starting"
+        :disabled="starting || launchPending"
         @click="$emit('play-solo')"
       />
       <QuizModeAction
         label="Host Live"
         secondary
-        :disabled="starting"
+        :disabled="starting || launchPending"
         @click="$emit('start-quiz')"
       />
     </div>
@@ -76,6 +76,7 @@ defineProps({
     type: Boolean,
     default: false,
   },
+  launchPending: Boolean,
   eager: {
     type: Boolean,
     default: false,

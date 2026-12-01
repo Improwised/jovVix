@@ -1,6 +1,7 @@
-import { mockNuxtImport } from "@nuxt/test-utils/runtime";
+import { useRuntimeConfig } from "#imports";
+import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { flushPromises, mount } from "@vue/test-utils";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, Suspense } from "vue";
 import PublicQuizSection from "~/components/landing/PublicQuizSection.vue";
 
@@ -97,4 +98,64 @@ describe("PublicQuizSection trending", () => {
     expect(wrapper.find('input[type="search"]').exists()).toBe(false);
     expect(wrapper.findAll("article")).toHaveLength(6);
   });
+});
+
+describe("PublicQuizSection launch actions", () => {
+  let launchResponse;
+  const startFirstQuiz = vi.fn(() => launchResponse);
+  const startSecondQuiz = vi.fn(() => ({}));
+
+  beforeAll(() => {
+    const { apiUrl } = useRuntimeConfig().public;
+    registerEndpoint(`${apiUrl}/user/who`, () => ({ data: { role: "user" } }));
+    registerEndpoint(`${apiUrl}/quizzes/1/public_session`, {
+      method: "POST",
+      handler: startFirstQuiz,
+    });
+    registerEndpoint(`${apiUrl}/quizzes/2/public_session`, {
+      method: "POST",
+      handler: startSecondQuiz,
+    });
+  });
+
+  it.each([false, true])(
+    "disables all launch buttons until a failed launch settles (trending: %s)",
+    async (trending) => {
+      const launch = Promise.withResolvers();
+      launchResponse = launch.promise;
+      startFirstQuiz.mockClear();
+      startSecondQuiz.mockClear();
+      const wrapper = await mountSection({ trending });
+
+      const cards = wrapper.findAll("article");
+      const buttons = cards.flatMap((card) => card.findAll("button"));
+      await chip(cards[0], "Play solo").trigger("click");
+      await vi.waitFor(() => expect(startFirstQuiz).toHaveBeenCalledOnce());
+
+      try {
+        expect(cards[0].text()).toContain("Starting...");
+        for (const card of cards.slice(1)) {
+          expect(card.text()).not.toContain("Starting...");
+        }
+        for (const button of buttons) {
+          expect(button.element.disabled).toBe(true);
+        }
+      } finally {
+        launch.resolve(new Response(null, { status: 503 }));
+      }
+
+      await vi.waitFor(() =>
+        expect(wrapper.text()).not.toContain("Starting...")
+      );
+      for (const button of buttons) {
+        expect(button.element.disabled).toBe(false);
+      }
+      await chip(cards[1], "Host Live").trigger("click");
+      await vi.waitFor(() => expect(startSecondQuiz).toHaveBeenCalledOnce());
+      await vi.waitFor(() =>
+        expect(wrapper.text()).not.toContain("Starting...")
+      );
+      wrapper.unmount();
+    }
+  );
 });
