@@ -1370,6 +1370,33 @@ func drainStaleAdminEvent(ch chan bool) {
 	}
 }
 
+// remainingQuestionDuration returns the positive number of seconds to wait for
+// answers on a new or resumed question. Clamping non-positive results to 1s
+// prevents a zero duration when a host reconnects on the exact expiry second
+// (GitHub #418).
+func remainingQuestionDuration(questionDuration int, lastQuestionTimeStamp sql.NullTime, now time.Time) int {
+	duration := questionDuration
+	if lastQuestionTimeStamp.Valid {
+		if elapsed := int(now.Sub(lastQuestionTimeStamp.Time).Seconds()); elapsed > 0 {
+			duration -= elapsed
+		}
+	}
+	if duration <= 0 {
+		return 1
+	}
+	return duration
+}
+
+// newQuestionTimeoutTimer builds the one-shot answer timeout for
+// handleAnswerSubmission. Using time.NewTimer and clamping non-positive
+// durations guarantees no panic even if a caller passes duration <= 0.
+func newQuestionTimeoutTimer(durationSeconds int) *time.Timer {
+	if durationSeconds <= 0 {
+		durationSeconds = 1
+	}
+	return time.NewTimer(time.Duration(durationSeconds) * time.Second)
+}
+
 func sendSingleQuestion(c *websocket.Conn, qc *quizSocketController, wg *sync.WaitGroup, response *QuizSendResponse, session models.ActiveQuiz, question models.Question, lastQuestionTimeStamp sql.NullTime, chanSkipEvent chan bool, chanSkipTimer chan bool, chanPauseQuiz chan bool, totalQuestions int64, arrangeMu *sync.Mutex, disconnected <-chan struct{}) {
 
 	defer wg.Done()
@@ -1439,15 +1466,7 @@ func sendSingleQuestion(c *websocket.Conn, qc *quizSocketController, wg *sync.Wa
 
 	wgForQuestion := &sync.WaitGroup{}
 	wgForQuestion.Add(1)
-	var duration int
-	if !lastQuestionTimeStamp.Valid { // new question
-		duration = question.DurationInSeconds
-	} else { // handle running question
-		duration = question.DurationInSeconds - int(time.Since(lastQuestionTimeStamp.Time).Seconds())
-		if duration < 0 {
-			duration = 1
-		}
-	}
+	duration := remainingQuestionDuration(question.DurationInSeconds, lastQuestionTimeStamp, time.Now())
 	go handleAnswerSubmission(c, qc, session, question.ID, duration, wgForQuestion, chanSkipEvent, response, arrangeMu, disconnected)
 	wgForQuestion.Wait()
 	select {
@@ -1634,7 +1653,7 @@ func handleAnswerSubmission(c *websocket.Conn, qc *quizSocketController, session
 	defer wg.Done()
 	drainStaleAdminEvent(chanSkipEvent)
 
-	isTimeout := time.NewTicker(time.Duration(duration) * time.Second)
+	isTimeout := newQuestionTimeoutTimer(duration)
 	defer isTimeout.Stop()
 
 	pubsub := qc.redis.PubSubModel.Client.Subscribe(qc.redis.PubSubModel.Ctx, fmt.Sprintf("%s-%s", constants.ChannelSetAnswer, session.ID.String()))
