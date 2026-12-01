@@ -2,9 +2,9 @@
   <main
     class="relative flex flex-col gap-6 px-4 py-4 sm:gap-8 sm:px-6 md:px-8 md:py-5"
   >
-    <LandingTopActions />
-    <FirstQuizWelcome />
-    <HeroSection />
+    <LandingTopActions v-if="!showWelcome" />
+    <FirstQuizWelcome @visibility-change="showWelcome = $event" />
+    <HeroSection :compact="showWelcome" />
     <JoinLiveQuiz />
     <PublicQuizSection trending />
   </main>
@@ -21,6 +21,7 @@ definePageMeta({
   layout: "empty",
 });
 
+const showWelcome = ref(false);
 const route = useRoute();
 const { baseUrl } = useRuntimeConfig().public;
 const canonicalUrl = new URL(route.path, baseUrl).href;

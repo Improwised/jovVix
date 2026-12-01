@@ -33,16 +33,21 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { Play, Plus } from "lucide-vue-next";
 import { takeNewSignup } from "@/composables/first_quiz_welcome";
 import { useUsersStore } from "~~/store/users";
 
+const emit = defineEmits(["visibility-change"]);
 const usersStore = useUsersStore();
 const justSignedUp = ref(false);
 
 // The sidebar fills the user store after mount, so wait for it reactively.
 const show = computed(() => justSignedUp.value && !!usersStore.getUserData());
+
+watch(show, (visible) => emit("visibility-change", visible), {
+  immediate: true,
+});
 
 onMounted(() => {
   justSignedUp.value = takeNewSignup();

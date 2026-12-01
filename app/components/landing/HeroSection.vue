@@ -1,7 +1,12 @@
 <template>
   <section
     aria-labelledby="home-hero-title"
-    class="relative isolate grid items-center gap-8 pt-12 text-center pb-0 sm:pt-16 min-[900px]:min-h-[24rem] min-[900px]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,2.9fr)_minmax(0,1fr)] min-[900px]:gap-8 min-[900px]:text-left xl:min-h-[26rem] xl:gap-10 xl:pt-10"
+    :class="
+      compact
+        ? 'pt-0 items-start'
+        : 'pt-12 sm:pt-16 xl:pt-10 items-center min-[900px]:min-h-[24rem] xl:min-h-[26rem]'
+    "
+    class="relative isolate grid gap-8 text-center pb-0 min-[900px]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,2.9fr)_minmax(0,1fr)] min-[900px]:gap-8 min-[900px]:text-left xl:gap-10"
   >
     <div
       class="pointer-events-none absolute -inset-x-4 -top-4 bottom-0 -z-10 jv-grid sm:-inset-x-6 md:-inset-x-8 md:-top-5"
@@ -112,5 +117,7 @@
 </template>
 
 <script setup>
+defineProps({ compact: { type: Boolean, default: false } });
+
 import { Play, Server, Sparkle, Users } from "lucide-vue-next";
 </script>
