@@ -51,9 +51,6 @@ const handleSubmit = () => {
   } else {
     emits("shareQuiz", email.value, permission.value);
   }
-
-  email.value = "";
-  permission.value = "";
 };
 </script>
 
@@ -82,7 +79,7 @@ const handleSubmit = () => {
         name="identifier"
         required
         :disabled="props.id !== ''"
-        class="h-12 border-[3px] border-jv-ink bg-jv-white px-3 text-[15px] font-semibold text-jv-ink transition-shadow focus:shadow-brutal-sm disabled:cursor-not-allowed disabled:opacity-60"
+        class="h-12 border-[3px] border-jv-ink bg-jv-white px-3 text-[15px] font-semibold text-jv-ink outline-none transition-shadow focus:shadow-brutal-sm disabled:cursor-not-allowed disabled:opacity-60"
       />
     </label>
 
@@ -96,7 +93,7 @@ const handleSubmit = () => {
       <select
         v-model="permission"
         required
-        class="h-12 border-[3px] border-jv-ink bg-jv-white px-3 text-[15px] font-semibold text-jv-ink transition-shadow focus:shadow-brutal-sm"
+        class="h-12 border-[3px] border-jv-ink bg-jv-white px-3 text-[15px] font-semibold text-jv-ink outline-none transition-shadow focus:shadow-brutal-sm"
       >
         <option value="" disabled>Select permission level</option>
         <option value="read">Read</option>
