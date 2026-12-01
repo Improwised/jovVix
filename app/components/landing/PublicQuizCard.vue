@@ -1,6 +1,6 @@
 <template>
   <article
-    class="relative flex w-full flex-col bg-jv-white p-3 text-left shadow-brutal-sm jv-border-rough transition-transform duration-150 hover:-translate-y-0.5 hover:scale-[1.01] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-jv-coral/40 disabled:cursor-wait disabled:opacity-70"
+    class="relative flex h-full w-full flex-col bg-jv-white p-3 text-left shadow-brutal-sm jv-border-rough transition-transform duration-150 hover:-translate-y-0.5 hover:scale-[1.01] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-jv-coral/40 disabled:cursor-wait disabled:opacity-70"
     :class="tiltClass"
     :aria-label="title"
   >
@@ -9,7 +9,7 @@
       aria-hidden="true"
     ></span>
 
-    <span class="relative block border-[2px] border-jv-ink bg-jv-slate p-2">
+    <span class="relative block border border-jv-ink/20 bg-jv-slate p-2">
       <span class="block h-[118px] overflow-hidden sm:h-[128px]">
         <QuizCoverImage
           :src="image"
@@ -30,11 +30,13 @@
     </span>
 
     <span
-      class="mt-3 block break-words font-body text-[15px] font-bold leading-tight text-jv-ink sm:text-[16px]"
+      class="mt-3 block flex-1 break-words font-body text-[15px] font-bold leading-tight text-jv-ink sm:text-[16px]"
     >
       {{ title }}
     </span>
-    <div class="mt-4 grid grid-cols-2 gap-1">
+    <div
+      class="mt-4 grid grid-cols-[repeat(auto-fit,minmax(4.5rem,1fr))] gap-1"
+    >
       <QuizModeAction
         label="Play solo"
         :disabled="starting"

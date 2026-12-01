@@ -8,7 +8,7 @@
       aria-hidden="true"
     ></span>
 
-    <div class="relative border-[2px] border-jv-ink bg-jv-slate p-1.5">
+    <div class="relative border border-jv-ink/20 bg-jv-slate p-1.5">
       <div class="relative aspect-[5/4] overflow-hidden">
         <QuizCoverImage
           :src="image"

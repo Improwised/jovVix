@@ -1,9 +1,11 @@
 <template>
-  <main class="flex flex-col gap-6 sm:gap-8 px-4 sm:px-6 md:px-8 py-4 md:py-5">
+  <main
+    class="relative flex flex-col gap-6 px-4 py-4 sm:gap-8 sm:px-6 md:px-8 md:py-5"
+  >
     <LandingTopActions />
     <HeroSection />
     <JoinLiveQuiz />
-    <PublicQuizSection />
+    <PublicQuizSection trending />
   </main>
 </template>
 

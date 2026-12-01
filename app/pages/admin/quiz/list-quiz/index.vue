@@ -735,8 +735,8 @@ const handleCreateQuiz = async () => {
                   Make this quiz public
                 </span>
                 <span class="text-[14px] font-medium text-jv-muted">
-                  Public quizzes appear under "Explore Public Quizzes" on the
-                  homepage. Anyone can discover them.
+                  Public quizzes appear on the public quizzes page. Anyone can
+                  discover them.
                 </span>
               </span>
             </label>

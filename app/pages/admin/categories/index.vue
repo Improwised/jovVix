@@ -309,7 +309,7 @@ const handleDeleteCategory = async (category) => {
         <template v-if="editingId === category.id">
           <div class="flex min-w-0 items-center gap-3">
             <span
-              class="grid size-10 shrink-0 place-items-center border-2 border-jv-ink bg-jv-yellow/60 text-jv-ink"
+              class="grid size-10 shrink-0 place-items-center border-2 border-jv-ink bg-jv-yellow text-jv-ink"
             >
               <Tag class="size-5" :stroke-width="2.4" />
             </span>
@@ -349,7 +349,7 @@ const handleDeleteCategory = async (category) => {
         <template v-else>
           <div class="flex min-w-0 items-center gap-3">
             <span
-              class="grid size-10 shrink-0 place-items-center border-2 border-jv-ink bg-jv-yellow/60 text-jv-ink"
+              class="grid size-10 shrink-0 place-items-center border-2 border-jv-ink bg-jv-yellow text-jv-ink"
             >
               <Tag class="size-5" :stroke-width="2.4" />
             </span>

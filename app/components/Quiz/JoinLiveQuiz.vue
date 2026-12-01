@@ -1,54 +1,67 @@
 <template>
   <div
-    class="relative bg-jv-yellow/85 mx-auto w-full max-w-[1386px] jv-border-rough shadow-brutal-lg p-5 sm:p-6 md:p-8 text-center -rotate-1 mt-2 sm:mt-3"
+    class="relative mx-auto w-full max-w-4xl -rotate-1 bg-jv-yellow/85 p-4 text-center shadow-brutal jv-border-rough sm:p-5"
   >
     <div
-      class="mx-auto inline-flex size-11 sm:size-12 items-center justify-center bg-jv-coral text-white jv-border-rough shadow-brutal-sm rotate-3"
-      aria-hidden="true"
+      class="flex flex-col items-center gap-4 md:flex-row md:justify-between md:gap-6 md:text-left"
     >
-      <Gamepad2 class="size-5 sm:size-6" />
-    </div>
-
-    <h2
-      class="mt-3 sm:mt-4 font-headings text-jv-ink text-[24px] min-[420px]:text-[28px] sm:text-[34px] md:text-[40px] leading-[1.15]"
-    >
-      Join a Live Quiz
-    </h2>
-    <p
-      class="mt-2 font-body text-jv-ink/80 text-[14px] sm:text-[16px] md:text-[18px] leading-[1.55] max-w-md mx-auto px-2"
-    >
-      Enter your event invitation code below to jump straight into the action
-      and compete with friends!
-    </p>
-
-    <form
-      :action="`${baseUrl}/join`"
-      method="get"
-      class="mt-4 sm:mt-5 flex flex-col sm:flex-row items-stretch gap-3 sm:gap-0 bg-white jv-border-rough shadow-brutal p-2 max-w-lg mx-auto"
-    >
-      <div
-        class="jv-focus-within flex items-center flex-1 gap-2 px-3 font-body text-jv-ink"
-      >
-        <Hash size="18" class="text-jv-muted shrink-0" />
-        <input
-          type="text"
-          name="code"
-          aria-label="Game code"
-          inputmode="numeric"
-          autocomplete="off"
-          placeholder="Enter 6-digit code"
-          class="w-full bg-transparent outline-none text-[16px] py-2 placeholder:text-jv-muted/70"
-        />
+      <div class="flex items-center gap-3">
+        <div
+          class="grid size-10 shrink-0 place-items-center bg-jv-coral text-white shadow-brutal-sm jv-border-rough"
+          aria-hidden="true"
+        >
+          <Gamepad2 class="size-5" />
+        </div>
+        <div>
+          <h2
+            class="font-headings text-[20px] leading-tight text-jv-ink sm:text-[24px]"
+          >
+            Join a Live Quiz
+          </h2>
+          <p
+            class="mt-1 font-body text-[13px] leading-snug text-jv-ink/80 sm:text-[15px]"
+          >
+            Enter your invitation code to jump straight in.
+          </p>
+        </div>
       </div>
-      <Button type="submit" size="sm" :tilt="2" variant="accent">
-        Join Game
-      </Button>
-    </form>
+
+      <form
+        :action="`${baseUrl}/join`"
+        method="get"
+        class="flex w-full max-w-md shrink-0 items-stretch gap-2 bg-white p-1.5 shadow-brutal-sm jv-border-rough md:w-[20rem]"
+      >
+        <div class="jv-focus-within flex min-w-0 flex-1 items-center gap-2">
+          <Hash class="ml-1.5 size-4 shrink-0 text-jv-ink/60" />
+          <input
+            type="text"
+            name="code"
+            inputmode="numeric"
+            autocomplete="off"
+            aria-label="Invitation code"
+            placeholder="Enter 6-digit code"
+            class="w-full min-w-0 bg-transparent px-1 py-2 text-left font-mono text-[17px] font-bold tracking-[0.15em] text-jv-ink outline-none placeholder:font-body placeholder:text-[13px] placeholder:font-normal placeholder:tracking-normal placeholder:text-jv-muted/70"
+            @input="sanitizeCode"
+          />
+        </div>
+        <button
+          type="submit"
+          class="h-10 shrink-0 self-center rounded-full border-2 border-jv-ink bg-jv-coral px-5 text-[16px] font-bold text-white shadow-brutal-sm transition-transform hover:-rotate-1 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
+        >
+          Join Game
+        </button>
+      </form>
+    </div>
   </div>
 </template>
 
 <script setup>
+import { Gamepad2, Hash } from "lucide-vue-next";
+
 const { baseUrl } = useRuntimeConfig().public;
-import { Hash, Gamepad2 } from "lucide-vue-next";
-import { Button } from "@/components/ui/button";
+
+// Keep digits only so a pasted code like "123 456" still submits the right six digits.
+const sanitizeCode = (event) => {
+  event.target.value = event.target.value.replace(/\D/g, "").slice(0, 6);
+};
 </script>
