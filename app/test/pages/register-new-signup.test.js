@@ -44,6 +44,37 @@ describe("register page: new sign-up flag", () => {
     expect(takeNewSignup()).toBe(false);
   });
 
+  it.each([
+    ["ASCII letters", "a"],
+    ["characters outside the BMP", "𠮷"],
+  ])("accepts 32 %s and rejects 33", async (_label, character) => {
+    const page = await mountPage();
+    const firstname = page.get("#firstname");
+    const submit = vi.fn();
+    await firstname.setValue(character.repeat(32));
+    page.vm.onSubmit({ target: { submit } });
+    expect(submit).toHaveBeenCalledOnce();
+    expect(firstname.attributes("aria-invalid")).toBe("false");
+    expect(takeNewSignup()).toBe(true);
+
+    await firstname.setValue(character.repeat(33));
+    page.vm.onSubmit({ target: { submit } });
+    expect(submit).toHaveBeenCalledOnce();
+    expect(firstname.attributes("aria-invalid")).toBe("true");
+    expect(page.get("#firstname-error").text()).toBe(
+      "First name must be 32 characters or fewer"
+    );
+    expect(takeNewSignup()).toBe(false);
+  });
+
+  it("counts trailing spaces in the value submitted to Kratos", async () => {
+    const page = await mountPage();
+    const submit = vi.fn();
+    await page.get("#firstname").setValue("a".repeat(32) + " ");
+    page.vm.onSubmit({ target: { submit } });
+    expect(submit).not.toHaveBeenCalled();
+  });
+
   it("clears a flag left by a sign-up that Kratos refused", async () => {
     // Kratos sends a refused sign-up back to this page. A flag left set would
     // greet the next sign-in in this tab as a new host.

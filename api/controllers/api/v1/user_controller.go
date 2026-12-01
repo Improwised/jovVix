@@ -20,7 +20,7 @@ import (
 	"go.uber.org/zap"
 )
 
-// maxGuestUsernameLength matches the users.username column, VARCHAR(12).
+// Guest names keep the 12-character limit used by the join flow.
 const maxGuestUsernameLength = 12
 
 // UserController for user controllers
@@ -134,7 +134,6 @@ func (ctrl *UserController) CreateGuestUser(c *fiber.Ctx) error {
 	if username == "" || avatarName == "" {
 		return utils.JSONError(c, http.StatusBadRequest, "please provide username and avatar name")
 	}
-	// users.username is VARCHAR(12), counted in characters.
 	if utf8.RuneCountInString(username) > maxGuestUsernameLength {
 		return utils.JSONError(c, http.StatusBadRequest, fmt.Sprintf("username must be at most %d characters", maxGuestUsernameLength))
 	}
