@@ -6,11 +6,11 @@ import QuizList from "~/pages/admin/quiz/list-quiz/index.vue";
 
 // Every list the page fetches answers with the quizzes this test sets.
 const vue = await vi.hoisted(() => import("vue"));
-const own = vi.hoisted(() => ({ list: [] }));
+const own = vi.hoisted(() => ({ list: [], pending: false }));
 mockNuxtImport("useFetch", () => (url) => ({
   data: vue.ref({ data: String(url).endsWith("/quizzes") ? own.list : [] }),
   error: vue.ref(null),
-  pending: vue.ref(false),
+  pending: vue.ref(String(url).endsWith("/quizzes") && own.pending),
   status: vue.ref("success"),
   refresh: () => {},
 }));
@@ -41,6 +41,21 @@ const mountPage = async () => {
 // A host with no quizzes yet is new: point them at a ready-made quiz, not at
 // AI generation, which needs an AI provider key first.
 describe("quiz list for a host with no quizzes", () => {
+  it("shows card placeholders while quizzes are loading", async () => {
+    own.list = [];
+    own.pending = true;
+    try {
+      const wrapper = await mountPage();
+      expect(wrapper.get('[role="status"]').text()).toBe("Loading quizzes…");
+      expect(
+        wrapper.find('[aria-hidden="true"] [data-slot="skeleton"]').exists()
+      ).toBe(true);
+      expect(wrapper.text()).not.toContain("No Quizzes Yet!");
+    } finally {
+      own.pending = false;
+    }
+  });
+
   it("offers a ready-made quiz and no AI button", async () => {
     own.list = [];
     const wrapper = await mountPage();

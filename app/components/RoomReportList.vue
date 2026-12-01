@@ -22,10 +22,11 @@ const sortBy = (key) => {
   sortKey.value = key;
 };
 const { apiUrl } = useRuntimeConfig().public;
-const { data, error, status, refresh } = await useFetch(
-  `${apiUrl}/room-reports`,
-  { credentials: "include", headers: useRequestHeaders(["cookie"]) }
-);
+const { data, error, status, refresh } = useFetch(`${apiUrl}/room-reports`, {
+  credentials: "include",
+  headers: useRequestHeaders(["cookie"]),
+  lazy: true,
+});
 const datePart = (value, time = false) => {
   if (!value) return "—";
   const date = new Date(value);
@@ -64,13 +65,10 @@ const rooms = computed(() => {
 </script>
 <template>
   <section class="flex flex-col gap-3" aria-label="Room reports">
-    <div
-      v-if="status === 'pending'"
-      role="status"
-      class="jv-border-rough bg-jv-white p-5 text-center text-lg font-semibold text-jv-muted shadow-brutal-sm"
-    >
-      Loading room reports…
-    </div>
+    <ReportsListSkeleton
+      v-if="status === 'idle' || status === 'pending'"
+      label="Loading room reports…"
+    />
     <div
       v-else-if="error"
       role="alert"
@@ -83,6 +81,7 @@ const rooms = computed(() => {
     </div>
     <template v-else>
       <div
+        v-if="rooms.length"
         class="hidden grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr] gap-4 px-5 py-2 text-xs font-black uppercase tracking-wider text-jv-muted lg:grid"
       >
         <button
@@ -104,16 +103,19 @@ const rooms = computed(() => {
           /><ChevronsUpDown v-else class="size-4 shrink-0 opacity-40" />
         </button>
       </div>
-      <p
+      <ReportsListEmpty
         v-if="!rooms.length"
-        class="jv-border-rough bg-jv-white p-5 text-center text-lg font-semibold text-jv-muted shadow-brutal-sm"
-      >
-        {{
+        :title="
           props.date
-            ? "No rooms match the selected date."
-            : "No room reports yet."
-        }}
-      </p>
+            ? 'No rooms match the selected date'
+            : 'No room reports yet'
+        "
+        :description="
+          props.date
+            ? 'Choose an earlier date or clear the date filter.'
+            : 'Reports appear here after you host a quiz in a room.'
+        "
+      />
       <NuxtLink
         v-for="room in rooms"
         :key="room.id"
