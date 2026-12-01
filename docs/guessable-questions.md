@@ -13,7 +13,7 @@ the page shows the questions, so a saved edit is checked again at once.
 
 | Code | The warning fires when | Why it gives the answer away |
 | --- | --- | --- |
-| `duplicate` | The correct answer has the same text as a wrong option, or two wrong options have the same text (case and punctuation ignored). | A repeated correct answer stands out; repeated wrong options can't both be right, so players drop both. |
+| `duplicate` | The correct answer matches a wrong option, or two wrong options match. Text options ignore case and punctuation; code and image options preserve them and compare exactly after trimming surrounding whitespace. | A repeated correct answer stands out; repeated wrong options can't both be right, so players drop both. |
 | `longest` | The correct answer is at least 1.5 times as long as the longest wrong option and at least 10 characters longer. | Writers add detail to the true answer; players know to pick the longest, most detailed one. |
 | `shortest` | The correct answer is at most two thirds as long as the shortest wrong option and at least 10 characters shorter. | A short, plain answer among long, padded ones stands out the same way. |
 | `catch_all` | The correct answer is "All of the above", "None of these", "Both A and B" and similar. | Players pick these by habit, and they make no sense once options are shuffled. |

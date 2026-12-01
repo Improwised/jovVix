@@ -103,8 +103,13 @@ export const findGuessablePatterns = (question, { english = true } = {}) => {
   // The editor, CSV import and AI generation all allow exactly one correct answer.
   if (correct.length !== 1 || wrong.length === 0) return found;
 
-  const answerText = normalize(correct[0].text);
-  const wrongTexts = wrong.map((o) => normalize(o.text));
+  // Code and image paths can differ in meaningful punctuation, case, or whitespace.
+  const duplicateKey =
+    !question.options_media || question.options_media === "text"
+      ? normalize
+      : (text) => text;
+  const answerText = duplicateKey(correct[0].text);
+  const wrongTexts = wrong.map((o) => duplicateKey(o.text));
   if (wrongTexts.includes(answerText)) {
     add(
       "duplicate",

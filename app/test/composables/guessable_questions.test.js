@@ -60,6 +60,17 @@ describe("findGuessablePatterns", () => {
     ).toEqual(["longest"]);
   });
 
+  it("requires both length thresholds and compares against the longest wrong option", () => {
+    expect(codes(q("Pick", ["a".repeat(30), "b".repeat(20)], 1))).toEqual([
+      "longest",
+    ]);
+    expect(codes(q("Pick", ["a".repeat(29), "b".repeat(20)], 1))).toEqual([]);
+    expect(codes(q("Pick", ["a".repeat(15), "b".repeat(10)], 1))).toEqual([]);
+    expect(
+      codes(q("Pick", ["a".repeat(30), "b".repeat(20), "c".repeat(21)], 1))
+    ).toEqual([]);
+  });
+
   it("flags a correct answer much shorter than the rest", () => {
     expect(
       codes(
@@ -101,6 +112,12 @@ describe("findGuessablePatterns", () => {
     ).toEqual(["catch_all"]);
   });
 
+  it("does not flag a catch-all that is a wrong option", () => {
+    expect(codes(q("Pick", ["Apple", "Pear", "All of the above"], 1))).toEqual(
+      []
+    );
+  });
+
   it("flags a hedge word only on the correct answer", () => {
     expect(
       codes(
@@ -111,6 +128,27 @@ describe("findGuessablePatterns", () => {
         )
       )
     ).toEqual(["hedge"]);
+  });
+
+  it("skips hedge and echo warnings when wrong options share the clue", () => {
+    expect(
+      codes(q("Pick", ["Usually blue", "Usually red", "Green"], 1))
+    ).toEqual([]);
+    expect(
+      codes(
+        q(
+          "Which organ pumps blood?",
+          ["Blood pump", "Blood filter", "Lung tissue"],
+          1
+        )
+      )
+    ).toEqual([]);
+  });
+
+  it("skips hedge and echo warnings when there is only one wrong option", () => {
+    expect(
+      codes(q("Does blood move?", ["Usually blood moves", "Never moves"], 1))
+    ).toEqual([]);
   });
 
   it("does not judge absolute words", () => {
@@ -145,6 +183,13 @@ describe("findGuessablePatterns", () => {
     ).toEqual([]);
   });
 
+  it("skips questions without a valid answer or any wrong options", () => {
+    expect(
+      codes(q("Pick", ["a", "a"], 1, { correct_answer: "invalid" }))
+    ).toEqual([]);
+    expect(codes(q("Pick", ["a", ""], 1))).toEqual([]);
+  });
+
   it("runs only language-independent checks for other languages", () => {
     const question = q(
       "Elige",
@@ -164,6 +209,31 @@ describe("findGuessablePatterns", () => {
       }
     );
     expect(codes(question)).toEqual(["duplicate"]);
+  });
+
+  it("compares code options without removing operators, case, or whitespace", () => {
+    const code = { options_media: "code" };
+    expect(codes(q("Pick", ["x != 1", "x == 1", "x > 2"], 1, code))).toEqual(
+      []
+    );
+    expect(codes(q("Pick", ["value", "Value", "other"], 1, code))).toEqual([]);
+    expect(codes(q("Pick", ['"a b"', '"a  b"', '"c"'], 1, code))).toEqual([]);
+    expect(codes(q("Pick", ["x != 1", "x != 1", "x > 2"], 1, code))).toEqual([
+      "duplicate",
+    ]);
+    expect(codes(q("Pick", ["x > 2", "x != 1", "x != 1"], 1, code))).toEqual([
+      "duplicate",
+    ]);
+  });
+
+  it("compares image paths without removing punctuation or case", () => {
+    const image = { options_media: "image" };
+    expect(
+      codes(q("Pick", ["a-b.png", "a_b.png", "A-b.png"], 1, image))
+    ).toEqual([]);
+    expect(
+      codes(q("Pick", ["a-b.png", "a-b.png", "other.png"], 1, image))
+    ).toEqual(["duplicate"]);
   });
 
   it("ignores blank option slots and accepts an answers array", () => {
