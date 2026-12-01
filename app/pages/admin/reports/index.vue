@@ -82,12 +82,10 @@
     <RoomReportList v-if="reportType === 'rooms'" :date="roomDate" />
     <template v-else>
       <!-- State: Pending -->
-      <div
+      <ReportsListSkeleton
         v-if="quizListPending"
-        class="jv-border-rough bg-jv-white p-5 text-center text-[18px] font-semibold text-jv-muted shadow-brutal-sm mt-4"
-      >
-        Loading...
-      </div>
+        label="Loading quiz reports…"
+      />
 
       <!-- State: Error -->
       <div
@@ -101,6 +99,7 @@
       <div v-else class="flex flex-col gap-3">
         <!-- Table Header (Grid) -->
         <div
+          v-if="quizList?.data?.data?.length"
           class="hidden lg:grid grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr] gap-4 px-5 py-2 text-[12px] font-black uppercase tracking-[0.1em] text-jv-muted"
         >
           <div
@@ -191,12 +190,10 @@
         </div>
 
         <!-- No Data -->
-        <div
-          v-if="quizList?.data?.count <= 0"
-          class="jv-border-rough bg-jv-white p-5 text-center text-[18px] font-semibold text-jv-muted shadow-brutal-sm"
-        >
-          No quiz found.
-        </div>
+        <ReportsListEmpty
+          v-if="!quizList?.data?.data?.length"
+          v-bind="quizEmptyState"
+        />
 
         <!-- Cards List -->
         <div
@@ -340,7 +337,11 @@
       </div>
 
       <!-- Pagination -->
-      <Pagination :page="page" :num-of-records="quizList?.data?.count / 10" />
+      <Pagination
+        v-if="!quizListPending && !quizListError && quizList?.data?.count > 0"
+        :page="page"
+        :num-of-records="quizList.data.count / 10"
+      />
     </template>
   </main>
 </template>
@@ -420,6 +421,25 @@ const {
   },
 });
 useSessionExpiredRedirect(quizListError);
+
+const quizEmptyState = computed(() => {
+  if (quizList.value?.data?.count > 0) {
+    return {
+      title: "No quiz reports on this page",
+      description: "Go to a previous page to see available reports.",
+    };
+  }
+  if (name.value || date.value) {
+    return {
+      title: "No matching quiz reports",
+      description: "Try a different quiz title or clear the date filter.",
+    };
+  }
+  return {
+    title: "No quiz reports yet",
+    description: "Reports appear here after you finish hosting a quiz.",
+  };
+});
 
 // The title names the downloaded PDF; the report API does not return it.
 const viewReport = (activeQuizId, title) => {
