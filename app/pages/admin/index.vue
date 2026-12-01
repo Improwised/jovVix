@@ -174,7 +174,7 @@
                 id="email"
                 v-model="userData.email"
                 type="email"
-                class="h-14 w-full border-2 border-jv-ink bg-jv-canvas px-4 text-[17px] font-semibold text-jv-ink disabled:text-jv-ink/80"
+                class="h-14 w-full cursor-not-allowed border-2 border-jv-ink/40 bg-jv-slate/40 px-4 text-[17px] font-semibold text-jv-ink/80"
                 placeholder="Pending..."
                 disabled
               />
