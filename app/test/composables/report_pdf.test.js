@@ -1,9 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  buildReportPdf,
-  reportPdfFileName,
-  reportPdfTables,
-} from "~/composables/report_pdf";
+import { buildReportPdf, reportPdfFileName } from "~/composables/report_pdf";
 
 // Rows as the report page holds them after its transform.
 const questions = [
@@ -35,36 +31,6 @@ const participants = [
 ];
 
 describe("report PDF", () => {
-  it("tabulates each question's options, counts and time", () => {
-    const { questions: q, participants: p } = reportPdfTables({
-      questions,
-      participants,
-    });
-    expect(q.body[0]).toEqual([
-      1,
-      "Capital of France?",
-      "A. Paris (correct): 2\nB. Lyon: 1",
-      2,
-      1,
-      1,
-      "2.50 s",
-    ]);
-    // A survey shows its votes and skips, ungraded.
-    expect(q.body[1]).toEqual([
-      2,
-      "Favourite colour?",
-      "A. Red: 0\nB. Blue: 1",
-      "-",
-      "-",
-      0,
-      "1.00 s",
-    ]);
-    expect(p.body).toEqual([
-      [1, "Ann", 950, 1, 0, 0],
-      [2, "Bob", 700, 1, 0, 0],
-    ]);
-  });
-
   it("names the file after the quiz title and date", () => {
     const date = new Date("2026-11-21T10:00:00Z");
     expect(reportPdfFileName("Week 3: Maps & Rivers!", date)).toBe(
@@ -73,25 +39,127 @@ describe("report PDF", () => {
     expect(reportPdfFileName("", date)).toBe("quiz-report-2026-11-21.pdf");
   });
 
-  it("writes the title, questions and participants into the PDF", async () => {
+  it("writes the recap, question cards and participant cards in report order", async () => {
     const doc = await buildReportPdf({
       title: "Geography",
-      summary: "2 questions, 4 players",
+      recap: {
+        message: "A tough round.",
+        accuracy: 50,
+        players: 4,
+        avgAnswerTime: 1.75,
+      },
       questions,
       participants,
     });
-    const pdf = doc.output();
-    expect(pdf.startsWith("%PDF-")).toBe(true);
+    expect(doc.output().startsWith("%PDF-")).toBe(true);
+    const pdf = doc.internal.pages.flat().join("\n");
+    let previous = -1;
     for (const text of [
+      "jovVix",
+      "Quiz Analysis",
       "Geography",
+      "GAME RECAP",
+      "50%",
+      "Questions",
       "Capital of France?",
-      "A. Paris \\(correct\\): 2",
+      "2.50 sec",
+      "Paris",
+      "Correct | 2",
+      "Favourite colour?",
       "Participants",
       "Ann",
       "Bob",
     ]) {
-      expect(pdf).toContain(text);
+      const position = pdf.indexOf(`(${text}) Tj`);
+      expect(position).toBeGreaterThan(previous);
+      previous = position;
     }
+    // A survey keeps its options and votes without a correct-option label.
+    const survey = pdf
+      .split("(Favourite colour?) Tj")[1]
+      .split("(Participants) Tj")[0];
+    expect(survey).toContain("(Blue) Tj");
+    expect(survey).not.toContain("Correct |");
+  });
+
+  it("continues long cards onto later pages and keeps their content", async () => {
+    const doc = await buildReportPdf({
+      questions: [
+        {
+          ...questions[0],
+          question_media: "code",
+          resource: Array.from(
+            { length: 100 },
+            (_, i) => `code line ${i + 1}`
+          ).join("\n"),
+        },
+      ],
+      participants: [participants[0]],
+    });
+    const pages = doc.internal.pages.slice(1).map((lines) => lines.join("\n"));
+    expect(pages.length).toBeGreaterThan(1);
+    expect(pages[0]).toContain("(code line 1) Tj");
+    expect(pages.slice(1).join("\n")).toContain("QUESTION 1 \\(CONTINUED\\)");
+    expect(pages.at(-1)).toContain("(code line 100) Tj");
+    expect(pages.at(-1)).toContain("(Ann) Tj");
+    for (const [index, page] of pages.entries()) {
+      expect(page).toContain(`(Page ${index + 1} of ${pages.length}) Tj`);
+    }
+  });
+
+  it("calculates participant accuracy from graded questions, including skips", async () => {
+    const doc = await buildReportPdf({
+      questions: [
+        questions[0],
+        { ...questions[0], question: "Capital of Italy?" },
+        { ...questions[0], question: "Capital of Spain?" },
+        questions[1],
+      ],
+      participants: [
+        {
+          ...participants[0],
+          incorrect: 1,
+          skipped: 1,
+          totalSurveyQuestions: 1,
+          attemptedSurveyQuestions: 1,
+        },
+      ],
+    });
+    const cards = doc.internal.pages
+      .flat()
+      .join("\n")
+      .split("(Participants) Tj")[1];
+    expect(cards).toContain("(33.33%) Tj");
+    expect(cards).toContain("(Skipped: 1) Tj");
+    expect(cards).toContain("(Surveys: 1 / 1) Tj");
+  });
+
+  it("shows N/A for recap and participant accuracy in a survey-only quiz", async () => {
+    const doc = await buildReportPdf({
+      recap: {
+        message: "No graded results.",
+        accuracy: null,
+        players: 1,
+        avgAnswerTime: 1,
+      },
+      questions: [questions[1]],
+      participants: [
+        {
+          ...participants[1],
+          correct: 0,
+          totalSurveyQuestions: 1,
+          attemptedSurveyQuestions: 1,
+        },
+      ],
+    });
+    const [recap, cards] = doc.internal.pages
+      .flat()
+      .join("\n")
+      .split("(Participants) Tj");
+    expect(recap).toContain("(N/A) Tj");
+    expect(cards).toContain("(N/A) Tj");
+    expect(cards).toContain("(Correct: 0) Tj");
+    expect(cards).toContain("(Surveys: 1 / 1) Tj");
   });
 
   it("draws text outside Latin-1 as browser-rendered images", async () => {
@@ -108,7 +176,6 @@ describe("report PDF", () => {
     };
     const doc = await buildReportPdf({
       title: "ગુજરાતી ક્વિઝ",
-      summary: "1 questions, 1 players",
       questions: [{ ...questions[0], question: "રાજધાની કઈ છે?" }],
       participants: [{ ...participants[0], name: "કિરણ" }],
       textRenderer,
@@ -120,6 +187,6 @@ describe("report PDF", () => {
     expect(drawn).not.toContain("Ann");
     expect(pdf).toContain("/Subtype /Image");
     // Latin text stays real, searchable PDF text.
-    expect(pdf).toContain("A. Paris \\(correct\\): 2");
+    expect(doc.internal.pages.flat().join("\n")).toContain("(Paris) Tj");
   });
 });
