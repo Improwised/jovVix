@@ -1,71 +1,83 @@
 <template>
   <section
-    class="grid items-start gap-6 sm:gap-10 lg:gap-12 xl:gap-20 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_400px]"
+    aria-labelledby="home-hero-title"
+    class="relative isolate grid items-center gap-8 pt-12 text-center pb-0 sm:pt-16 min-[900px]:min-h-[24rem] min-[900px]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,2.9fr)_minmax(0,1fr)] min-[900px]:gap-8 min-[900px]:text-left xl:min-h-[26rem] xl:gap-10 xl:pt-10"
   >
     <div
-      class="flex flex-col gap-3 items-start order-2 lg:order-1 w-full min-w-0"
-    >
-      <div
-        class="rounded-[8px] border-[3px] border-jv-ink bg-jv-yellow/30 px-2.5 py-1 sm:px-3 sm:py-1.5 text-[12px] sm:text-[14px] md:small-text font-semibold uppercase shadow-brutal-sm"
-      >
-        EXPLORE, LEARN, QUIZ!
-      </div>
+      class="pointer-events-none absolute -inset-x-4 -top-4 bottom-0 -z-10 jv-grid sm:-inset-x-6 md:-inset-x-8 md:-top-5"
+      aria-hidden="true"
+    ></div>
 
-      <h1 class="main-heading text-jv-ink">
+    <div class="min-w-0">
+      <p
+        class="mb-5 inline-flex items-center gap-2.5 font-body text-sm font-black tracking-wider text-jv-ink"
+      >
+        <Sparkle
+          class="size-4 fill-jv-coral text-jv-coral"
+          aria-hidden="true"
+        />
+        <span
+          class="underline decoration-jv-yellow decoration-[3px] underline-offset-[6px]"
+        >
+          EXPLORE, LEARN, QUIZ!
+        </span>
+      </p>
+      <h1
+        id="home-hero-title"
+        class="font-headings text-[clamp(1.375rem,5.6vw,2.25rem)] leading-[1.15] text-jv-ink md:text-[2rem] lg:text-[1.625rem] xl:text-[clamp(2.75rem,3.4vw,3.5rem)] 2xl:text-[3.5rem]"
+      >
         <span class="block">Open-Source Quizzing</span>
-        <span class="block"
-          >Built for
-          <span
-            class="inline-block jv-highlight mt-2 sm:mt-3 px-3 sm:px-5 md:px-6 py-1 sm:py-2 rounded-[4px]"
+        <span class="mt-3 block">
+          Built for
+          <span class="jv-highlight box-decoration-clone px-1.5"
             >Live Quiz Experiences</span
           >
         </span>
       </h1>
-
-      <!-- Mobile/sm carousel (under md) -->
-      <Carousel
-        :opts="{ align: 'start', loop: false }"
-        class="group mt-4 sm:mt-6 w-full md:hidden"
+      <dl
+        class="mx-auto mt-6 flex w-fit flex-wrap justify-start gap-x-9 gap-y-4 border-t border-dashed border-jv-ink/25 pt-4 text-left text-sm min-[900px]:mx-0"
       >
-        <CarouselContent class="-ml-4 py-2">
-          <CarouselItem
-            v-for="card in actionCards"
-            :key="card.title"
-            class="pl-4 basis-[80%] min-[420px]:basis-1/2 sm:basis-1/3"
-          >
-            <HeroActionCard
-              :title="card.title"
-              :description="card.description"
-              :tilt-class="card.tiltClass"
+        <div>
+          <dt class="flex items-center gap-2 font-black text-jv-ink">
+            <Users
+              class="size-5 rounded-sm bg-jv-yellow-soft p-0.5"
+              aria-hidden="true"
             />
-          </CarouselItem>
-        </CarouselContent>
-        <CarouselPrevious class="jv-carousel-nav !left-2" />
-        <CarouselNext class="jv-carousel-nav !right-2" />
-      </Carousel>
-
-      <!-- md+ static grid -->
-      <div
-        class="hidden md:grid mt-4 sm:mt-6 gap-5 sm:gap-6 md:gap-8 lg:gap-10 grid-cols-3 w-full"
-      >
-        <HeroActionCard
-          v-for="card in actionCards"
-          :key="card.title"
-          :title="card.title"
-          :description="card.description"
-          :tilt-class="card.tiltClass"
-        />
-      </div>
+            Demo instance
+          </dt>
+          <dd class="mt-1 pl-7 text-jv-muted">
+            Up to <strong class="text-jv-ink">100 concurrent users</strong>
+          </dd>
+        </div>
+        <div>
+          <dt class="flex items-center gap-2">
+            <Server
+              class="size-5 rounded-sm bg-jv-mint p-0.5 text-jv-ink"
+              aria-hidden="true"
+            />
+            <a
+              href="https://jovvix.com/docs/deployment-guide/"
+              class="font-black text-jv-ink"
+              >Deploy your own</a
+            >
+          </dt>
+          <dd class="mt-1 pl-7 text-jv-muted">
+            Full control on your infrastructure
+          </dd>
+        </div>
+      </dl>
     </div>
 
-    <div class="mx-auto max-w-[500px] pt-1 lg:pt-4 order-1 lg:order-2">
-      <div class="relative rotate-[3deg]">
+    <figure
+      class="hidden w-full max-w-[380px] justify-self-end px-2 min-[900px]:block"
+    >
+      <div class="relative mx-auto rotate-[3deg]">
         <span
           class="absolute left-1/2 top-[-10px] z-20 h-5 w-14 -translate-x-1/2 rounded-[7px] border-[2px] border-jv-ink bg-jv-slate shadow-brutal-sm"
           aria-hidden="true"
         ></span>
         <div
-          class="relative overflow-hidden bg-jv-white p-2 sm:p-3 shadow-brutal-lg jv-border-rough"
+          class="relative overflow-hidden bg-jv-white p-2 shadow-brutal-lg jv-border-rough sm:p-3"
         >
           <NuxtImg
             src="/images/landing/homepage-hero-section.png"
@@ -75,45 +87,19 @@
             densities="1x"
             format="webp"
             preload
-            class="w-full h-auto"
+            class="h-auto w-full"
           />
         </div>
         <div
-          class="absolute bottom-[-15px] left-0 sm:left-[-14px] grid size-10 sm:size-12 rotate-[-10deg] place-items-center rounded-[8px] border-[3px] border-jv-ink bg-white text-jv-coral shadow-brutal-sm"
+          class="absolute bottom-[-15px] left-0 grid size-10 rotate-[-10deg] place-items-center rounded-[8px] border-[3px] border-jv-ink bg-white text-jv-coral shadow-brutal-sm sm:left-[-14px] sm:size-12"
         >
           <Users class="size-5 sm:size-6" :stroke-width="2.5" />
         </div>
       </div>
-    </div>
+    </figure>
   </section>
 </template>
 
 <script setup>
-import HeroActionCard from "@/components/landing/HeroActionCard.vue";
-import { Users } from "lucide-vue-next";
-import {
-  Carousel,
-  CarouselContent,
-  CarouselItem,
-  CarouselNext,
-  CarouselPrevious,
-} from "@/components/ui/carousel";
-
-const actionCards = [
-  {
-    title: "Demo Instance",
-    description: "Up to 100 concurrent users",
-    tiltClass: "rotate-[-0.7deg]",
-  },
-  {
-    title: "Deploy Your Own",
-    description: "Unlimited users & control.",
-    tiltClass: "rotate-[0.6deg]",
-  },
-  {
-    title: "Get in touch",
-    description: "contact@jovvix.com",
-    tiltClass: "rotate-[-0.4deg]",
-  },
-];
+import { Server, Sparkle, Users } from "lucide-vue-next";
 </script>

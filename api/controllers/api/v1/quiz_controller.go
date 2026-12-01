@@ -166,9 +166,9 @@ func (ctrl *QuizController) CreateQuiz(c *fiber.Ctx) error {
 }
 
 // GetPublicQuizzes lists every quiz that has been published publicly.
-// Unauthenticated; the homepage uses this to populate "Explore Public Quizzes".
+// Use sort=trending to return only the most-played quizzes over the last 30 days.
 func (ctrl *QuizController) GetPublicQuizzes(c *fiber.Ctx) error {
-	quizzes, err := ctrl.quizModel.GetPublicQuizzes()
+	quizzes, err := ctrl.quizModel.GetPublicQuizzes(c.Query("sort") == "trending")
 	if err != nil {
 		ctrl.logger.Error("error occured while listing public quizzes", zap.Error(err))
 		return utils.JSONError(c, http.StatusInternalServerError, err.Error())
