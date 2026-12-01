@@ -48,7 +48,7 @@ describe("quiz list for a host with no quizzes", () => {
     const link = wrapper
       .findAll("a")
       .find((a) => a.text().includes("Host a ready-made quiz"));
-    expect(link?.attributes("href")).toBe("/#public-quiz");
+    expect(link?.attributes("href")).toBe("/quizzes");
   });
 
   it("keeps the AI button for a host with a quiz", async () => {

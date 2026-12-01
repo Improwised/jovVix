@@ -218,6 +218,7 @@
         @click.self="closeConfirm"
       >
         <div
+          ref="confirmPanel"
           class="w-full max-w-md jv-border-uneven bg-jv-white p-6 shadow-brutal"
         >
           <h3
@@ -294,6 +295,7 @@ import {
 import { usePush } from "notivue";
 import { useSessionStore } from "~~/store/session";
 import { useUsersStore } from "~~/store/users";
+import { useDialogFocus } from "@/composables/useDialogFocus";
 
 const POLL_INTERVAL_MS = 60000;
 
@@ -325,6 +327,8 @@ const route = useRoute();
 const mounted = ref(false);
 const expanded = ref(false);
 const confirmOpen = ref(false);
+const confirmPanel = ref(null);
+useDialogFocus(confirmPanel, confirmOpen);
 const stopping = ref(false);
 const resumingId = ref(null);
 const pendingStop = ref(null);

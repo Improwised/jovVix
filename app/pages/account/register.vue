@@ -270,7 +270,7 @@ async function setFlowIDAndCSRFToken() {
               First Name
             </label>
             <div
-              class="flex items-center gap-2.5 bg-jv-white border-2 border-jv-ink jv-card shadow-brutal-sm focus-within:translate-x-[1px] focus-within:translate-y-[1px] focus-within:shadow-none transition-all px-3 py-2.5"
+              class="jv-focus-within flex items-center gap-2.5 bg-jv-white border-2 border-jv-ink jv-card shadow-brutal-sm focus-within:translate-x-[1px] focus-within:translate-y-[1px] focus-within:shadow-none transition-all px-3 py-2.5"
             >
               <User
                 class="size-[18px] text-jv-ink/70 shrink-0"
@@ -304,7 +304,7 @@ async function setFlowIDAndCSRFToken() {
               Last Name
             </label>
             <div
-              class="flex items-center gap-2.5 bg-jv-white border-2 border-jv-ink jv-card shadow-brutal-sm focus-within:translate-x-[1px] focus-within:translate-y-[1px] focus-within:shadow-none transition-all px-3 py-2.5"
+              class="jv-focus-within flex items-center gap-2.5 bg-jv-white border-2 border-jv-ink jv-card shadow-brutal-sm focus-within:translate-x-[1px] focus-within:translate-y-[1px] focus-within:shadow-none transition-all px-3 py-2.5"
             >
               <User
                 class="size-[18px] text-jv-ink/70 shrink-0"
@@ -338,7 +338,7 @@ async function setFlowIDAndCSRFToken() {
               Email Address
             </label>
             <div
-              class="flex items-center gap-2.5 bg-jv-white border-2 border-jv-ink jv-card shadow-brutal-sm focus-within:translate-x-[1px] focus-within:translate-y-[1px] focus-within:shadow-none transition-all px-3 py-2.5"
+              class="jv-focus-within flex items-center gap-2.5 bg-jv-white border-2 border-jv-ink jv-card shadow-brutal-sm focus-within:translate-x-[1px] focus-within:translate-y-[1px] focus-within:shadow-none transition-all px-3 py-2.5"
             >
               <Mail
                 class="size-[18px] text-jv-ink/70 shrink-0"
@@ -372,7 +372,7 @@ async function setFlowIDAndCSRFToken() {
               Password
             </label>
             <div
-              class="flex items-center gap-2.5 bg-jv-white border-2 border-jv-ink jv-card shadow-brutal-sm focus-within:translate-x-[1px] focus-within:translate-y-[1px] focus-within:shadow-none transition-all px-3 py-2.5"
+              class="jv-focus-within flex items-center gap-2.5 bg-jv-white border-2 border-jv-ink jv-card shadow-brutal-sm focus-within:translate-x-[1px] focus-within:translate-y-[1px] focus-within:shadow-none transition-all px-3 py-2.5"
             >
               <Lock
                 class="size-[18px] text-jv-ink/70 shrink-0"

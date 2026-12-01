@@ -28,7 +28,7 @@ describe("first quiz panel after sign-up", () => {
     const wrapper = mountPanel();
     await flushPromises();
     const hrefs = wrapper.findAll("a").map((a) => a.attributes("href"));
-    expect(hrefs).toContain("#public-quiz");
+    expect(hrefs).toContain("/quizzes");
     expect(hrefs).toContain("/admin/quiz/list-quiz?create=1");
     expect(wrapper.text()).not.toMatch(/AI/);
   });

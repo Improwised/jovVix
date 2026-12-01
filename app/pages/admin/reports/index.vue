@@ -22,7 +22,7 @@
         class="flex flex-col sm:flex-row gap-4 items-center"
       >
         <label
-          class="flex h-11 w-full sm:w-auto min-w-[200px] rotate-[1deg] items-center gap-2.5 jv-border-rough bg-jv-white px-3 shadow-brutal-sm sm:h-12 sm:px-4 cursor-pointer hover:bg-jv-white/80 transition-colors"
+          class="jv-focus-within flex h-11 w-full sm:w-auto min-w-[200px] rotate-[1deg] items-center gap-2.5 jv-border-rough bg-jv-white px-3 shadow-brutal-sm sm:h-12 sm:px-4 cursor-pointer hover:bg-jv-white/80 transition-colors"
         >
           <Calendar
             class="size-5 shrink-0 text-jv-ink/40"
@@ -30,16 +30,18 @@
           />
           <input
             v-model="date"
+            aria-label="Filter quizzes by start date"
             type="datetime-local"
             class="h-full min-w-0 flex-1 bg-transparent text-[15px] font-semibold text-jv-ink outline-none sm:text-[16px]"
           />
         </label>
         <label
-          class="flex h-11 w-full sm:w-auto min-w-[220px] rotate-[-1deg] items-center gap-2.5 jv-border-rough bg-jv-white px-3 shadow-brutal-sm sm:h-12 sm:px-4 hover:bg-jv-white/80 transition-colors"
+          class="jv-focus-within flex h-11 w-full sm:w-auto min-w-[220px] rotate-[-1deg] items-center gap-2.5 jv-border-rough bg-jv-white px-3 shadow-brutal-sm sm:h-12 sm:px-4 hover:bg-jv-white/80 transition-colors"
         >
           <Search class="size-5 shrink-0 text-jv-ink/40" :stroke-width="2.4" />
           <input
             v-model="nameInput"
+            aria-label="Search quiz"
             type="search"
             class="h-full min-w-0 flex-1 bg-transparent text-[15px] font-semibold text-jv-ink outline-none placeholder:text-jv-ink/45 sm:text-[16px]"
             placeholder="Search quiz"
@@ -48,7 +50,7 @@
       </div>
       <label
         v-if="reportType === 'rooms'"
-        class="flex h-11 w-full items-center gap-2.5 rotate-[1deg] jv-border-rough bg-jv-white px-3 shadow-brutal-sm sm:h-12 sm:w-auto"
+        class="jv-focus-within flex h-11 w-full items-center gap-2.5 rotate-[1deg] jv-border-rough bg-jv-white px-3 shadow-brutal-sm sm:h-12 sm:w-auto"
       >
         <Calendar class="size-5 shrink-0 text-jv-ink/40" :stroke-width="2.4" />
         <input

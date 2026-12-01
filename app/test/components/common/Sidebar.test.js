@@ -18,7 +18,9 @@ vi.mock("@/composables/email_verification", async () => {
 
 const mountSidebar = async () => {
   const wrapper = mount(Sidebar, {
-    global: { stubs: { NuxtImg: true, NuxtLink: true } },
+    global: {
+      stubs: { NuxtImg: true, NuxtLink: { template: "<a><slot /></a>" } },
+    },
   });
   await flushPromises();
   return wrapper;
@@ -37,7 +39,7 @@ describe("sidebar AI entry", () => {
 
   it("is not offered to a signed-out visitor", async () => {
     const wrapper = await mountSidebar();
-    expect(wrapper.find("aside").text()).not.toContain(aiLabel);
+    expect(wrapper.text()).not.toContain(aiLabel);
     expect(wrapper.vm.mobileNavItems.map((i) => i.label)).not.toContain(
       aiLabel
     );
@@ -46,7 +48,7 @@ describe("sidebar AI entry", () => {
   it("stays for a signed-in host", async () => {
     store.setUserData({ role: "admin-user", firstname: "Asha" });
     const wrapper = await mountSidebar();
-    expect(wrapper.find("aside").text()).toContain(aiLabel);
+    expect(wrapper.text()).toContain(aiLabel);
     expect(wrapper.vm.mobileNavItems.map((i) => i.label)).toContain(aiLabel);
   });
 });

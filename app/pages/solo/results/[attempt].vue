@@ -86,7 +86,7 @@ const leaderboardRows = computed(() => {
           </p>
         </header>
         <NuxtLink
-          to="/#public-quiz"
+          to="/quizzes"
           class="inline-flex w-fit items-center gap-2 rounded-full border-2 border-jv-ink bg-jv-white px-5 py-2 font-bold text-jv-ink shadow-brutal-sm transition-transform hover:-rotate-1 active:shadow-none"
           >← Back to public quizzes</NuxtLink
         >

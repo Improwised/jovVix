@@ -14,13 +14,13 @@
       Players join on their phones with a code or a QR scan.
     </p>
     <div class="mt-4 flex flex-col gap-3 sm:flex-row">
-      <a
-        href="#public-quiz"
+      <NuxtLink
+        to="/quizzes"
         class="inline-flex items-center justify-center gap-2 font-headings jv-border-uneven shadow-brutal transition-transform hover:rotate-[2deg] active:shadow-none bg-jv-coral text-white px-5 py-2.5 text-base"
       >
         <Play class="size-5" :stroke-width="2.5" />
         Host a ready-made quiz now
-      </a>
+      </NuxtLink>
       <NuxtLink
         to="/admin/quiz/list-quiz?create=1"
         class="inline-flex items-center justify-center gap-2 font-headings jv-border-uneven shadow-brutal transition-transform hover:rotate-[2deg] active:shadow-none bg-jv-white text-jv-ink px-5 py-2.5 text-base"

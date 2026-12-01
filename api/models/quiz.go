@@ -199,13 +199,13 @@ func (model *QuizModel) UpdateQuizPublicMeta(transaction *goqu.TxDatabase, quizI
 }
 
 // GetPublicQuizzes returns quizzes whose creator has marked them public,
-// most recent first, with their question counts and category names attached.
-func (model *QuizModel) GetPublicQuizzes() ([]QuizWithQuestions, error) {
+// with question counts and categories. Trending mode ranks recent player activity.
+func (model *QuizModel) GetPublicQuizzes(trending bool) ([]QuizWithQuestions, error) {
 	questionsCountSubquery := model.db.From("quiz_questions").
 		Select(goqu.COUNT("question_id")).
 		Where(goqu.C("quiz_id").Eq(goqu.I("quizzes.id")))
 
-	rows, err := model.db.From("quizzes").
+	query := model.db.From("quizzes").
 		Select(
 			goqu.I("quizzes.id"),
 			goqu.I("quizzes.title"),
@@ -220,8 +220,28 @@ func (model *QuizModel) GetPublicQuizzes() ([]QuizWithQuestions, error) {
 		).
 		LeftJoin(goqu.T(QuizCategoriesTable), goqu.On(goqu.Ex{"quiz_categories.id": goqu.I("quizzes.category_id")})).
 		Where(goqu.I("quizzes.is_public").Eq(true)).
-		Order(goqu.I("quizzes.created_at").Desc()).
-		Executor().Query()
+		Order(goqu.I("quizzes.created_at").Desc())
+
+	if trending {
+		// Count plays from the session rows, not the answer rows: one row per
+		// player instead of one per answered question keeps this cheap on the
+		// landing page, which every visitor hits.
+		recentPlays := model.db.From(goqu.T(UserPlayedQuizTable).As("player")).
+			Join(goqu.T(ActiveQuizzesTable).As("session"), goqu.On(goqu.I("session.id").Eq(goqu.I("player.active_quiz_id")))).
+			Select(goqu.I("session.quiz_id"), goqu.L("COUNT(?)", goqu.I("player.id")).As("play_count")).
+			Where(
+				goqu.I("player.is_host").IsFalse(),
+				goqu.I("player.created_at").Gte(goqu.L("CURRENT_TIMESTAMP - INTERVAL '30 days'")),
+			).
+			GroupBy(goqu.I("session.quiz_id"))
+
+		// LEFT JOIN so quizzes without plays in the window still fill the row.
+		query = query.LeftJoin(recentPlays.As("plays"), goqu.On(goqu.I("plays.quiz_id").Eq(goqu.I("quizzes.id")))).
+			Order(goqu.I("plays.play_count").Desc().NullsLast(), goqu.I("quizzes.created_at").Desc(), goqu.I("quizzes.id").Asc()).
+			Limit(6)
+	}
+
+	rows, err := query.Executor().Query()
 
 	if err != nil {
 		return nil, err
@@ -241,7 +261,7 @@ func (model *QuizModel) GetPublicQuizzes() ([]QuizWithQuestions, error) {
 		q.Title = decodedTitle
 		quizzes = append(quizzes, q)
 	}
-	return quizzes, nil
+	return quizzes, rows.Err()
 }
 
 type QuizCoverMeta struct {

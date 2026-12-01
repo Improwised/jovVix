@@ -4,7 +4,12 @@ import HeroSection from "~/components/landing/HeroSection.vue";
 
 describe("landing hero", () => {
   const wrapper = mount(HeroSection, {
-    global: { stubs: { NuxtImg: true } },
+    global: {
+      stubs: {
+        NuxtImg: true,
+        NuxtLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
+      },
+    },
   });
 
   it("names gatherings in the headline", () => {
@@ -16,6 +21,6 @@ describe("landing hero", () => {
       .findAll("a")
       .find((a) => a.text().includes("Host a quiz now"));
     expect(link).toBeTruthy();
-    expect(link.attributes("href")).toBe("#public-quiz");
+    expect(link.attributes("href")).toBe("/quizzes");
   });
 });
