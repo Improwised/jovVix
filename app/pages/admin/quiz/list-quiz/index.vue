@@ -830,6 +830,7 @@ const handleCreateQuiz = async () => {
               @click="closeCreateQuizModal"
             />
             <NavigationLink
+              type="submit"
               url-name="Create Quiz"
               class="bg-jv-mint font-[500]"
             />
