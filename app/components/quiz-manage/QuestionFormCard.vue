@@ -21,7 +21,8 @@
 
       <select
         v-model.number="form.type"
-        class="h-10 rounded-md border border-jv-ink/30 bg-jv-white px-3 text-[14px] font-semibold text-jv-ink outline-none focus:border-jv-ink"
+        aria-label="Question type"
+        class="h-10 rounded-md border border-jv-ink/30 bg-jv-white px-3 text-[14px] font-semibold text-jv-ink focus:border-jv-ink"
       >
         <option :value="1">Multiple Choice</option>
         <option :value="2">Survey</option>
@@ -36,10 +37,11 @@
       </label>
       <input
         v-model.trim="form.question"
+        aria-label="Question"
         type="text"
         required
         placeholder="Enter question..."
-        class="h-11 w-full rounded-md border border-jv-ink/30 bg-jv-white px-3 text-[15px] font-medium text-jv-ink outline-none placeholder:text-jv-ink/40 focus:border-jv-ink focus:shadow-brutal-sm"
+        class="h-11 w-full rounded-md border border-jv-ink/30 bg-jv-white px-3 text-[15px] font-medium text-jv-ink placeholder:text-jv-ink/40 focus:border-jv-ink focus:shadow-brutal-sm"
       />
 
       <div class="flex flex-wrap items-center gap-1.5 pt-1">
@@ -63,14 +65,15 @@
       <textarea
         v-if="form.question_media === 'code'"
         v-model="form.resource"
+        aria-label="Question code"
         rows="5"
         placeholder="Enter code..."
-        class="mt-1 w-full resize-none rounded-md border border-jv-ink/30 bg-jv-canvas px-3 py-2 font-mono text-[14px] text-jv-ink outline-none focus:border-jv-ink focus:shadow-brutal-sm"
+        class="mt-1 w-full resize-none rounded-md border border-jv-ink/30 bg-jv-canvas px-3 py-2 font-mono text-[14px] text-jv-ink focus:border-jv-ink focus:shadow-brutal-sm"
       ></textarea>
 
       <label
         v-else-if="form.question_media === 'image'"
-        class="mt-1 flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-jv-ink/35 bg-jv-canvas px-3 py-3 text-[14px] font-medium text-jv-muted transition-colors hover:bg-jv-yellow/20"
+        class="jv-focus-within mt-1 flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-jv-ink/35 bg-jv-canvas px-3 py-3 text-[14px] font-medium text-jv-muted transition-colors hover:bg-jv-yellow/20"
       >
         <ImageIcon class="size-4" :stroke-width="2.3" />
         <span>{{
@@ -80,7 +83,7 @@
         }}</span>
         <input
           type="file"
-          class="hidden"
+          class="sr-only"
           accept="image/*"
           :disabled="processingImage"
           @change="handleQuestionImage"
@@ -151,13 +154,14 @@
             v-else-if="form.options_media === 'code'"
             v-model="form.options[key]"
             rows="2"
+            :aria-label="`Code for option ${optionLetter(key)}`"
             :placeholder="`Code for option ${optionLetter(key)}`"
-            class="min-w-0 flex-1 resize-none rounded-md border border-jv-ink/25 bg-jv-white px-3 py-2 font-mono text-[13px] text-jv-ink outline-none focus:border-jv-ink focus:shadow-brutal-sm"
+            class="min-w-0 flex-1 resize-none rounded-md border border-jv-ink/25 bg-jv-white px-3 py-2 font-mono text-[13px] text-jv-ink focus:border-jv-ink focus:shadow-brutal-sm"
           ></textarea>
 
           <label
             v-else
-            class="flex h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md border border-dashed border-jv-ink/30 bg-jv-white px-3 text-[13px] font-medium text-jv-muted focus-within:shadow-brutal-sm hover:bg-jv-yellow/10"
+            class="jv-focus-within flex h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md border border-dashed border-jv-ink/30 bg-jv-white px-3 text-[13px] font-medium text-jv-muted focus-within:shadow-brutal-sm hover:bg-jv-yellow/10"
           >
             <ImageIcon class="size-4 shrink-0" :stroke-width="2.3" />
             <span class="truncate">{{
@@ -165,7 +169,7 @@
             }}</span>
             <input
               type="file"
-              class="hidden"
+              class="sr-only"
               accept="image/*"
               :disabled="processingImage"
               @change="handleOptionImage($event, key)"

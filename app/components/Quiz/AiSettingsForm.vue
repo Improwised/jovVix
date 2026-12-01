@@ -386,7 +386,7 @@ watch(
             autocomplete="current-password"
             placeholder="Enter your Vault Password"
             :aria-invalid="!!vaultPasswordError"
-            class="h-14 w-full border-[3px] bg-jv-canvas py-0 pl-4 pr-14 text-[17px] font-semibold text-jv-ink outline-none transition-shadow focus:shadow-brutal-sm"
+            class="h-14 w-full border-[3px] bg-jv-canvas py-0 pl-4 pr-14 text-[17px] font-semibold text-jv-ink transition-shadow focus:shadow-brutal-sm"
             :class="vaultPasswordError ? 'border-jv-coral' : 'border-jv-ink'"
           />
           <button
@@ -466,7 +466,7 @@ watch(
           type="text"
           required
           placeholder="https://openrouter.ai/api/v1"
-          class="h-14 border-[3px] border-jv-ink bg-jv-canvas px-4 text-[17px] font-semibold text-jv-ink caret-jv-ink outline-none transition-shadow focus:shadow-brutal-sm"
+          class="h-14 border-[3px] border-jv-ink bg-jv-canvas px-4 text-[17px] font-semibold text-jv-ink caret-jv-ink transition-shadow focus:shadow-brutal-sm"
           @input="handleBaseUrlInput"
         />
       </label>
@@ -483,7 +483,7 @@ watch(
             autocomplete="new-password"
             placeholder="At least 8 characters"
             :aria-invalid="!!vaultPasswordError"
-            class="h-14 w-full border-[3px] bg-jv-canvas py-0 pl-4 pr-14 text-[17px] font-semibold text-jv-ink outline-none transition-shadow focus:shadow-brutal-sm"
+            class="h-14 w-full border-[3px] bg-jv-canvas py-0 pl-4 pr-14 text-[17px] font-semibold text-jv-ink transition-shadow focus:shadow-brutal-sm"
             :class="vaultPasswordError ? 'border-jv-coral' : 'border-jv-ink'"
           />
           <button
@@ -523,7 +523,7 @@ watch(
             autocomplete="new-password"
             placeholder="Enter it again to confirm"
             :aria-invalid="!!vaultPasswordConfirmationError"
-            class="h-14 w-full border-[3px] bg-jv-canvas py-0 pl-4 pr-14 text-[17px] font-semibold text-jv-ink outline-none transition-shadow focus:shadow-brutal-sm"
+            class="h-14 w-full border-[3px] bg-jv-canvas py-0 pl-4 pr-14 text-[17px] font-semibold text-jv-ink transition-shadow focus:shadow-brutal-sm"
             :class="
               vaultPasswordConfirmationError
                 ? 'border-jv-coral'
@@ -572,7 +572,7 @@ watch(
             :type="showApiKey ? 'text' : 'password'"
             autocomplete="off"
             placeholder="sk-…"
-            class="h-14 w-full border-[3px] border-jv-ink bg-jv-canvas py-0 pl-4 pr-14 text-[17px] font-semibold text-jv-ink caret-jv-ink outline-none transition-shadow focus:shadow-brutal-sm"
+            class="h-14 w-full border-[3px] border-jv-ink bg-jv-canvas py-0 pl-4 pr-14 text-[17px] font-semibold text-jv-ink caret-jv-ink transition-shadow focus:shadow-brutal-sm"
             @blur="maybeLoadModels"
           />
           <button
@@ -633,7 +633,7 @@ watch(
           type="text"
           required
           placeholder="deepseek/deepseek-chat"
-          class="h-14 border-[3px] border-jv-ink bg-jv-canvas px-4 text-[17px] font-semibold text-jv-ink caret-jv-ink outline-none transition-shadow focus:shadow-brutal-sm"
+          class="h-14 border-[3px] border-jv-ink bg-jv-canvas px-4 text-[17px] font-semibold text-jv-ink caret-jv-ink transition-shadow focus:shadow-brutal-sm"
           @focus="maybeLoadModels"
         />
       </label>

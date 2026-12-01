@@ -31,17 +31,19 @@
         method="get"
         class="flex w-full max-w-md shrink-0 items-stretch gap-2 bg-white p-1.5 shadow-brutal-sm jv-border-rough md:w-[20rem]"
       >
-        <Hash class="ml-1.5 size-4 shrink-0 self-center text-jv-ink/60" />
-        <input
-          type="text"
-          name="code"
-          inputmode="numeric"
-          autocomplete="off"
-          aria-label="Invitation code"
-          placeholder="Enter 6-digit code"
-          class="w-full min-w-0 bg-transparent px-1 py-2 text-left font-mono text-[17px] font-bold tracking-[0.15em] text-jv-ink outline-none placeholder:font-body placeholder:text-[13px] placeholder:font-normal placeholder:tracking-normal placeholder:text-jv-muted/70"
-          @input="sanitizeCode"
-        />
+        <div class="jv-focus-within flex min-w-0 flex-1 items-center gap-2">
+          <Hash class="ml-1.5 size-4 shrink-0 text-jv-ink/60" />
+          <input
+            type="text"
+            name="code"
+            inputmode="numeric"
+            autocomplete="off"
+            aria-label="Invitation code"
+            placeholder="Enter 6-digit code"
+            class="w-full min-w-0 bg-transparent px-1 py-2 text-left font-mono text-[17px] font-bold tracking-[0.15em] text-jv-ink outline-none placeholder:font-body placeholder:text-[13px] placeholder:font-normal placeholder:tracking-normal placeholder:text-jv-muted/70"
+            @input="sanitizeCode"
+          />
+        </div>
         <button
           type="submit"
           class="h-10 shrink-0 self-center rounded-full border-2 border-jv-ink bg-jv-coral px-5 text-[16px] font-bold text-white shadow-brutal-sm transition-transform hover:-rotate-1 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
