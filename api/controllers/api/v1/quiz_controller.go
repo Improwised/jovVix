@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 
@@ -384,7 +385,12 @@ func (qc *QuizController) ListQuizzesAnalysis(c *fiber.Ctx) error {
 //			  500: GenericResError
 func (ctrl *QuizController) CreateQuizByCsv(c *fiber.Ctx) error {
 
-	quizTitle := c.Params(constants.QuizTitle)
+	// Fiber leaves path params URL-encoded; decode before validating and storing (#415).
+	quizTitle, err := url.PathUnescape(c.Params(constants.QuizTitle))
+	if err != nil {
+		ctrl.logger.Error("invalid quiz-title encoding", zap.Error(err))
+		return utils.JSONFail(c, http.StatusBadRequest, "Invalid quiz title encoding.")
+	}
 	quizDescription := c.FormValue("description")
 
 	if failMsg := utils.ValidateQuizTitle(quizTitle); failMsg != "" {
