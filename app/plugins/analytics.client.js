@@ -67,11 +67,6 @@ export default defineNuxtPlugin(() => {
   if (import.meta.test) {
     return;
   }
-  // Unit tests use the helpers above directly; the running plugin would
-  // call the real API and change localStorage for every other test.
-  if (import.meta.test) {
-    return;
-  }
   const config = useCookieConsentConfig();
   const choice = useCookieChoice();
 
