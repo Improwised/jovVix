@@ -104,18 +104,31 @@ const showEditForm = (idVal, emailVal, permissionVal) => {
 
 const shareQuiz = async (emailVal, permissionVal) => {
   try {
-    await $fetch(`${url.apiUrl}/shared_quizzes/${props.quizId}`, {
-      method: "POST",
-      headers,
-      body: { email: emailVal, permission: permissionVal },
-      credentials: "include",
-    });
-    toast.success("Quiz shared successfully!");
+    const response = await $fetch(
+      `${url.apiUrl}/shared_quizzes/${props.quizId}`,
+      {
+        method: "POST",
+        headers,
+        body: { email: emailVal, permission: permissionVal },
+        credentials: "include",
+      }
+    );
+    if (response.notification_sent === false) {
+      toast.warning(
+        "Quiz shared, but the notification email could not be sent."
+      );
+    } else {
+      toast.success("Quiz shared successfully!");
+    }
     quizAuthorizedUsersDataRefresh();
     component.value = "";
   } catch (error) {
     console.error("Failed to share the quiz.", error);
-    toast.error(error.data?.message || "Failed to share the quiz.");
+    toast.error(
+      error.data?.message ||
+        (typeof error.data?.data === "string" && error.data.data) ||
+        "Failed to share the quiz."
+    );
   }
 };
 

@@ -24,9 +24,11 @@ import (
 type SharedQuizzes struct {
 	sharedQuizzesModel *models.SharedQuizzesModel
 	userModel          *models.UserModel
-	emailService       *services.EmailService
-	logger             *zap.Logger
-	config             *config.AppConfig
+	emailService       interface {
+		SendEmail(string, string, string) error
+	}
+	logger *zap.Logger
+	config *config.AppConfig
 }
 
 func NewSharedQuizzesController(goqu *goqu.Database, logger *zap.Logger, config *config.AppConfig) (*SharedQuizzes, error) {
@@ -89,10 +91,19 @@ func (sqctrl *SharedQuizzes) ShareQuiz(c *fiber.Ctx) error {
 	}
 	sqctrl.logger.Debug("validate req success", zap.Any("shareQuizReq", shareQuizReq))
 
+	recipientEmail, err := sqctrl.userModel.GetEmailByAddress(shareQuizReq.Email)
+	if err == sql.ErrNoRows {
+		return utils.JSONFail(c, http.StatusBadRequest, "No jovVix account found for this email.")
+	}
+	if err != nil {
+		sqctrl.logger.Error("Failed to find share recipient", zap.Error(err))
+		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrShareQuiz)
+	}
+
 	// Insert for share quiz
 	id, err := sqctrl.sharedQuizzesModel.InsertSharedQuiz(models.SharedQuizzes{
 		QuizId:     quizId,
-		SharedTo:   shareQuizReq.Email,
+		SharedTo:   recipientEmail,
 		SharedBy:   user.ID,
 		Permission: shareQuizReq.Permission,
 	})
@@ -105,13 +116,15 @@ func (sqctrl *SharedQuizzes) ShareQuiz(c *fiber.Ctx) error {
 	quizLink := fmt.Sprintf("%s/admin/quiz/list-quiz/%s", sqctrl.config.WebUrl, quizId)
 	emailBody := templates.GenerateQuizShareEmail(quizLink, user.Email, shareQuizReq.Permission)
 
-	err = sqctrl.emailService.SendEmail(shareQuizReq.Email, constants.QuizEmailSubject, emailBody)
+	err = sqctrl.emailService.SendEmail(recipientEmail, constants.QuizEmailSubject, emailBody)
 	if err != nil {
 		sqctrl.logger.Error("Failed to send email", zap.Error(err))
 	}
 	sqctrl.logger.Debug("SharedQuizzes.ShareQuiz success", zap.Any("quizId", quizId), zap.Any("userId", user.ID))
 
-	return utils.JSONSuccess(c, http.StatusOK, id)
+	return c.Status(http.StatusOK).JSON(fiber.Map{
+		"status": "success", "data": id, "notification_sent": err == nil,
+	})
 }
 
 // ListQuizAuthorizedUsers to List authorized users for perticular quiz.
