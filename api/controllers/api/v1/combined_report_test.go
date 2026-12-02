@@ -216,4 +216,37 @@ func TestCombinedReportPostgres(t *testing.T) {
 	if sessions[s1] != 2 || sessions[s2] != 2 || sessions[single] != 1 {
 		t.Fatalf("session counts: %v", sessions)
 	}
+
+	// Populate two pages of tied reports. The list and count must agree even
+	// when a session only has a response to a question from a different session.
+	const newest = "2026-12-01 12:00:00"
+	for i := 0; i < 11; i++ {
+		play := uuid.NewString()
+		id := session("host", quiz, newest, true)
+		exec(`INSERT INTO user_played_quizzes(id,active_quiz_id,is_host) VALUES($1,$2,false)`, play, id)
+		exec(`INSERT INTO user_quiz_responses(id,user_played_quiz_id,question_id,calculated_score)
+		 SELECT gen_random_uuid(),$1,question_id,1 FROM active_quiz_questions WHERE active_quiz_id=$2`, play, id)
+	}
+	id := session("host", quiz, newest, true)
+	playID := uuid.NewString()
+	exec(`INSERT INTO user_played_quizzes(id,active_quiz_id,is_host) VALUES($1,$2,false)`, playID, id)
+	exec(`INSERT INTO user_quiz_responses(id,user_played_quiz_id,question_id,calculated_score) VALUES($1,$2,$3,1)`, uuid.NewString(), playID, uuid.NewString())
+
+	for _, orderBy := range []string{"activated_to", "title", "participants", "questions", "sessions"} {
+		t.Run(orderBy, func(t *testing.T) {
+			seen := make(map[uuid.UUID]bool)
+			for i, want := range []int{10, 1, 0} {
+				rows, count, err := qc.quizModel.ListQuizzesAnalysis("SPACE", "desc", orderBy, newest, "host", i+1)
+				if err != nil || count != 11 || len(rows) != want {
+					t.Fatalf("page %d: len=%d count=%d err=%v", i+1, len(rows), count, err)
+				}
+				for _, row := range rows {
+					if seen[row.ID] || row.ID.String() == id || row.Questions != 2 || row.Participants != 1 || row.CorrectAnswers != 2 || row.Sessions != 14 {
+						t.Fatalf("duplicate or incorrect report: %+v", row)
+					}
+					seen[row.ID] = true
+				}
+			}
+		})
+	}
 }

@@ -27,17 +27,26 @@ let quizData;
 let quizPending;
 let roomData;
 let roomStatus;
-mockNuxtImport(
-  "useFetch",
-  () => (url) =>
-    String(url).endsWith("/room-reports")
-      ? { data: roomData, error: ref(null), status: roomStatus }
-      : { data: quizData, error: ref(null), pending: quizPending }
-);
+const fetchReports = vi.hoisted(() => vi.fn());
+const loadReports = vi.hoisted(() => vi.fn());
+mockNuxtImport("useFetch", () => (url, options) => {
+  if (String(url).endsWith("/room-reports")) {
+    return { data: roomData, error: ref(null), status: roomStatus };
+  }
+  fetchReports(options);
+  return {
+    data: quizData,
+    error: ref(null),
+    pending: quizPending,
+    execute: loadReports,
+  };
+});
 
 let wrapper;
 beforeEach(async () => {
   navigate.mockClear();
+  loadReports.mockClear();
+  fetchReports.mockClear();
   quizData = ref({
     data: {
       count: 2,
@@ -149,4 +158,21 @@ describe("Reports list combined report button", () => {
     expect(navigate).toHaveBeenCalledTimes(1);
     expect(navigate).toHaveBeenCalledWith("/admin/reports/combined/quiz-a");
   });
+});
+
+it("waits until the quiz tab is selected when opening room reports", async () => {
+  route.query.type = "rooms";
+  loadReports.mockClear();
+  const rooms = mount(Reports, {
+    global: { stubs: { RoomReportList: true, Pagination: true } },
+  });
+  try {
+    expect(fetchReports.mock.lastCall[0].immediate).toBe(false);
+    expect(loadReports).not.toHaveBeenCalled();
+    await rooms.get('button[aria-pressed="false"]').trigger("click");
+    expect(loadReports).toHaveBeenCalledTimes(1);
+  } finally {
+    rooms.unmount();
+    delete route.query.type;
+  }
 });
