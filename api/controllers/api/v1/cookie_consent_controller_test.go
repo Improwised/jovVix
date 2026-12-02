@@ -306,6 +306,55 @@ func TestSaveChoiceAddingCategoryIsGiven(t *testing.T) {
 	require.Equal(t, "given", responseData(t, second)["action"])
 }
 
+// Saving the same choice again (e.g. "Save" twice, or a class reopening
+// Cookie settings) must not grow the table.
+func TestSaveChoiceSameChoiceAddsNoRow(t *testing.T) {
+	db := newCookieTestDB(t)
+	app := newCookieTestApp(t, db, cookieTestConfig("enable", "G-ABC1234"), false)
+
+	first := postChoice(t, app, `{"functional":true,"analytics":true}`, "")
+	firstCookie, _ := choiceCookie(t, first)
+	second := postChoice(t, app, `{"functional":true,"analytics":true}`, firstCookie.Value)
+	require.Equal(t, http.StatusOK, second.StatusCode)
+	require.Equal(t, "given", responseData(t, second)["action"])
+	_, secondChoice := choiceCookie(t, second)
+	require.Equal(t, "2", secondChoice.Version, "cookie is still refreshed")
+
+	require.Len(t, cookieRows(t, db), 1)
+
+	// A real change still adds a row.
+	third := postChoice(t, app, `{"functional":false,"analytics":true}`, firstCookie.Value)
+	require.Equal(t, "withdrawn", responseData(t, third)["action"])
+	require.Len(t, cookieRows(t, db), 2)
+}
+
+// When GA is no longer set up, Analytics is forced off by the API; that is not
+// the visitor withdrawing anything.
+func TestSaveChoiceGARemovedIsNotWithdrawn(t *testing.T) {
+	db := newCookieTestDB(t)
+	withGA := newCookieTestApp(t, db, cookieTestConfig("enable", "G-ABC1234"), false)
+	first := postChoice(t, withGA, `{"functional":false,"analytics":true}`, "")
+	firstCookie, _ := choiceCookie(t, first)
+
+	withoutGA := newCookieTestApp(t, db, cookieTestConfig("enable", ""), false)
+	second := postChoice(t, withoutGA, `{"functional":true,"analytics":true}`, firstCookie.Value)
+	require.Equal(t, "given", responseData(t, second)["action"])
+}
+
+// The cookie value must decode the same way the page decodes it
+// (decodeURIComponent, which leaves "+" as "+").
+func TestSaveChoiceCookieValueHasNoPlus(t *testing.T) {
+	db := newCookieTestDB(t)
+	cfg := cookieTestConfig("enable", "")
+	cfg.PolicyVersion = "Dec-2026.1"
+	app := newCookieTestApp(t, db, cfg, false)
+
+	resp := postChoice(t, app, `{"functional":true,"analytics":false}`, "")
+	ck, choice := choiceCookie(t, resp)
+	require.NotContains(t, ck.Value, "+")
+	require.Equal(t, "Dec-2026.1", choice.Version)
+}
+
 func TestSaveChoiceBrokenCookieGetsNewAnonID(t *testing.T) {
 	db := newCookieTestDB(t)
 	app := newCookieTestApp(t, db, cookieTestConfig("enable", ""), false)

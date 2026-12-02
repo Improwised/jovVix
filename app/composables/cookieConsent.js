@@ -162,9 +162,11 @@ export const deleteAnalyticsCookies = () => {
 // linkCookieConsent attaches this browser's choices to the signed-in user
 // (registered or guest). It is skipped when nobody is signed in in this browser,
 // and a 401 or any other error is ignored.
+// Returns true when the API linked the choice, false otherwise, so the
+// caller can try again later (for example after the user signs in again).
 export const linkCookieConsent = async () => {
   if (!useUsersStore().getUserData()) {
-    return;
+    return false;
   }
   const { apiUrl } = useRuntimeConfig().public;
   try {
@@ -172,8 +174,10 @@ export const linkCookieConsent = async () => {
       method: "POST",
       credentials: "include",
     });
+    return true;
   } catch {
-    // Not signed in yet: the choice is linked on a later visit.
+    // Not signed in yet: the choice is linked on a later try.
+    return false;
   }
 };
 

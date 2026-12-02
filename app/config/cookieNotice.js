@@ -15,6 +15,7 @@ export const COOKIE_BUTTONS = {
   settings: "Cookie settings",
   details: "Details",
   hideDetails: "Hide details",
+  close: "Close cookie settings",
 };
 
 export const COOKIE_STATUS = {

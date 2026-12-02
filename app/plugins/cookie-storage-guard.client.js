@@ -1,6 +1,7 @@
 // Cookie pop-up (COOKIE_FLOW): blocks the optional "Functional" browser storage
 // (music-store, ai-settings-store) until the visitor says yes to Functional.
 // Every other key is saved exactly as before. With the flow off nothing changes.
+import { watch } from "vue";
 import { FUNCTIONAL_STORAGE_KEYS } from "@/config/cookieNotice";
 import {
   clearOptional,
@@ -52,12 +53,25 @@ export const createGuardedSetItem = (originalSetItem, getConfig, getChoice) => {
   return { setItem, settle };
 };
 
+// createSettleWhenLoaded returns a function that releases the held writes
+// once, and only after the settings really loaded (config.loaded). A failed
+// load leaves loaded=false, so nothing optional is saved until a retry works.
+export const createSettleWhenLoaded = (getConfig, settle, clear) => {
+  let settled = false;
+  return () => {
+    const config = getConfig();
+    if (settled || !config?.loaded) {
+      return;
+    }
+    settled = true;
+    settle();
+    if (config.enabled) {
+      clear();
+    }
+  };
+};
+
 export default defineNuxtPlugin(() => {
-  // Unit tests use the helpers above directly; the running plugin would
-  // call the real API and change localStorage for every other test.
-  if (import.meta.test) {
-    return;
-  }
   // Unit tests use the helpers above directly; the running plugin would
   // call the real API and change localStorage for every other test.
   if (import.meta.test) {
@@ -78,11 +92,15 @@ export default defineNuxtPlugin(() => {
   Storage.prototype[GUARD_FLAG] = true;
 
   // Do not make the app wait for the settings: load them in the background.
-  // With the flow on, remove optional data the visitor has not allowed.
-  loadCookieConsentConfig().then(() => {
-    guard.settle();
-    if (config.value.enabled) {
-      clearOptional();
-    }
-  });
+  // Held writes are released only after the settings really loaded. If the
+  // request fails, nothing optional is saved; the pop-up retries the load,
+  // and this watch then settles. With the flow on, remove optional data the
+  // visitor has not allowed.
+  const settleWhenLoaded = createSettleWhenLoaded(
+    () => config.value,
+    guard.settle,
+    clearOptional
+  );
+  watch(config, settleWhenLoaded, { deep: true });
+  loadCookieConsentConfig().then(settleWhenLoaded);
 });

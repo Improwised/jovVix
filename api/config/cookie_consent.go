@@ -19,8 +19,9 @@ type CookieConsentConfig struct {
 }
 
 var (
-	gaIDPattern         = regexp.MustCompile(`^G-[A-Z0-9]{4,20}$`)
-	cookieDomainPattern = regexp.MustCompile(`^\.?[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$`)
+	gaIDPattern          = regexp.MustCompile(`^G-[A-Z0-9]{4,20}$`)
+	cookieDomainPattern  = regexp.MustCompile(`^\.?[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$`)
+	cookieVersionPattern = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 )
 
 // LoadCookieConsentConfig reads the cookie pop-up settings from the environment.
@@ -47,6 +48,11 @@ func (c CookieConsentConfig) Validate(isDevelopment bool) error {
 	}
 	if len(c.PolicyVersion) > 50 {
 		return fmt.Errorf("COOKIE_POLICY_VERSION must be at most 50 characters")
+	}
+	// The version is stored in the jovvix_consent cookie and compared by the
+	// page, so keep it to characters that survive cookie encoding unchanged.
+	if !cookieVersionPattern.MatchString(c.PolicyVersion) {
+		return fmt.Errorf("COOKIE_POLICY_VERSION may only use letters, numbers, '.', '_' and '-'")
 	}
 
 	if c.PrivacyPolicyURL == "" {

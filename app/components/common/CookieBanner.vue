@@ -9,9 +9,24 @@
       data-test="cookie-banner"
       class="fixed z-50 left-3 right-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] sm:right-6 sm:left-auto sm:bottom-6 sm:w-[26rem] max-h-[85vh] overflow-y-auto bg-jv-white border-[3px] border-jv-ink shadow-brutal p-4 sm:p-5 font-body text-jv-ink"
     >
+      <!-- Close only when reopened from "Cookie settings" and a choice
+           already exists. Closing saves nothing and adds no row. -->
+      <button
+        v-if="canClose"
+        type="button"
+        data-test="cookie-close"
+        :aria-label="COOKIE_BUTTONS.close"
+        class="absolute right-3 top-3 grid size-8 place-items-center rounded-[8px] border-2 border-jv-ink bg-jv-white text-jv-ink"
+        @click="close"
+      >
+        <X class="size-4" :stroke-width="2.6" aria-hidden="true" />
+      </button>
       <h2
         id="cookie-banner-title"
-        class="font-headings text-lg sm:text-xl leading-snug mb-2"
+        :class="[
+          'font-headings text-lg sm:text-xl leading-snug mb-2',
+          canClose ? 'pr-10' : '',
+        ]"
       >
         {{ COOKIE_BANNER_TITLE }}
       </h2>
@@ -167,6 +182,7 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from "vue";
+import { X } from "lucide-vue-next";
 import {
   COOKIE_BANNER_TEXT,
   COOKIE_BANNER_TITLE,
@@ -195,6 +211,12 @@ const config = useCookieConsentConfig();
 const mounted = ref(false);
 const choice = useCookieChoice();
 const open = useCookieBannerOpen();
+// The panel can be closed without saving only when the visitor already has a
+// valid choice (opened from "Cookie settings"). First-time visitors must choose.
+const canClose = computed(() => open.value && !needsChoice());
+const close = () => {
+  open.value = false;
+};
 const route = useRoute();
 const usersStore = useUsersStore();
 
@@ -265,7 +287,8 @@ let linkedUser = null;
 const userKey = (user) =>
   user ? `${user.role || ""}|${user.username || user.email || ""}` : null;
 
-const linkIfSignedIn = () => {
+let linking = false;
+const linkIfSignedIn = async () => {
   const key = userKey(usersStore.userData);
   if (!key) {
     linkedUser = null;
@@ -274,11 +297,19 @@ const linkIfSignedIn = () => {
   if (!mounted.value || !config.value.enabled || !choice.value) {
     return;
   }
-  if (key === linkedUser) {
+  if (key === linkedUser || linking) {
     return;
   }
-  linkedUser = key;
-  linkCookieConsent();
+  // Remember the user only after the API linked the choice, so a failed call
+  // (expired session, network error) is tried again on the next change.
+  linking = true;
+  try {
+    if (await linkCookieConsent()) {
+      linkedUser = key;
+    }
+  } finally {
+    linking = false;
+  }
 };
 
 watch(() => usersStore.userData, linkIfSignedIn);

@@ -104,7 +104,7 @@ func (ctrl *CookieConsentController) GetCookieConsentConfig(c *fiber.Ctx) error 
 //
 //	Responses:
 //	  200: ResponseOkWithMessage
-//	  400: GenericResFailNotFound
+//	  400: GenericResFailBadRequest
 //	  500: GenericResError
 func (ctrl *CookieConsentController) SaveCookieConsent(c *fiber.Ctx) error {
 	var body struct {
@@ -129,42 +129,57 @@ func (ctrl *CookieConsentController) SaveCookieConsent(c *fiber.Ctx) error {
 		anonID = uuid.New().String()
 	}
 
-	action := "given"
+	version := ctrl.cookieConfig.PolicyVersion
 	latest, err := ctrl.model.LatestByAnon(anonID)
 	if err != nil {
 		ctrl.logger.Error("error reading latest cookie consent", zap.Error(err))
-		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrGetUser)
+		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrCookieConsent)
 	}
+
+	// The row stores every category, so the exact change can always be read
+	// from the rows. "withdrawn" means at least one category the visitor could
+	// choose was turned off; otherwise "given". Analytics only counts when an
+	// analytics tool is set up (it is forced off above when it is not).
+	action := "given"
+	duplicate := false
 	if latest != nil {
 		var before CookieCategories
 		if err := json.Unmarshal([]byte(latest.Categories), &before); err == nil {
-			if (before.Functional && !categories.Functional) || (before.Analytics && !categories.Analytics) {
+			analyticsOff := ctrl.cookieConfig.GAID != "" && before.Analytics && !categories.Analytics
+			if (before.Functional && !categories.Functional) || analyticsOff {
 				action = "withdrawn"
 			}
+			// Same choice for the same version: nothing changed, so do not add
+			// another row (repeated saves never grow the table).
+			duplicate = latest.PolicyVersion == version && before == categories
 		}
 	}
 
-	categoriesJSON, err := json.Marshal(categories)
-	if err != nil {
-		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrGetUser)
-	}
-
-	version := ctrl.cookieConfig.PolicyVersion
-	if _, err := ctrl.model.Insert(anonID, string(categoriesJSON), version, action); err != nil {
-		ctrl.logger.Error("error inserting cookie consent", zap.Error(err))
-		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrGetUser)
+	if duplicate {
+		action = latest.Action
+	} else {
+		categoriesJSON, err := json.Marshal(categories)
+		if err != nil {
+			return utils.JSONError(c, http.StatusInternalServerError, constants.ErrCookieConsent)
+		}
+		if _, err := ctrl.model.Insert(anonID, string(categoriesJSON), version, action); err != nil {
+			ctrl.logger.Error("error inserting cookie consent", zap.Error(err))
+			return utils.JSONError(c, http.StatusInternalServerError, constants.ErrCookieConsent)
+		}
 	}
 
 	now := time.Now().UTC()
 	choice := cookieChoice{ID: anonID, Version: version, Categories: categories, Time: now.Format(time.RFC3339)}
 	choiceJSON, err := json.Marshal(choice)
 	if err != nil {
-		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrGetUser)
+		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrCookieConsent)
 	}
 
+	// PathEscape writes a space as %20, which the page's decodeURIComponent
+	// reads back correctly (QueryEscape's "+" would not be).
 	c.Cookie(&fiber.Cookie{
 		Name:     CookieConsentCookie,
-		Value:    url.QueryEscape(string(choiceJSON)),
+		Value:    url.PathEscape(string(choiceJSON)),
 		Path:     "/",
 		Domain:   ctrl.cookieDomain(c),
 		Expires:  now.Add(cookieConsentLifetime),
@@ -208,7 +223,7 @@ func (ctrl *CookieConsentController) LinkCookieConsent(c *fiber.Ctx) error {
 	linked, err := ctrl.model.LinkAnonToUser(choice.ID, userID)
 	if err != nil {
 		ctrl.logger.Error("error linking cookie consent to user", zap.Error(err))
-		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrGetUser)
+		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrCookieConsent)
 	}
 
 	return utils.JSONSuccess(c, http.StatusOK, map[string]any{"linked": linked})
@@ -247,7 +262,7 @@ func readCookieChoice(raw string) (cookieChoice, bool) {
 	if raw == "" {
 		return choice, false
 	}
-	decoded, err := url.QueryUnescape(raw)
+	decoded, err := url.PathUnescape(raw)
 	if err != nil {
 		return choice, false
 	}

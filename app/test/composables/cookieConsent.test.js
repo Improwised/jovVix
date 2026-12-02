@@ -14,6 +14,7 @@ import {
 } from "../../composables/cookieConsent";
 import {
   createGuardedSetItem,
+  createSettleWhenLoaded,
   shouldBlockWrite,
 } from "../../plugins/cookie-storage-guard.client";
 import {
@@ -422,5 +423,46 @@ describe("Google Analytics gate", () => {
     expect(window[`ga-disable-${GA_ID}`]).toBe(true);
     expect(cookieNames()).not.toContain("_ga");
     expect(cookieNames()).not.toContain("_ga_TEST1234");
+  });
+});
+
+describe("createSettleWhenLoaded (no optional data before the settings load)", () => {
+  it("keeps holding the writes while the settings failed to load", () => {
+    const settle = vi.fn();
+    const clear = vi.fn();
+    let config = { enabled: false, loaded: false };
+    const run = createSettleWhenLoaded(() => config, settle, clear);
+
+    run();
+    expect(settle).not.toHaveBeenCalled();
+
+    // A later retry works: release once, and clear what is not allowed.
+    config = { enabled: true, loaded: true };
+    run();
+    run();
+    expect(settle).toHaveBeenCalledTimes(1);
+    expect(clear).toHaveBeenCalledTimes(1);
+  });
+
+  it("releases without clearing when the flow is off", () => {
+    const settle = vi.fn();
+    const clear = vi.fn();
+    const run = createSettleWhenLoaded(
+      () => ({ enabled: false, loaded: true }),
+      settle,
+      clear
+    );
+    run();
+    expect(settle).toHaveBeenCalledTimes(1);
+    expect(clear).not.toHaveBeenCalled();
+  });
+});
+
+describe("parseCookieChoice reads the cookie the API writes", () => {
+  it("decodes %20 back to a space", () => {
+    const raw = encodeURIComponent(
+      JSON.stringify({ id: "a", v: "v 2", c: { functional: true } })
+    );
+    expect(parseCookieChoice(raw).v).toBe("v 2");
   });
 });

@@ -5,6 +5,7 @@ import {
   registerEndpoint,
 } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
+import { createError } from "h3";
 import CookieBanner from "~/components/common/CookieBanner.vue";
 import { useUsersStore } from "~~/store/users";
 import {
@@ -53,10 +54,15 @@ registerEndpoint("/test-api/cookie-consents", {
 });
 
 let linkCalls = 0;
+// Set to true to make the next link calls fail like an expired session.
+let linkFails = false;
 registerEndpoint("/test-api/cookie-consents/link", {
   method: "POST",
   handler: () => {
     linkCalls += 1;
+    if (linkFails) {
+      throw createError({ statusCode: 401, statusMessage: "unauthenticated" });
+    }
     return { status: "success", data: { linked: 1 } };
   },
 });
@@ -101,6 +107,7 @@ describe("CookieBanner", () => {
     useUsersStore().setUserData(null);
     savedBodies = [];
     linkCalls = 0;
+    linkFails = false;
   });
 
   it("renders nothing and saves nothing when the flow is off", async () => {
@@ -169,6 +176,26 @@ describe("CookieBanner", () => {
     expect(
       wrapper.find("[data-test='cookie-toggle-analytics']").element.checked
     ).toBe(false);
+  });
+
+  it("Cookie settings can be closed without saving when a choice exists", async () => {
+    const wrapper = await mountBanner({
+      config: enabledConfig("G-TEST1234"),
+      choice: { v: "2", c: { functional: true, analytics: false } },
+    });
+    useCookieBannerOpen().value = true;
+    await flushPromises();
+    await wrapper.find("[data-test='cookie-close']").trigger("click");
+    await flushPromises();
+    expect(wrapper.find("[data-test='cookie-banner']").exists()).toBe(false);
+    expect(useCookieBannerOpen().value).toBe(false);
+    expect(savedBodies).toHaveLength(0);
+  });
+
+  it("a first-time visitor has no close button and must choose", async () => {
+    const wrapper = await mountBanner({ config: enabledConfig("G-TEST1234") });
+    expect(wrapper.find("[data-test='cookie-banner']").exists()).toBe(true);
+    expect(wrapper.find("[data-test='cookie-close']").exists()).toBe(false);
   });
 
   it("Customize starts with nothing optional ticked and Necessary always on", async () => {
@@ -278,6 +305,25 @@ describe("CookieBanner", () => {
       useUsersStore().setUserData({ role: "admin", username: "vanshi" });
       await flushPromises();
       expect(linkCalls).toBe(1);
+    });
+
+    it("tries again for the same user when the link call failed", async () => {
+      linkFails = true;
+      await mountBanner({ config: enabledConfig(), choice: savedChoice });
+      useUsersStore().setUserData({ role: "admin", username: "vanshi" });
+      await expectLinkCalls(1);
+      // Let the failed call finish before the user signs in again.
+      await flushPromises();
+
+      // The user signs in again in the same tab: the link is tried again.
+      linkFails = false;
+      useUsersStore().setUserData({ role: "admin", username: "vanshi" });
+      await expectLinkCalls(2);
+
+      // Linked now, so the same user does not link a third time.
+      useUsersStore().setUserData({ role: "admin", username: "vanshi" });
+      await flushPromises();
+      expect(linkCalls).toBe(2);
     });
 
     it("links again for a different user after sign-out", async () => {
