@@ -60,4 +60,17 @@ func TestEnvKratosSetsWebAndAPIOrigins(t *testing.T) {
 			t.Errorf("%s = %q, want the API's /api/v1/kratos/auth URL", key, env[key])
 		}
 	}
+
+	for _, key := range []string{
+		"SELFSERVICE_FLOWS_VERIFICATION_AFTER_DEFAULT_BROWSER_RETURN_URL",
+		"SELFSERVICE_FLOWS_LOGOUT_AFTER_DEFAULT_BROWSER_RETURN_URL",
+	} {
+		if !strings.HasPrefix(env[key], web+"/") {
+			t.Errorf("%s = %q, want a page under the web origin %q", key, env[key], web)
+		}
+	}
+
+	if got, want := env["SELFSERVICE_METHODS_OIDC_CONFIG_BASE_REDIRECT_URI"], env["SERVE_PUBLIC_BASE_URL"]; got == "" || got != want {
+		t.Errorf("SELFSERVICE_METHODS_OIDC_CONFIG_BASE_REDIRECT_URI = %q, want SERVE_PUBLIC_BASE_URL %q", got, want)
+	}
 }
