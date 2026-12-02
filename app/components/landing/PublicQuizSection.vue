@@ -45,6 +45,7 @@
               :tilt-class="tiltClass(quiz)"
               :eager="quizIndex === 0"
               :starting="startingQuizId === quiz.id"
+              :launch-pending="Boolean(startingQuizId)"
               @start-quiz="handleStartQuiz(quiz.id)"
               @play-solo="handleStartQuiz(quiz.id, true)"
             />
@@ -143,6 +144,7 @@
             :tilt-class="tiltClass(quiz)"
             :eager="quizIndex === 0"
             :starting="startingQuizId === quiz.id"
+            :launch-pending="Boolean(startingQuizId)"
             @start-quiz="handleStartQuiz(quiz.id)"
             @play-solo="handleStartQuiz(quiz.id, true)"
           />

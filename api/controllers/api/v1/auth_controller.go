@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"unicode/utf8"
 
 	"github.com/Improwised/jovvix/api/config"
 	"github.com/Improwised/jovvix/api/constants"
@@ -30,6 +31,8 @@ type accountDeleter interface {
 type mailSender interface {
 	SendEmail(to, subject, body string) error
 }
+
+const maxRegisteredUsernameLength = 32
 
 type AuthController struct {
 	userModel    *models.UserModel
@@ -85,14 +88,19 @@ func (ctrl *AuthController) DoKratosAuth(c *fiber.Ctx) error {
 		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrKratosAuth)
 	}
 
+	firstName := kratosUser.Identity.Traits.Name.First
+	if utf8.RuneCountInString(firstName) > maxRegisteredUsernameLength {
+		return utils.JSONError(c, http.StatusBadRequest, fmt.Sprintf("First name must be %d characters or fewer", maxRegisteredUsernameLength))
+	}
+
 	userStruct := models.User{}
 	userStruct.KratosID = sql.NullString{String: kratosUser.Identity.ID, Valid: true}
 	userStruct.CreatedAt = kratosUser.Identity.CreatedAt
 	userStruct.UpdatedAt = kratosUser.Identity.UpdatedAt
-	userStruct.FirstName = kratosUser.Identity.Traits.Name.First
+	userStruct.FirstName = firstName
 	userStruct.LastName = kratosUser.Identity.Traits.Name.Last
 	userStruct.Email = kratosUser.Identity.Traits.Email
-	userStruct.Username = kratosUser.Identity.Traits.Name.First
+	userStruct.Username = firstName
 	userStruct.Roles = "user"
 
 	// Choose insert function based on consent flow and trait.
@@ -124,7 +132,7 @@ func (ctrl *AuthController) DoKratosAuth(c *fiber.Ctx) error {
 				if retrying > 30 {
 					break
 				} else {
-					userStruct.Username = quizUtilsHelper.GenerateNewStringHavingSuffixName(userStruct.Username, 5, 12)
+					userStruct.Username = quizUtilsHelper.GenerateNewStringHavingSuffixName(userStruct.Username, 5, maxRegisteredUsernameLength)
 					err = insertKratosFn(userStruct)
 					if err != nil {
 						retrying++

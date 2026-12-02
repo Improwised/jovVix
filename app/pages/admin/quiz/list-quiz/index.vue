@@ -19,6 +19,7 @@ import { useListUserstore } from "~/store/userlist";
 import { useSessionStore } from "~~/store/session";
 import { useUsersStore } from "~~/store/users";
 import NavigationLink from "@/components/common/NavigationLink.vue";
+import { Skeleton } from "@/components/ui/skeleton";
 
 definePageMeta({
   layout: "empty",
@@ -100,6 +101,15 @@ const visibilityFilter = ref("Private");
 const visibilityOptions = ["Private", "Public"];
 
 const { coverUrl, fallbackUrl, tiltClass } = useQuizCover();
+const quizGridClass =
+  "grid items-start justify-items-center gap-7 sm:grid-cols-2 sm:gap-8 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 xl:gap-7";
+const loadingCardVisibility = [
+  "flex",
+  "hidden sm:flex",
+  "hidden lg:flex",
+  "hidden xl:flex",
+  "hidden 2xl:flex",
+];
 
 const emptyState = computed(() => {
   if (selectedFilter.value === "My Quizzes") {
@@ -594,7 +604,48 @@ const handleCreateQuiz = async () => {
       </label>
     </div>
 
-    <UtilsQuizListWaiting v-if="quizPending" />
+    <section v-if="quizPending">
+      <p class="sr-only" role="status">Loading quizzes…</p>
+      <div :class="quizGridClass" aria-hidden="true">
+        <div
+          v-for="visibility in loadingCardVisibility"
+          :key="visibility"
+          class="jv-border-rough min-h-[360px] w-full max-w-[260px] flex-col bg-jv-white p-3.5 shadow-brutal-sm"
+          :class="visibility"
+        >
+          <div class="border border-jv-ink/20 bg-jv-slate p-1.5">
+            <Skeleton
+              class="aspect-[5/4] w-full rounded-none bg-jv-ink/10 motion-reduce:animate-none"
+            />
+          </div>
+          <div class="mt-3.5 flex min-h-11 items-start justify-between gap-3">
+            <Skeleton
+              class="h-5 w-2/3 bg-jv-ink/10 motion-reduce:animate-none"
+            />
+            <Skeleton
+              class="size-7 rounded-none bg-jv-ink/10 motion-reduce:animate-none"
+            />
+          </div>
+          <div
+            class="mt-3 flex justify-between gap-2 border-y border-dashed border-jv-ink/20 py-2.5"
+          >
+            <Skeleton
+              class="h-3 w-1/3 bg-jv-ink/10 motion-reduce:animate-none"
+            />
+            <Skeleton
+              class="h-3 w-1/3 bg-jv-ink/10 motion-reduce:animate-none"
+            />
+          </div>
+          <div class="mt-auto grid grid-cols-2 gap-1.5 pt-3.5">
+            <Skeleton
+              v-for="action in 2"
+              :key="action"
+              class="h-8 rounded-full bg-jv-ink/10 motion-reduce:animate-none"
+            />
+          </div>
+        </div>
+      </div>
+    </section>
 
     <div
       v-else-if="quizError"
@@ -641,10 +692,7 @@ const handleCreateQuiz = async () => {
       {{ noResultsMessage }}
     </section>
 
-    <section
-      v-else
-      class="grid items-start justify-items-center gap-7 sm:grid-cols-2 sm:gap-8 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 xl:gap-7"
-    >
+    <section v-else :class="quizGridClass">
       <AdminQuizListCard
         v-for="quiz in filteredQuizzes"
         :key="quiz.id"
@@ -830,6 +878,7 @@ const handleCreateQuiz = async () => {
               @click="closeCreateQuizModal"
             />
             <NavigationLink
+              type="submit"
               url-name="Create Quiz"
               class="bg-jv-mint font-[500]"
             />

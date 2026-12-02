@@ -33,7 +33,7 @@
                             "title": "First Name",
                             "type": "string",
                             "minLength": 1,
-                            "maxLength": 12
+                            "maxLength": 32
                         },
                         "last": {
                             "title": "Last Name",

@@ -8,6 +8,13 @@ vi.mock("notivue", () => ({
   usePush: () => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
 }));
 
+// These tests are about the sign-up form, so keep the consent flow off.
+// Without this the page would ask a running API for its consent settings.
+vi.mock("@/composables/consent", async (importOriginal) => ({
+  ...(await importOriginal()),
+  loadConsentConfig: vi.fn(async () => ({ enabled: false, loaded: true })),
+}));
+
 const mountPage = async () => {
   // The page asks Kratos for a registration flow on load; answer with nothing.
   vi.stubGlobal(
@@ -42,6 +49,37 @@ describe("register page: new sign-up flag", () => {
     page.vm.onSubmit({ target: { submit } });
     expect(submit).not.toHaveBeenCalled();
     expect(takeNewSignup()).toBe(false);
+  });
+
+  it.each([
+    ["ASCII letters", "a"],
+    ["characters outside the BMP", "𠮷"],
+  ])("accepts 32 %s and rejects 33", async (_label, character) => {
+    const page = await mountPage();
+    const firstname = page.get("#firstname");
+    const submit = vi.fn();
+    await firstname.setValue(character.repeat(32));
+    page.vm.onSubmit({ target: { submit } });
+    expect(submit).toHaveBeenCalledOnce();
+    expect(firstname.attributes("aria-invalid")).toBe("false");
+    expect(takeNewSignup()).toBe(true);
+
+    await firstname.setValue(character.repeat(33));
+    page.vm.onSubmit({ target: { submit } });
+    expect(submit).toHaveBeenCalledOnce();
+    expect(firstname.attributes("aria-invalid")).toBe("true");
+    expect(page.get("#firstname-error").text()).toBe(
+      "First name must be 32 characters or fewer"
+    );
+    expect(takeNewSignup()).toBe(false);
+  });
+
+  it("counts trailing spaces in the value submitted to Kratos", async () => {
+    const page = await mountPage();
+    const submit = vi.fn();
+    await page.get("#firstname").setValue("a".repeat(32) + " ");
+    page.vm.onSubmit({ target: { submit } });
+    expect(submit).not.toHaveBeenCalled();
   });
 
   it("clears a flag left by a sign-up that Kratos refused", async () => {

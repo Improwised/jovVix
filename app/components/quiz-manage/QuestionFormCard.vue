@@ -187,7 +187,7 @@
       >
         Cancel
       </NavigationLink>
-      <NavigationLink class="h-11 bg-jv-accent-green text-white">
+      <NavigationLink type="submit" class="h-11 bg-jv-accent-green text-white">
         {{ saving ? "Saving..." : submitLabel }}
       </NavigationLink>
     </div>
