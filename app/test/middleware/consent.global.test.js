@@ -76,6 +76,22 @@ describe("consent gate middleware", () => {
     });
   });
 
+  it("loads the consent page fresh when sending a user there on the first page load", async () => {
+    signIn("admin-user");
+    const nuxtApp = useNuxtApp();
+    const wasHydrating = nuxtApp.isHydrating;
+    nuxtApp.isHydrating = true;
+    try {
+      await consentMiddleware(route("/admin"));
+    } finally {
+      nuxtApp.isHydrating = wasHydrating;
+    }
+    expect(navigateToMock).toHaveBeenCalledWith(
+      { path: "/consent", query: { next: "/admin" } },
+      { external: true }
+    );
+  });
+
   it("lets a registered user with consent through", async () => {
     signIn("admin-user");
     statusReply = () => ({ status: "success", data: { accepted: true } });

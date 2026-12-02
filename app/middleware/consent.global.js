@@ -45,7 +45,15 @@ export default defineNuxtRouteMiddleware(async (to) => {
   try {
     const status = await getConsentStatus();
     if (status && !status.accepted) {
-      return navigateTo({ path: "/consent", query: { next: to.fullPath } });
+      const target = { path: "/consent", query: { next: to.fullPath } };
+      // On the first page load the browser is still taking over the server's
+      // HTML of the requested page. Switching to the consent page's layout
+      // then keeps that page's layout classes and breaks the layout, so load
+      // the consent page fresh and let the server render it with its layout.
+      if (useNuxtApp().isHydrating) {
+        return navigateTo(target, { external: true });
+      }
+      return navigateTo(target);
     }
   } catch (error) {
     // The API still refuses unconsented calls, so let the page load.
