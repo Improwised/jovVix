@@ -137,7 +137,8 @@
                   id="first-name"
                   v-model="userData.first_name"
                   type="text"
-                  class="h-14 w-full border-2 border-jv-ink bg-jv-canvas px-4 text-[17px] font-semibold text-jv-ink outline-none transition-colors placeholder:text-jv-ink/35 focus:bg-jv-white"
+                  maxlength="12"
+                  class="h-14 w-full border-2 border-jv-ink bg-jv-canvas px-4 text-[17px] font-semibold text-jv-ink transition-colors placeholder:text-jv-ink/35 focus:bg-jv-white"
                   placeholder="Pending..."
                   required
                   @focus="showCancleButton"
@@ -154,7 +155,8 @@
                   id="last-name"
                   v-model="userData.last_name"
                   type="text"
-                  class="h-14 w-full border-2 border-jv-ink bg-jv-canvas px-4 text-[17px] font-semibold text-jv-ink outline-none transition-colors placeholder:text-jv-ink/35 focus:bg-jv-white"
+                  maxlength="50"
+                  class="h-14 w-full border-2 border-jv-ink bg-jv-canvas px-4 text-[17px] font-semibold text-jv-ink transition-colors placeholder:text-jv-ink/35 focus:bg-jv-white"
                   placeholder="Pending..."
                   required
                   @focus="showCancleButton"
@@ -172,7 +174,7 @@
                 id="email"
                 v-model="userData.email"
                 type="email"
-                class="h-14 w-full border-2 border-jv-ink bg-jv-canvas px-4 text-[17px] font-semibold text-jv-ink outline-none disabled:text-jv-ink/80"
+                class="h-14 w-full cursor-not-allowed border-2 border-jv-ink/40 bg-jv-slate/40 px-4 text-[17px] font-semibold text-jv-ink/80"
                 placeholder="Pending..."
                 disabled
               />
@@ -286,9 +288,10 @@
             </div>
             <input
               v-model="titleInput"
+              aria-label="Search quiz"
               type="text"
               placeholder="Search quiz"
-              class="h-12 w-full border-2 border-jv-ink bg-jv-canvas px-4 text-[16px] font-semibold text-jv-ink outline-none placeholder:text-jv-ink/35 focus:bg-jv-white sm:w-64"
+              class="h-12 w-full border-2 border-jv-ink bg-jv-canvas px-4 text-[16px] font-semibold text-jv-ink placeholder:text-jv-ink/35 focus:bg-jv-white sm:w-64"
             />
           </div>
 
@@ -585,7 +588,7 @@ const deleteAccount = async () => {
       navigateTo("/");
     } catch (error) {
       console.error("Failed to delete the user", error);
-      toast.error("Failed to delete the user.");
+      toast.error(error?.data?.message || "Failed to delete the user.");
     }
   }
 };

@@ -406,7 +406,7 @@ const handleSave = async () => {
               required
               maxlength="200"
               placeholder="JavaScript closures"
-              class="h-14 border-[3px] border-jv-ink bg-jv-canvas px-4 text-[17px] font-semibold text-jv-ink caret-jv-ink outline-none transition-shadow focus:shadow-brutal-sm"
+              class="h-14 border-[3px] border-jv-ink bg-jv-canvas px-4 text-[17px] font-semibold text-jv-ink caret-jv-ink transition-shadow focus:shadow-brutal-sm"
             />
             <span class="font-body text-[13px] font-semibold text-jv-muted">
               <template v-if="isAppend">
@@ -432,7 +432,7 @@ const handleSave = async () => {
               :min="MIN_QUESTIONS"
               :max="maxQuestions"
               step="1"
-              class="h-14 border-[3px] border-jv-ink bg-jv-canvas px-4 text-[17px] font-semibold text-jv-ink caret-jv-ink outline-none transition-shadow focus:shadow-brutal-sm"
+              class="h-14 border-[3px] border-jv-ink bg-jv-canvas px-4 text-[17px] font-semibold text-jv-ink caret-jv-ink transition-shadow focus:shadow-brutal-sm"
             />
           </label>
 

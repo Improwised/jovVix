@@ -171,6 +171,18 @@
     @apply bg-jv-canvas text-jv-ink font-body antialiased;
   }
 
+  button:not(:disabled):not([aria-disabled="true"]),
+  input:is([type="button"], [type="submit"], [type="reset"]):not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  input:is([type="button"], [type="submit"], [type="reset"]):disabled,
+  [role="button"][aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
   h1,
   h2,
   h3,
@@ -179,6 +191,15 @@
   h6 {
     font-family: var(--font-headings);
     color: var(--jv-ink);
+  }
+}
+
+/* For a styled shell that wraps the real control (a label around a visually
+   hidden file input, a search box around a bare input): ring the shell. */
+@utility jv-focus-within {
+  &:has(:focus-visible) {
+    outline: 3px solid var(--ring);
+    outline-offset: 3px;
   }
 }
 
@@ -200,6 +221,23 @@
     .h-screen {
       height: 100dvh;
     }
+  }
+}
+
+/* Keep phone action sizing consistent, even when a page sets desktop sizes. */
+@media (width < 40rem) {
+  :where(
+    button:not([data-slot="participant-card"]),
+    input:is([type="button"], [type="submit"], [type="reset"]),
+    [role="button"]:is(.inline-flex, .inline-grid),
+    a:is(.inline-flex, .inline-grid):is(
+      [class*="shadow-brutal"],
+      [class*="border-jv-ink"],
+      [class*="bg-jv-"],
+      [data-slot="button"]
+    )
+  ):not([class^="size-"], [class*=" size-"]) {
+    @apply min-h-9 h-auto gap-1.5 px-3 py-1 text-sm leading-5;
   }
 }
 

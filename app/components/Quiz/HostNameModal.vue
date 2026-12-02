@@ -3,10 +3,12 @@ import { ref, computed, onMounted, onUnmounted } from "vue";
 import { User, RefreshCw, ArrowRight, Loader2, X } from "lucide-vue-next";
 import { getRandomAvatarName, getAvatarUrlByName } from "~~/composables/avatar";
 import NavigationLink from "@/components/common/NavigationLink.vue";
+import { useDialogFocus } from "@/composables/useDialogFocus";
 import ConsentCheckbox from "@/components/common/ConsentCheckbox.vue";
 import { DEFAULT_JOIN_TEXT, loadConsentConfig } from "@/composables/consent";
 
 const props = defineProps({
+  solo: { type: Boolean, default: false },
   submitting: {
     type: Boolean,
     default: false,
@@ -27,6 +29,8 @@ const username = ref((props.initialName || "").slice(0, 12));
 const avatarName = ref(getRandomAvatarName());
 const avatarUrl = computed(() => getAvatarUrlByName(avatarName.value));
 const visible = ref(false);
+const card = ref(null);
+useDialogFocus(card, visible);
 
 // Guests who host a public quiz tick the same consent box as on the join page
 // (only when the consent flow is on). With the flow off nothing changes.
@@ -98,6 +102,7 @@ onUnmounted(() => {
       >
         <button
           type="button"
+          tabindex="-1"
           class="absolute inset-0 cursor-default bg-jv-ink/60"
           :disabled="!allowClose || submitting"
           aria-label="Close"
@@ -105,6 +110,7 @@ onUnmounted(() => {
         ></button>
 
         <div
+          ref="card"
           class="jv-modal-card relative z-10 w-full max-w-[440px] rotate-1 jv-card border-2 border-jv-ink bg-jv-white px-6 py-7 shadow-brutal-lg sm:px-8 sm:py-9"
         >
           <span
@@ -115,6 +121,7 @@ onUnmounted(() => {
           <button
             v-if="allowClose"
             type="button"
+            data-dialog-close
             class="absolute right-3 top-3 grid size-9 place-items-center rounded-[8px] border-[2px] border-jv-ink bg-jv-white text-jv-ink shadow-brutal-sm transition-transform hover:rotate-[2deg] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none sm:right-4 sm:top-4"
             :disabled="submitting"
             aria-label="Close"
@@ -185,7 +192,7 @@ onUnmounted(() => {
                 </NavigationLink>
 
                 <div
-                  class="flex flex-1 items-center gap-2.5 border-2 border-jv-ink bg-jv-white px-3 jv-card shadow-brutal-sm transition-all focus-within:translate-x-[1px] focus-within:translate-y-[1px] focus-within:shadow-none"
+                  class="jv-focus-within flex flex-1 items-center gap-2.5 border-2 border-jv-ink bg-jv-white px-3 jv-card shadow-brutal-sm transition-all focus-within:translate-x-[1px] focus-within:translate-y-[1px] focus-within:shadow-none"
                 >
                   <User
                     class="size-[18px] shrink-0 text-jv-ink/70"
@@ -194,6 +201,7 @@ onUnmounted(() => {
                   <input
                     id="hostName"
                     v-model.trim="username"
+                    data-autofocus
                     type="text"
                     name="username"
                     maxlength="12"
@@ -223,7 +231,7 @@ onUnmounted(() => {
                 <span>Setting up…</span>
               </template>
               <template v-else>
-                <span>Start Hosting</span>
+                <span>{{ solo ? "Play solo" : "Start Hosting" }}</span>
                 <ArrowRight class="size-[18px]" :stroke-width="2.4" />
               </template>
             </NavigationLink>

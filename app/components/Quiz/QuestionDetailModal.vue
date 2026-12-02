@@ -1,5 +1,6 @@
 <script setup>
 import { ArrowLeft, CheckCircle2, XCircle, X } from "lucide-vue-next";
+import { useDialogFocus } from "@/composables/useDialogFocus";
 
 const props = defineProps({
   isOpen: {
@@ -23,6 +24,9 @@ const props = defineProps({
 const emit = defineEmits(["close"]);
 
 const close = () => emit("close");
+
+const panel = ref(null);
+useDialogFocus(panel, () => props.isOpen && !!props.question);
 
 const correctIndices = computed(() => {
   const list = props.question?.correct_answer;
@@ -75,7 +79,7 @@ const buckets = computed(() => {
       const responseMs = enrich?.response_time;
       const entry = {
         username,
-        firstname: enrich?.firstname || username,
+        firstname: enrich?.firstname || "Player",
         avatar: getAvatarUrlByName(enrich?.img_key),
         letter,
         optionText: optText,
@@ -137,9 +141,11 @@ onBeforeUnmount(() => {
       class="fixed inset-0 z-50 grid place-items-center bg-jv-ink/35 px-4 py-6 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
+      aria-label="Question details"
       @click.self="close"
     >
       <div
+        ref="panel"
         class="flex max-h-[92vh] w-full max-w-[1000px] rotate-[-0.4deg] flex-col border-[4px] border-jv-ink bg-jv-white shadow-brutal-lg"
       >
         <!-- Dark header: back button + 4-stat strip -->

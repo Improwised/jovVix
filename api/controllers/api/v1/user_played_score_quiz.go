@@ -2,8 +2,11 @@ package v1
 
 import (
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/Improwised/jovvix/api/config"
 	"github.com/Improwised/jovvix/api/constants"
@@ -18,6 +21,7 @@ import (
 
 // UserController for user controllers
 type UserPlayedQuizeController struct {
+	db                    *goqu.Database
 	userPlayedQuizModel   *models.UserPlayedQuizModel
 	activeQuizModel       *models.ActiveQuizModel
 	userQuizResponseModel *models.UserQuizResponseModel
@@ -36,6 +40,7 @@ func NewUserPlayedQuizeController(goqu *goqu.Database, logger *zap.Logger, appCo
 	quizModel := models.InitQuizModel(goqu)
 
 	return &UserPlayedQuizeController{
+		db:                    goqu,
 		userPlayedQuizModel:   userPlayedQuizModel,
 		activeQuizModel:       activeQuizModel,
 		userQuizResponseModel: userQuizResponseModel,
@@ -141,6 +146,9 @@ func (ctrl *UserPlayedQuizeController) PlayedQuizValidation(c *fiber.Ctx) error 
 		ctrl.logger.Error("error in invitation code", zap.Error(err))
 		return utils.JSONFail(c, http.StatusInternalServerError, "error while get session by invitation code")
 	}
+	if session.IsSolo {
+		return utils.JSONFail(c, http.StatusForbidden, "Solo attempts cannot be joined")
+	}
 	ctrl.logger.Debug("activeQuizModel.activeQuizModel success", zap.Any("session", session))
 
 	// The user who started a session is always its host, never a participant.
@@ -150,13 +158,47 @@ func (ctrl *UserPlayedQuizeController) PlayedQuizValidation(c *fiber.Ctx) error 
 		return utils.JSONFail(c, http.StatusForbidden, constants.ErrAdminCannotBeUser)
 	}
 
-	ctrl.logger.Debug("userPlayedQuizModel.CreateUserPlayedQuizIfNotExists called", zap.Any("userId", userId), zap.Any("sessionID", session.ID))
-	userPlayedQuizId, isNonExistingParticipants, err := ctrl.userPlayedQuizModel.CreateUserPlayedQuizIfNotExists(userId, session.ID)
+	var body struct {
+		PlayerName *string `json:"player_name"`
+	}
+	if len(c.Body()) > 0 {
+		if err := json.Unmarshal(c.Body(), &body); err != nil {
+			return utils.JSONFail(c, http.StatusBadRequest, "Invalid join request")
+		}
+	}
+	requestedName := ""
+	if body.PlayerName != nil {
+		requestedName = strings.TrimSpace(*body.PlayerName)
+		if requestedName == "" {
+			return utils.JSONFail(c, http.StatusBadRequest, models.ErrInvalidPlayerName.Error())
+		}
+	}
+	if session.RoomID.Valid {
+		requestedName, err = models.ResolveRoomMember(ctrl.db, session.RoomID.String, userId, requestedName)
+		if errors.Is(err, models.ErrRoomLeft) || errors.Is(err, models.ErrRoomClosed) {
+			return utils.JSONFail(c, http.StatusForbidden, err.Error())
+		}
+		if errors.Is(err, models.ErrPlayerNameTaken) {
+			return utils.JSONFail(c, http.StatusConflict, fiber.Map{"message": "This name is already taken in this room."})
+		}
+		if errors.Is(err, models.ErrInvalidPlayerName) {
+			return utils.JSONFail(c, http.StatusBadRequest, err.Error())
+		}
+		if err != nil {
+			return utils.JSONFail(c, http.StatusInternalServerError, "Unable to load room membership")
+		}
+	}
+	userPlayedQuizId, isNonExistingParticipants, playerName, suggestions, err := ctrl.userPlayedQuizModel.JoinQuiz(userId, session.ID, requestedName)
+	if errors.Is(err, models.ErrPlayerNameTaken) {
+		return utils.JSONFail(c, http.StatusConflict, fiber.Map{"message": "This name is already taken. Choose another name for this quiz.", "suggestions": suggestions})
+	}
+	if errors.Is(err, models.ErrInvalidPlayerName) {
+		return utils.JSONFail(c, http.StatusBadRequest, err.Error())
+	}
 	if err != nil {
 		ctrl.logger.Error(constants.ErrUserQuizSessionValidation, zap.Error(err))
 		return utils.JSONFail(c, http.StatusInternalServerError, constants.ErrUserQuizSessionValidation)
 	}
-	ctrl.logger.Debug("userPlayedQuizModel.CreateUserPlayedQuizIfNotExists success", zap.Any("userPlayedQuizId", userPlayedQuizId))
 
 	// Ensure response rows on every validation. This repairs a partially-created
 	// participant from a previously failed join without duplicating existing rows.
@@ -174,6 +216,7 @@ func (ctrl *UserPlayedQuizeController) PlayedQuizValidation(c *fiber.Ctx) error 
 		"user_played_quiz": userPlayedQuizId.String(),
 		"session_id":       session.ID.String(),
 		"quiz_title":       session.Title,
+		"player_name":      playerName,
 	}
 
 	return utils.JSONSuccess(c, http.StatusOK, response)

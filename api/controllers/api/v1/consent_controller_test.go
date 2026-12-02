@@ -426,7 +426,7 @@ func TestCreateGuestUserFlowOnWithConsent(t *testing.T) {
 	app := fiber.New()
 	app.Post("/user/:username", ctrl.CreateGuestUser)
 
-	username := "testuser_" + xid.New().String()
+	username := "t" + xid.New().String()[9:]
 	req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/user/%s?avatar_name=avatar1&consent=true", username), nil)
 	resp, err := app.Test(req)
 	require.NoError(t, err)
@@ -461,7 +461,7 @@ func TestCreateGuestUserFlowOffUnchanged(t *testing.T) {
 	app := fiber.New()
 	app.Post("/user/:username", ctrl.CreateGuestUser)
 
-	username := "guest_" + xid.New().String()
+	username := "g" + xid.New().String()[9:]
 	req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/user/%s?avatar_name=avatar1", username), nil)
 	resp, err := app.Test(req)
 	require.NoError(t, err)

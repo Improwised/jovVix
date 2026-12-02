@@ -43,14 +43,34 @@
             {{ quizDescription || "No description added yet." }}
           </p>
         </div>
-        <NavigationLink
-          url-name="Start Quiz"
-          class="rounded-[999px] bg-jv-coral text-white"
-          @click="handleStartQuiz"
-        >
-          <Play class="size-4 fill-current" :stroke-width="2.4" />
-        </NavigationLink>
       </header>
+
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <NuxtLink
+          to="/admin/quiz/list-quiz"
+          class="inline-flex w-fit items-center gap-2 rounded-full border-2 border-jv-ink bg-jv-white px-5 py-2 font-bold text-jv-ink shadow-brutal-sm transition-transform hover:-rotate-1 active:shadow-none"
+          >← Back to quiz library</NuxtLink
+        >
+        <div class="ml-auto flex flex-wrap items-center gap-2">
+          <button
+            v-if="isPublicQuiz"
+            type="button"
+            class="inline-flex w-fit items-center gap-2 rounded-full border-2 border-jv-ink bg-jv-coral px-5 py-2 font-bold text-white shadow-brutal-sm transition-transform hover:-rotate-1 active:shadow-none disabled:cursor-wait disabled:opacity-50"
+            :disabled="startingQuiz"
+            @click="handleStartQuiz(true)"
+          >
+            Play solo
+          </button>
+          <button
+            type="button"
+            class="inline-flex w-fit items-center gap-2 rounded-full border-2 border-jv-ink bg-jv-coral px-5 py-2 font-bold text-white shadow-brutal-sm transition-transform hover:-rotate-1 active:shadow-none disabled:cursor-wait disabled:opacity-50"
+            :disabled="startingQuiz"
+            @click="handleStartQuiz(false)"
+          >
+            Host Live
+          </button>
+        </div>
+      </div>
 
       <div
         class="flex flex-col gap-4 jv-border-rough bg-jv-white p-3 shadow-brutal-sm sm:p-4 lg:flex-row lg:items-center lg:justify-between"
@@ -109,7 +129,7 @@
           <select
             v-model="settings.category_id"
             :disabled="settingsPending"
-            class="h-14 border-[3px] border-jv-ink bg-jv-canvas px-4 text-[16px] font-semibold text-jv-ink outline-none transition-shadow focus:shadow-brutal-sm disabled:opacity-60"
+            class="h-14 border-[3px] border-jv-ink bg-jv-canvas px-4 text-[16px] font-semibold text-jv-ink transition-shadow focus:shadow-brutal-sm disabled:opacity-60"
           >
             <option value="">No category (shows under "Other")</option>
             <option
@@ -130,7 +150,7 @@
           </span>
           <label
             v-if="!settings.cover_image"
-            class="flex h-14 cursor-pointer items-center justify-center gap-2 border-[3px] border-dashed border-jv-ink/40 bg-jv-canvas px-4 text-[15px] font-semibold text-jv-muted transition-colors hover:bg-jv-yellow/20"
+            class="jv-focus-within flex h-14 cursor-pointer items-center justify-center gap-2 border-[3px] border-dashed border-jv-ink/40 bg-jv-canvas px-4 text-[15px] font-semibold text-jv-muted transition-colors hover:bg-jv-yellow/20"
           >
             <ImageIcon class="size-4 shrink-0" :stroke-width="2.3" />
             <span class="truncate">{{
@@ -138,7 +158,7 @@
             }}</span>
             <input
               type="file"
-              class="hidden"
+              class="sr-only"
               accept="image/*"
               :disabled="settingsPending || processingCover"
               @change="handleCoverImage"
@@ -210,7 +230,7 @@
                 :aria-describedby="
                   settingsErrors.points ? 'quiz-points-error' : undefined
                 "
-                class="h-10 w-14 border-[3px] border-jv-ink bg-jv-white px-2 text-center text-[16px] font-black text-jv-ink shadow-brutal-sm outline-none disabled:opacity-60"
+                class="h-10 w-14 border-[3px] border-jv-ink bg-jv-white px-2 text-center text-[16px] font-black text-jv-ink shadow-brutal-sm disabled:opacity-60"
               />
               <span
                 v-if="settingsErrors.points"
@@ -254,7 +274,7 @@
                 :aria-describedby="
                   settingsErrors.duration ? 'quiz-duration-error' : undefined
                 "
-                class="h-10 w-16 border-[3px] border-jv-ink bg-jv-white px-2 text-center text-[16px] font-black text-jv-ink shadow-brutal-sm outline-none disabled:opacity-60"
+                class="h-10 w-16 border-[3px] border-jv-ink bg-jv-white px-2 text-center text-[16px] font-black text-jv-ink shadow-brutal-sm disabled:opacity-60"
               />
               <span
                 v-if="settingsErrors.duration"
@@ -311,6 +331,12 @@
         @save="saveNewQuestion"
         @cancel="showNewQuestionForm = false"
       />
+
+      <p id="reorder-hint" class="sr-only">
+        Press Arrow Up or Arrow Down to move this question, then save the
+        settings to keep the new order.
+      </p>
+      <p class="sr-only" aria-live="polite">{{ reorderAnnouncement }}</p>
 
       <section
         v-if="questions.length === 0 && !showNewQuestionForm"
@@ -375,8 +401,13 @@
                     v-if="canEditQuiz"
                     type="button"
                     class="drag-handle mt-1 grid size-7 shrink-0 cursor-grab place-items-center rounded text-jv-muted hover:bg-jv-canvas hover:text-jv-ink active:cursor-grabbing"
-                    aria-label="Drag to reorder"
+                    :data-reorder-handle="question.question_id"
+                    :aria-label="`Reorder question ${index + 1}`"
+                    aria-describedby="reorder-hint"
+                    title="Drag, or use the arrow keys, to reorder"
                     @click.stop
+                    @keydown.up.prevent="moveQuestion(index, -1)"
+                    @keydown.down.prevent="moveQuestion(index, 1)"
                   >
                     <GripVertical class="size-4" :stroke-width="2.4" />
                   </button>
@@ -481,6 +512,23 @@
                   />
                 </li>
               </ul>
+
+              <div
+                v-if="guessWarnings[question.question_id]?.length"
+                role="note"
+                class="mt-3 flex gap-2 rounded-md border-2 border-jv-yellow bg-jv-yellow-soft px-3 py-2 text-[14px] font-medium text-jv-ink"
+              >
+                <Lightbulb class="mt-0.5 size-4 shrink-0" :stroke-width="2.4" />
+                <ul class="flex flex-col gap-1">
+                  <li
+                    v-for="warning in guessWarnings[question.question_id]"
+                    :key="warning.code"
+                  >
+                    This question might be too easy to guess because
+                    {{ warning.reason }}.
+                  </li>
+                </ul>
+              </div>
             </template>
           </article>
         </template>
@@ -491,9 +539,14 @@
       <div
         v-if="importModalOpen"
         class="fixed inset-0 z-50 grid place-items-center bg-jv-ink/35 px-4 py-6 backdrop-blur-[2px]"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="import-csv-title"
         @click.self="closeImportModal"
+        @keydown.esc="closeImportModal"
       >
         <form
+          ref="importForm"
           class="w-full max-w-[680px] rotate-[-0.4deg] border-[4px] border-jv-ink bg-jv-white shadow-brutal-lg"
           @submit.prevent="importCsv"
         >
@@ -501,12 +554,14 @@
             class="flex items-center justify-between gap-4 border-b-[3px] border-jv-ink bg-jv-ink px-5 py-4 text-jv-white sm:px-6"
           >
             <h2
+              id="import-csv-title"
               class="font-body text-[24px] font-black leading-none text-jv-white sm:text-[28px]"
             >
               Add Question to Quiz
             </h2>
             <button
               type="button"
+              data-dialog-close
               class="grid size-9 place-items-center text-jv-white transition-transform hover:rotate-[6deg]"
               aria-label="Close import CSV modal"
               @click="closeImportModal"
@@ -523,7 +578,7 @@
                 Choose CSV File <span class="text-jv-coral">*</span>
               </span>
               <span
-                class="flex h-14 cursor-pointer border-[3px] border-jv-ink bg-jv-canvas"
+                class="jv-focus-within flex h-14 cursor-pointer border-[3px] border-jv-ink bg-jv-canvas"
               >
                 <span
                   class="inline-flex h-full items-center gap-2 bg-jv-ink px-4 text-[16px] font-black text-jv-white"
@@ -538,7 +593,7 @@
                 </span>
                 <input
                   type="file"
-                  class="hidden"
+                  class="sr-only"
                   accept=".csv,text/csv"
                   required
                   @change="handleCsvFile"
@@ -612,8 +667,8 @@ import {
   GripVertical,
   Image as ImageIcon,
   Info,
+  Lightbulb,
   Pencil,
-  Play,
   Plus,
   Share2,
   Sparkles,
@@ -622,6 +677,7 @@ import {
   X,
 } from "lucide-vue-next";
 import { usePush } from "notivue";
+import { useDialogFocus } from "@/composables/useDialogFocus";
 import draggable from "vuedraggable";
 import QuestionFormCard from "@/components/quiz-manage/QuestionFormCard.vue";
 import CodeBlockComponent from "@/components/CodeBlockComponent.vue";
@@ -630,6 +686,7 @@ import constants from "~~/config/constants";
 import GenerateWithAiModal from "@/components/Quiz/GenerateWithAiModal.vue";
 import { readApiError } from "@/composables/apiError";
 import { detectQuizLanguage } from "@/composables/quizLanguage";
+import { guessWarningsFor } from "@/composables/guessable_questions";
 import { useListUserstore } from "~/store/userlist";
 import { useSessionStore } from "~~/store/session";
 import NavigationLink from "~/components/common/NavigationLink.vue";
@@ -660,6 +717,8 @@ const listUserStore = useListUserstore();
 
 const quizId = computed(() => route.params.quiz_id || "");
 const importModalOpen = ref(false);
+const importForm = ref(null);
+useDialogFocus(importForm, importModalOpen);
 const generateAiOpen = ref(false);
 const shareModalOpen = ref(false);
 const deleteModalOpen = ref(false);
@@ -710,6 +769,24 @@ const originalOrderIds = ref(
   (quizData.value?.data?.data || []).map((q) => q.question_id)
 );
 const scrollContainer = ref(null);
+const reorderAnnouncement = ref("");
+
+// Keyboard alternative to dragging: Arrow Up/Down on a question's grip moves it
+// one slot. The new order is saved with the settings, same as a drag.
+const moveQuestion = async (index, delta) => {
+  const target = index + delta;
+  const list = orderedQuestions.value;
+  if (target < 0 || target >= list.length) return;
+  const next = [...list];
+  const [moved] = next.splice(index, 1);
+  next.splice(target, 0, moved);
+  orderedQuestions.value = next;
+  reorderAnnouncement.value = `Question moved to position ${target + 1} of ${next.length}.`;
+  await nextTick();
+  document
+    .querySelector(`[data-reorder-handle="${moved.question_id}"]`)
+    ?.focus();
+};
 
 onMounted(() => {
   scrollContainer.value =
@@ -721,6 +798,14 @@ const questions = computed(() => quizData.value?.data?.data || []);
 const quizTitle = computed(() => quizData.value?.data?.quiz_title || "Quiz");
 const quizLanguage = computed(() =>
   detectQuizLanguage(questions.value.map((question) => question.question))
+);
+
+// Advice for the creator (GitHub #342): question_id -> patterns that give the answer away.
+const guessWarnings = computed(() =>
+  guessWarningsFor(questions.value, {
+    canEdit: canEditQuiz.value,
+    language: quizLanguage.value,
+  })
 );
 
 const deleteQuizMessage = computed(
@@ -1043,7 +1128,7 @@ const handleShareQuiz = () => {
   shareModalOpen.value = true;
 };
 
-const handleStartQuiz = async () => {
+const handleStartQuiz = async (solo = false) => {
   if (questions.value.length === 0) {
     toast.error("Add at least one question before starting the quiz.");
     return;
@@ -1052,7 +1137,7 @@ const handleStartQuiz = async () => {
   try {
     startingQuiz.value = true;
     const response = await $fetch(
-      `${url.apiUrl}/quizzes/${quizId.value}/demo_session`,
+      `${url.apiUrl}/quizzes/${quizId.value}/${solo ? "public_session?mode=solo" : "demo_session"}`,
       {
         method: "POST",
         credentials: "include",
@@ -1075,7 +1160,7 @@ const handleStartQuiz = async () => {
     listUserStore.removeAllUsers();
     setSocketObject(null);
     sessionStore.setSession(activeQuizId);
-    router.push(`/admin/arrange/${activeQuizId}`);
+    router.push(`/admin/arrange/${activeQuizId}${solo ? "?mode=solo" : ""}`);
   } catch (error) {
     toast.error(readApiError(error, "Error while starting quiz."));
   } finally {

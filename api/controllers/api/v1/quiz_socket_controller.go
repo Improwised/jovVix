@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -44,6 +45,7 @@ type UserInfo struct {
 }
 
 type quizSocketController struct {
+	db                    *goqu.Database
 	activeQuizModel       *models.ActiveQuizModel
 	quizModel             *models.QuizModel
 	userPlayedQuizModel   *models.UserPlayedQuizModel
@@ -63,6 +65,7 @@ func InitQuizConfig(db *goqu.Database, appConfig *config.AppConfig, logger *zap.
 	userQuizResponseModel := models.InitUserQuizResponseModel(db)
 
 	return &quizSocketController{
+		db:                    db,
 		activeQuizModel:       activeQuizModel,
 		quizModel:             quizModel,
 		userPlayedQuizModel:   userPlayedQuizModel,
@@ -122,16 +125,32 @@ func (qc *quizSocketController) Join(c *websocket.Conn) {
 	}
 
 	userId := quizUtilsHelper.GetString(c.Locals(constants.ContextUid))
-	isUserConnected := make(chan bool)
+	if session.IsSolo {
+		c.Close()
+		return
+	}
+	if session.RoomID.Valid && strings.TrimSpace(session.AdminID) != userId {
+		var allowed bool
+		err = qc.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM quiz_rooms r JOIN quiz_room_members m ON m.room_id=r.id WHERE r.id=$1 AND r.current_session_id=$2 AND r.closed_at IS NULL AND r.expires_at>now() AND m.user_id=$3 AND m.left_at IS NULL)`, session.RoomID.String, session.ID, userId).Scan(&allowed)
+		if err != nil || !allowed {
+			c.Close()
+			return
+		}
+	}
+
+	isUserConnected := make(chan bool, 1)
+	readerDone := make(chan struct{})
 
 	defer func() {
 		c.Close()
+		// The middleware releases the conn once Join returns; a reader still running would use it (#404).
+		<-readerDone
 		qc.logger.Info("connection closed by user")
 	}()
 
 	// check user web socket connection is close or not
 	go func() {
-
+		defer close(readerDone)
 		for {
 			_, p, err := c.ReadMessage()
 
@@ -192,8 +211,12 @@ func (qc *quizSocketController) Join(c *websocket.Conn) {
 		qc.logger.Error("error getting player quiz for option randomization", zap.Error(err))
 	}
 
-	// when user join at that time publish userName to admin
-	publishUserOnJoin(qc, response, user.FirstName, userId, user.ImageKey, session.ID.String())
+	// Publish the session-specific name while preserving the account identity.
+	playerName, nameErr := qc.userPlayedQuizModel.GetPlayerName(userId, session.ID)
+	if nameErr != nil {
+		playerName = user.FirstName
+	}
+	publishUserOnJoin(qc, response, playerName, userId, user.ImageKey, session.ID.String())
 	response.Action = constants.QuizQuestionStatus
 	onConnectHandleUser(c, qc, &response, session, userPlayedQuizId, &JoinMu)
 	handleQuestion(c, qc, session, response, userPlayedQuizId, isUserConnected, &JoinMu)
@@ -469,9 +492,39 @@ func applyPlayerOptionOrderForScore(message map[string]any, qc *quizSocketContro
 	correctKeys := parseAnswerKeysFromPayload(data["answers"])
 	shuffledOptions, translatedCorrect, _, err := qc.userQuizResponseModel.ApplyOptionOrder(userPlayedQuizId, questionID, options, correctKeys, nil)
 	if err != nil {
-		return nil
+		return err
 	}
 
+	// Host charts count stored canonical answers; align those with visible labels too.
+	if responses, ok := data["userResponses"].([]any); ok {
+		for _, raw := range responses {
+			entry, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			answer, ok := entry["answers"].(map[string]any)
+			if !ok || answer["Valid"] != true {
+				continue
+			}
+			encoded, ok := answer["String"].(string)
+			if !ok || encoded == "" {
+				continue
+			}
+			var keys []int
+			if err := json.Unmarshal([]byte(encoded), &keys); err != nil {
+				return err
+			}
+			_, _, selected, err := qc.userQuizResponseModel.ApplyOptionOrder(userPlayedQuizId, questionID, options, nil, keys)
+			if err != nil {
+				return err
+			}
+			encodedKeys, err := json.Marshal(selected)
+			if err != nil {
+				return err
+			}
+			answer["String"] = string(encodedKeys)
+		}
+	}
 	data["options"] = mapStringToAny(shuffledOptions)
 	data["answers"] = intsToAny(translatedCorrect)
 	return nil
@@ -635,6 +688,12 @@ func (qc *quizSocketController) Arrange(c *websocket.Conn) {
 		return
 	}
 
+	releaseHost, acquired := qc.hostConnection(c, sessionId)
+	if !acquired {
+		c.Close()
+		return
+	}
+	defer releaseHost()
 	defer func() {
 		isConnected = false
 		adminDisconnected <- true
@@ -776,8 +835,8 @@ func ActivateAndGetSession(c *websocket.Conn, activeQuizModel *models.ActiveQuiz
 }
 
 func handleCodeGeneration(c *websocket.Conn, qc *quizSocketController, session models.ActiveQuiz, isConnected *bool, response *QuizSendResponse, adminDisconnected chan bool, arrangeMu *sync.Mutex) {
-	// is isQuestionActive true -> quiz started
-	isInvitationCodeSent := session.CurrentQuestion.Valid
+	// A non-NULL question state also marks the initial countdown as started.
+	isInvitationCodeSent := session.CurrentQuestion.Valid || session.IsQuestionActive.Valid
 
 	if !isInvitationCodeSent {
 		// handle Waiting page
@@ -812,36 +871,48 @@ func handleCodeGeneration(c *websocket.Conn, qc *quizSocketController, session m
 						qc.logger.Error("error while sending pong message", zap.Error(err))
 					}
 				} else {
-					users, err := qc.redis.PubSubModel.Client.Get(qc.redis.PubSubModel.Ctx, session.ID.String()).Result()
-					if err != nil {
-						qc.logger.Error("error while fetching data from redis inside updateUserData", zap.Error(err))
+					hasParticipants := false
+					if isBreak == constants.EventStartQuiz {
+						var startErr error
+						if !session.IsSolo {
+							raw, rosterErr := qc.redis.PubSubModel.Client.Get(qc.redis.PubSubModel.Ctx, session.ID.String()).Result()
+							var roster []UserInfo
+							connected := false
+							if rosterErr == nil && json.Unmarshal([]byte(raw), &roster) == nil {
+								connected = hasOtherConnectedPlayer(roster, session.AdminID)
+							}
+							if !connected {
+								arrangeMu.Lock()
+								utils.JSONFailWs(c, constants.EventStartQuiz, "Waiting for another player to join")
+								arrangeMu.Unlock()
+								continue
+							}
+						}
+						hasParticipants, startErr = qc.hasHostedParticipants(session.ID)
+						if startErr != nil {
+							qc.logger.Error("failed to check quiz participants", zap.Error(startErr))
+							response.Data = "Could not start the quiz. Please try again."
+							arrangeMu.Lock()
+							err := utils.JSONFailWs(c, constants.EventStartQuiz, response)
+							arrangeMu.Unlock()
+							if err != nil {
+								qc.logger.Error("failed to send start error", zap.Error(err))
+							}
+							continue
+						}
 					}
-
-					var usersData []UserInfo
-					err = json.Unmarshal([]byte(users), &usersData)
-					if err != nil {
-						qc.logger.Error("error while unmarshaling redis inside updateUserData", zap.Error(err))
-					}
-
-					// A host is never a participant. Use the persisted participant count as
-					// a fallback for real players whose join-list update has not arrived yet.
-					participantCount, countErr := qc.userPlayedQuizModel.GetCountOfTotalJoinUsers(session.ID.String())
-					if countErr != nil {
-						qc.logger.Error(constants.ErrGetTotalJoinUser, zap.Error(countErr))
-					}
-					hasParticipants := len(usersData) != 0 || participantCount > 0
 
 					if hasParticipants && isBreak == constants.EventStartQuiz {
 
 						// quiz is start publish for admin to stop looking for user
-						err := qc.redis.PubSubModel.Client.Publish(qc.redis.PubSubModel.Ctx, constants.EventStartQuizByAdmin, constants.EventStartQuizByAdmin).Err()
+						err := qc.redis.PubSubModel.Client.Publish(qc.redis.PubSubModel.Ctx, fmt.Sprintf("%s-%s", constants.EventStartQuizByAdmin, session.ID.String()), constants.EventStartQuizByAdmin).Err()
 						if err != nil {
 							qc.logger.Error("error while start quiz", zap.Error(err))
 						}
 						break
 					} else {
 						// quiz is start publish for admin to stop looking for user becuse no player found
-						err := qc.redis.PubSubModel.Client.Publish(qc.redis.PubSubModel.Ctx, constants.StartQuizByAdminNoPlayerFound, constants.StartQuizByAdminNoPlayerFound).Err()
+						err := qc.redis.PubSubModel.Client.Publish(qc.redis.PubSubModel.Ctx, fmt.Sprintf("%s-%s", constants.StartQuizByAdminNoPlayerFound, session.ID.String()), constants.StartQuizByAdminNoPlayerFound).Err()
 						if err != nil {
 							qc.logger.Error("errro while start quiz but no player found", zap.Error(err))
 						}
@@ -918,6 +989,37 @@ func (qc *quizSocketController) rebuildRosterFromDB(sessionId string) []UserInfo
 	return roster
 }
 
+// Refresh names in cached rosters, including entries created before this change.
+func (qc *quizSocketController) fillRosterPlayerNames(sessionId string, roster []UserInfo) {
+	if len(roster) == 0 {
+		return
+	}
+	joined, err := qc.userPlayedQuizModel.GetJoinedUsers(sessionId)
+	if err != nil {
+		qc.logger.Error("error fetching player names for cached roster", zap.Error(err))
+		return
+	}
+	names := make(map[string]string, len(joined))
+	for _, user := range joined {
+		names[user.UserID] = user.FirstName
+	}
+	for i := range roster {
+		if name, ok := names[roster[i].UserId]; ok {
+			roster[i].UserName = name
+		}
+	}
+}
+
+// applyRosterNames preserves names corrected from an older cached roster while
+// leaving new join events and connection state untouched.
+func applyRosterNames(roster []UserInfo, names map[string]string) {
+	for i := range roster {
+		if name, ok := names[roster[i].UserId]; ok {
+			roster[i].UserName = name
+		}
+	}
+}
+
 // when user connect at that time send data to admin
 func handleConnectedUser(c *websocket.Conn, qc *quizSocketController, sessionId string, adminDisconnected chan bool, arrangeMu *sync.Mutex) {
 	response := QuizSendResponse{}
@@ -939,6 +1041,14 @@ func handleConnectedUser(c *websocket.Conn, qc *quizSocketController, sessionId 
 
 	if initialRoster == nil {
 		initialRoster = qc.rebuildRosterFromDB(sessionId)
+	} else {
+		qc.fillRosterPlayerNames(sessionId, initialRoster)
+	}
+
+	// Keep the one-time correction for legacy Redis entries when updates arrive.
+	rosterNames := make(map[string]string, len(initialRoster))
+	for _, user := range initialRoster {
+		rosterNames[user.UserId] = user.UserName
 	}
 
 	if initialRoster != nil {
@@ -958,10 +1068,10 @@ func handleConnectedUser(c *websocket.Conn, qc *quizSocketController, sessionId 
 		}
 	}
 
-	pubsub := qc.redis.PubSubModel.Client.Subscribe(qc.redis.PubSubModel.Ctx, fmt.Sprintf("%s-%s", constants.ChannelUserJoin, sessionId), fmt.Sprintf("%s-%s", constants.ChannelUserDisconnect, sessionId), constants.EventTerminateQuiz, constants.EventStartQuizByAdmin, constants.StartQuizByAdminNoPlayerFound)
+	pubsub := qc.redis.PubSubModel.Client.Subscribe(qc.redis.PubSubModel.Ctx, fmt.Sprintf("%s-%s", constants.ChannelUserJoin, sessionId), fmt.Sprintf("%s-%s", constants.ChannelUserDisconnect, sessionId), fmt.Sprintf("%s-%s", constants.EventTerminateQuiz, sessionId), fmt.Sprintf("%s-%s", constants.EventStartQuizByAdmin, sessionId), fmt.Sprintf("%s-%s", constants.StartQuizByAdminNoPlayerFound, sessionId))
 	defer func() {
 		if pubsub != nil {
-			err := pubsub.Unsubscribe(qc.redis.PubSubModel.Ctx, fmt.Sprintf("%s-%s", constants.ChannelUserJoin, sessionId), fmt.Sprintf("%s-%s", constants.ChannelUserDisconnect, sessionId), constants.EventTerminateQuiz, constants.EventStartQuizByAdmin, constants.StartQuizByAdminNoPlayerFound)
+			err := pubsub.Unsubscribe(qc.redis.PubSubModel.Ctx, fmt.Sprintf("%s-%s", constants.ChannelUserJoin, sessionId), fmt.Sprintf("%s-%s", constants.ChannelUserDisconnect, sessionId), fmt.Sprintf("%s-%s", constants.EventTerminateQuiz, sessionId), fmt.Sprintf("%s-%s", constants.EventStartQuizByAdmin, sessionId), fmt.Sprintf("%s-%s", constants.StartQuizByAdminNoPlayerFound, sessionId))
 			if err != nil {
 				qc.logger.Error("unsubscribe failed", zap.Error(err))
 			}
@@ -996,6 +1106,7 @@ func handleConnectedUser(c *websocket.Conn, qc *quizSocketController, sessionId 
 				break
 			}
 
+			applyRosterNames(usersData, rosterNames)
 			response.Data = usersData
 
 			err = func() error {
@@ -1049,18 +1160,52 @@ func shareEvenWithUser(c *websocket.Conn, qc *quizSocketController, response *Qu
 	}
 
 	if sentToWhom == constants.ToAdmin || sentToWhom == constants.ToAll {
-		// send event to admin
+		// Personalize a separate payload: Redis broadcasts must stay canonical.
+		hostResponse, hostErr := responseForHost(qc, response, event, sessionId)
+		if hostErr != nil {
+			qc.logger.Error("unable to prepare host options", zap.Error(hostErr))
+			return
+		}
 
 		err := func() error {
 			arrangeMu.Lock()
 			defer arrangeMu.Unlock()
-			return utils.JSONSuccessWs(c, event, response)
+			return utils.JSONSuccessWs(c, event, hostResponse)
 		}()
 
 		if err != nil {
 			qc.logger.Error(fmt.Sprintf("socket error sending event: %s event, %s action %v code", constants.EventSendQuestion, response.Action, invitationCode), zap.Error(err))
 		}
 	}
+}
+
+// responseForHost uses the same persisted order as answer submission, including
+// solo games and reconnects. Spectator hosts retain the canonical view.
+func responseForHost(qc *quizSocketController, response *QuizSendResponse, event, sessionID string) (any, error) {
+	if event != constants.EventSendQuestion && event != constants.EventShowScore {
+		return response, nil
+	}
+	var participant uuid.UUID
+	found, err := qc.db.From(goqu.T("user_played_quizzes").As("p")).
+		Join(goqu.T("active_quizzes").As("a"), goqu.On(goqu.I("a.id").Eq(goqu.I("p.active_quiz_id")))).
+		Select(goqu.I("p.id")).Where(goqu.Ex{"a.id": sessionID, "p.is_host": false}, goqu.I("p.user_id").Eq(goqu.I("a.admin_id"))).ScanVal(&participant)
+	if err != nil || !found {
+		return response, err
+	}
+	encoded, err := json.Marshal(map[string]any{"response": response})
+	if err != nil {
+		return nil, err
+	}
+	var message map[string]any
+	if err = json.Unmarshal(encoded, &message); err != nil {
+		return nil, err
+	}
+	if event == constants.EventSendQuestion {
+		err = applyPlayerOptionOrder(message, qc, participant)
+	} else {
+		err = applyPlayerOptionOrderForScore(message, qc, participant)
+	}
+	return message["response"], err
 }
 
 func questionAndScoreHandler(c *websocket.Conn, qc *quizSocketController, response *QuizSendResponse, session models.ActiveQuiz, isConnected *bool, arrangeMu *sync.Mutex) {
@@ -1090,13 +1235,14 @@ func questionAndScoreHandler(c *websocket.Conn, qc *quizSocketController, respon
 	}
 
 	var wg sync.WaitGroup
-	chanNextEvent := make(chan bool)
-	chanSkipEvent := make(chan bool)
-	chanSkipTimer := make(chan bool)
-	chanPauseQuiz := make(chan bool)
+	chanNextEvent := newAdminEventChan()
+	chanSkipEvent := newAdminEventChan()
+	chanSkipTimer := newAdminEventChan()
+	chanPauseQuiz := newAdminEventChan()
 	var isQuizEnd bool = false
+	disconnected := make(chan struct{})
 
-	go listenAllEvents(c, qc, response, session, chanNextEvent, chanSkipEvent, chanSkipTimer, chanPauseQuiz, isQuizEnd, arrangeMu)
+	go listenAllEvents(c, qc, response, session, chanNextEvent, chanSkipEvent, chanSkipTimer, chanPauseQuiz, isQuizEnd, arrangeMu, disconnected)
 
 	// handle question
 	var isFirst bool = lastQuestionDeliveryTime.Valid
@@ -1105,11 +1251,16 @@ func questionAndScoreHandler(c *websocket.Conn, qc *quizSocketController, respon
 		wg.Add(1)
 		if isFirst { // handle running question
 			isFirst = false
-			sendSingleQuestion(c, qc, &wg, response, session, question, lastQuestionDeliveryTime, chanSkipEvent, chanSkipTimer, chanPauseQuiz, totalQuestion, arrangeMu)
+			sendSingleQuestion(c, qc, &wg, response, session, question, lastQuestionDeliveryTime, chanSkipEvent, chanSkipTimer, chanPauseQuiz, totalQuestion, arrangeMu, disconnected)
 		} else { // handle new question
-			sendSingleQuestion(c, qc, &wg, response, session, question, sql.NullTime{}, chanSkipEvent, chanSkipTimer, chanPauseQuiz, totalQuestion, arrangeMu)
+			sendSingleQuestion(c, qc, &wg, response, session, question, sql.NullTime{}, chanSkipEvent, chanSkipTimer, chanPauseQuiz, totalQuestion, arrangeMu, disconnected)
 		}
 
+		select {
+		case <-disconnected:
+			return
+		default:
+		}
 		err := func() error {
 			arrangeMu.Lock()
 			defer arrangeMu.Unlock()
@@ -1121,8 +1272,13 @@ func questionAndScoreHandler(c *websocket.Conn, qc *quizSocketController, respon
 		}
 
 		// handle next question
-		if <-chanNextEvent {
-			continue
+		select {
+		case <-disconnected:
+			return
+		case next := <-chanNextEvent:
+			if next {
+				continue
+			}
 		}
 
 		wg.Wait()
@@ -1135,7 +1291,8 @@ func questionAndScoreHandler(c *websocket.Conn, qc *quizSocketController, respon
 	}
 }
 
-func listenAllEvents(c *websocket.Conn, qc *quizSocketController, response *QuizSendResponse, session models.ActiveQuiz, chanNextEvent chan bool, chanSkipEvent chan bool, chanSkipTimer chan bool, chanPauseQuiz chan bool, isQuizEnd bool, arrangeMu *sync.Mutex) {
+func listenAllEvents(c *websocket.Conn, qc *quizSocketController, response *QuizSendResponse, session models.ActiveQuiz, chanNextEvent chan bool, chanSkipEvent chan bool, chanSkipTimer chan bool, chanPauseQuiz chan bool, isQuizEnd bool, arrangeMu *sync.Mutex, disconnected chan struct{}) {
+	defer close(disconnected)
 	for {
 		message := QuizReceiveResponse{}
 		err := c.ReadJSON(&message)
@@ -1146,19 +1303,7 @@ func listenAllEvents(c *websocket.Conn, qc *quizSocketController, response *Quiz
 			break
 		}
 
-		switch message.Event {
-		case constants.EventSkipAsked:
-			chanSkipEvent <- false
-		case constants.EventForceSkip:
-			chanSkipEvent <- true
-		case constants.EventNextQuestionAsked:
-			chanNextEvent <- true
-		case constants.EventSkipTimer:
-			chanSkipTimer <- true
-		case constants.EventPauseQuiz:
-			isPauseQuiz := message.Data.(bool)
-			chanPauseQuiz <- isPauseQuiz
-		}
+		dispatchAdminEvent(message, session.IsSolo, chanNextEvent, chanSkipEvent, chanSkipTimer, chanPauseQuiz)
 	}
 
 	// handle connection lost during quiz
@@ -1169,7 +1314,63 @@ func listenAllEvents(c *websocket.Conn, qc *quizSocketController, response *Quiz
 	}
 }
 
-func sendSingleQuestion(c *websocket.Conn, qc *quizSocketController, wg *sync.WaitGroup, response *QuizSendResponse, session models.ActiveQuiz, question models.Question, lastQuestionTimeStamp sql.NullTime, chanSkipEvent chan bool, chanSkipTimer chan bool, chanPauseQuiz chan bool, totalQuestions int64, arrangeMu *sync.Mutex) {
+// dispatchAdminEvent hands one host control message to the phase handler waiting for it.
+// Solo sessions have no host pacing.
+func dispatchAdminEvent(message QuizReceiveResponse, isSolo bool, chanNextEvent, chanSkipEvent, chanSkipTimer, chanPauseQuiz chan bool) {
+	switch message.Event {
+	case constants.EventNextQuestionAsked:
+		offerAdminEvent(chanNextEvent, true)
+	case constants.EventSkipAsked, constants.EventForceSkip:
+		if !isSolo {
+			offerAdminEvent(chanSkipEvent, message.Event == constants.EventForceSkip)
+		}
+	case constants.EventSkipTimer:
+		if !isSolo {
+			offerAdminEvent(chanSkipTimer, true)
+		}
+	case constants.EventPauseQuiz:
+		// A non-bool payload used to panic and take the whole API down.
+		if isPause, ok := message.Data.(bool); ok && !isSolo {
+			replaceAdminEvent(chanPauseQuiz, isPause)
+		}
+	}
+}
+
+// newAdminEventChan makes a host control channel. It is buffered: see offerAdminEvent.
+func newAdminEventChan() chan bool {
+	return make(chan bool, 1)
+}
+
+// offerAdminEvent never blocks. One goroutine reads every message from the host's socket, and each
+// channel has a receiver only during one phase: skips while a question runs, skip-timer and pause
+// while the scoreboard shows. A blocking send outside that phase (a second Skip click, a shortcut
+// pressed as the scoreboard ends) stopped the reader, so the host's controls hung until a page
+// refresh (GitHub #39). The one-slot buffer keeps a click that lands while the handler is busy;
+// further clicks are dropped, and each handler drops what was left for an earlier phase.
+func offerAdminEvent(ch chan bool, value bool) {
+	select {
+	case ch <- value:
+	default:
+	}
+}
+
+// replaceAdminEvent never blocks and keeps the newest value. Pause and resume set a state, so a quick
+// pause, resume, pause must end paused. Only the socket reader sends, so the slot is free after the drain.
+func replaceAdminEvent(ch chan bool, value bool) {
+	drainStaleAdminEvent(ch)
+	offerAdminEvent(ch, value)
+}
+
+// drainStaleAdminEvent drops an event a previous phase left in the buffer, so a late Skip from one
+// question doesn't skip the next one.
+func drainStaleAdminEvent(ch chan bool) {
+	select {
+	case <-ch:
+	default:
+	}
+}
+
+func sendSingleQuestion(c *websocket.Conn, qc *quizSocketController, wg *sync.WaitGroup, response *QuizSendResponse, session models.ActiveQuiz, question models.Question, lastQuestionTimeStamp sql.NullTime, chanSkipEvent chan bool, chanSkipTimer chan bool, chanPauseQuiz chan bool, totalQuestions int64, arrangeMu *sync.Mutex, disconnected <-chan struct{}) {
 
 	defer wg.Done()
 
@@ -1181,15 +1382,21 @@ func sendSingleQuestion(c *websocket.Conn, qc *quizSocketController, wg *sync.Wa
 
 	var questionStartTime time.Time
 
-	// start counter if not any question running
+	// Start new questions, counting down only for the first solo question.
 	if !lastQuestionTimeStamp.Valid {
-		response.Component = constants.Question
-		response.Action = constants.ActionCounter
-		response.Data = map[string]int{"counter": constants.Counter, "count": constants.Count}
-		shareEvenWithUser(c, qc, response, constants.EventStartCount5, session.ID.String(), int(session.InvitationCode.Int32), constants.ToAll, arrangeMu)
-		time.Sleep(time.Duration(constants.Counter) * time.Second)
+		if !session.IsSolo || question.OrderNumber == 1 {
+			response.Component = constants.Question
+			response.Action = constants.ActionCounter
+			response.Data = map[string]int{"counter": constants.Counter, "count": constants.Count}
+			shareEvenWithUser(c, qc, response, constants.EventStartCount5, session.ID.String(), int(session.InvitationCode.Int32), constants.ToAll, arrangeMu)
+			select {
+			case <-time.After(time.Duration(constants.Counter) * time.Second):
+			case <-disconnected:
+				return
+			}
+		}
 
-		// Set the question start time to NOW (after counter finishes)
+		// Start the question timer after any countdown finishes.
 		questionStartTime = time.Now()
 
 		// update question status to activate
@@ -1204,6 +1411,7 @@ func sendSingleQuestion(c *websocket.Conn, qc *quizSocketController, wg *sync.Wa
 	}
 
 	// question sent
+	response.Component = constants.Question
 	response.Action = constants.ActionSendQuestion
 	responseData := map[string]any{
 		"id":             question.ID,
@@ -1240,8 +1448,13 @@ func sendSingleQuestion(c *websocket.Conn, qc *quizSocketController, wg *sync.Wa
 			duration = 1
 		}
 	}
-	go handleAnswerSubmission(c, qc, session, question.ID, duration, wgForQuestion, chanSkipEvent, response, arrangeMu)
+	go handleAnswerSubmission(c, qc, session, question.ID, duration, wgForQuestion, chanSkipEvent, response, arrangeMu, disconnected)
 	wgForQuestion.Wait()
+	select {
+	case <-disconnected:
+		return
+	default:
+	}
 
 	// update current status to deactivate
 	err = qc.quizModel.UpdateCurrentQuestion(session.ID, question.ID, false)
@@ -1270,6 +1483,10 @@ func sendSingleQuestion(c *websocket.Conn, qc *quizSocketController, wg *sync.Wa
 		if parsedDuration, err := strconv.Atoi(scoreboardMaxDurationEnv); err == nil {
 			scoreboardMaxDuration = parsedDuration
 		}
+	}
+
+	if session.IsSolo {
+		scoreboardMaxDuration = 2
 	}
 
 	response.Data = map[string]any{
@@ -1309,7 +1526,7 @@ func sendSingleQuestion(c *websocket.Conn, qc *quizSocketController, wg *sync.Wa
 	wgForSkipTimer.Add(1)
 
 	// skip timer
-	go handleSkipTimer(c, qc, wgForSkipTimer, response, session, chanSkipTimer, chanPauseQuiz, scoreboardMaxDuration, arrangeMu)
+	go handleSkipTimer(c, qc, wgForSkipTimer, response, session, chanSkipTimer, chanPauseQuiz, scoreboardMaxDuration, arrangeMu, disconnected)
 	wgForSkipTimer.Wait()
 }
 
@@ -1317,17 +1534,22 @@ func terminateQuiz(c *websocket.Conn, qc *quizSocketController, response *QuizSe
 
 	response.Component = constants.Score
 	response.Data = constants.ActionTerminateQuiz
-	shareEvenWithUser(c, qc, response, constants.EventTerminateQuiz, session.ID.String(), int(session.InvitationCode.Int32), constants.ToAll, arrangeMu)
-
+	if session.IsSolo {
+		if _, err := qc.db.Exec(`UPDATE active_quizzes SET solo_completed=true WHERE id=$1`, session.ID); err != nil {
+			qc.logger.Error("Unable to complete solo attempt", zap.Error(err))
+			return
+		}
+	}
 	err := qc.activeQuizModel.Deactivate(session.ID)
 	if err != nil {
 		qc.logger.Error(fmt.Sprintf("socket error get remaining questions: %s event, %s action %v code", constants.EventStartQuiz, response.Action, session.InvitationCode), zap.Error(err))
 		return
 	}
 
+	shareEvenWithUser(c, qc, response, constants.EventTerminateQuiz, session.ID.String(), int(session.InvitationCode.Int32), constants.ToAll, arrangeMu)
 	qc.logger.Info("terminateQuiz")
 	// here logic of publishing data of user to admin that terminate quiz so no need to listen for joining users
-	err = qc.redis.PubSubModel.Client.Publish(qc.redis.PubSubModel.Ctx, constants.EventTerminateQuiz, constants.EventTerminateQuiz).Err()
+	err = qc.redis.PubSubModel.Client.Publish(qc.redis.PubSubModel.Ctx, fmt.Sprintf("%s-%s", constants.EventTerminateQuiz, session.ID.String()), constants.EventTerminateQuiz).Err()
 	if err != nil {
 		qc.logger.Error(fmt.Sprintf("socket error while terminationg quiz %s", constants.ActionTerminateQuiz), zap.Error(err))
 		return
@@ -1355,8 +1577,10 @@ func publishTerminateToPlayers(qc *quizSocketController, sessionId string) {
 	}
 }
 
-func handleSkipTimer(c *websocket.Conn, qc *quizSocketController, wg *sync.WaitGroup, response *QuizSendResponse, session models.ActiveQuiz, chanSkipTimer chan bool, chanPauseQuiz chan bool, scoreboardMaxDuration int, arrangeMu *sync.Mutex) {
+func handleSkipTimer(c *websocket.Conn, qc *quizSocketController, wg *sync.WaitGroup, response *QuizSendResponse, session models.ActiveQuiz, chanSkipTimer chan bool, chanPauseQuiz chan bool, scoreboardMaxDuration int, arrangeMu *sync.Mutex, disconnected <-chan struct{}) {
 	defer wg.Done()
+	drainStaleAdminEvent(chanSkipTimer)
+	drainStaleAdminEvent(chanPauseQuiz)
 
 	remainingTime := time.Duration(scoreboardMaxDuration) * time.Second
 	startTime := time.Now()
@@ -1365,6 +1589,8 @@ func handleSkipTimer(c *websocket.Conn, qc *quizSocketController, wg *sync.WaitG
 
 	for {
 		select {
+		case <-disconnected:
+			return
 		case <-isTimeout.C:
 			if !timerPaused {
 				return
@@ -1404,10 +1630,12 @@ func handleSkipTimer(c *websocket.Conn, qc *quizSocketController, wg *sync.WaitG
 	}
 }
 
-func handleAnswerSubmission(c *websocket.Conn, qc *quizSocketController, session models.ActiveQuiz, questionId uuid.UUID, duration int, wg *sync.WaitGroup, chanSkipEvent chan bool, response *QuizSendResponse, arrangeMu *sync.Mutex) {
+func handleAnswerSubmission(c *websocket.Conn, qc *quizSocketController, session models.ActiveQuiz, questionId uuid.UUID, duration int, wg *sync.WaitGroup, chanSkipEvent chan bool, response *QuizSendResponse, arrangeMu *sync.Mutex, disconnected <-chan struct{}) {
 	defer wg.Done()
+	drainStaleAdminEvent(chanSkipEvent)
 
 	isTimeout := time.NewTicker(time.Duration(duration) * time.Second)
+	defer isTimeout.Stop()
 
 	pubsub := qc.redis.PubSubModel.Client.Subscribe(qc.redis.PubSubModel.Ctx, fmt.Sprintf("%s-%s", constants.ChannelSetAnswer, session.ID.String()))
 	defer func() {
@@ -1421,9 +1649,22 @@ func handleAnswerSubmission(c *websocket.Conn, qc *quizSocketController, session
 	}()
 
 	ch := pubsub.Channel()
+	var soloAnswers <-chan time.Time
+	if session.IsSolo {
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		soloAnswers = ticker.C
+	}
 
 	for {
 		select {
+		case <-disconnected:
+			return
+		case <-soloAnswers:
+			answered, err := qc.quizModel.IsAllAnswerGathered(session.ID, questionId)
+			if err == nil && answered {
+				return
+			}
 		case <-isTimeout.C:
 			return
 		case isForce := <-chanSkipEvent:
@@ -1448,6 +1689,10 @@ func handleAnswerSubmission(c *websocket.Conn, qc *quizSocketController, session
 			err := json.Unmarshal([]byte(msg.Payload), &user)
 			if err != nil {
 				qc.logger.Error(fmt.Sprintf("socket error send waiting message: %s event, %s action", constants.EventSendQuestion, constants.ActionAnserSubmittedByUser), zap.Error(err))
+			}
+
+			if session.IsSolo && err == nil && strings.TrimSpace(user.ID) == strings.TrimSpace(session.AdminID) {
+				return
 			}
 
 			response.Data = user
@@ -1497,6 +1742,13 @@ func (qc *quizSocketController) SetAnswer(c *fiber.Ctx) error {
 		return utils.JSONFail(c, http.StatusForbidden, "only session participants can submit answers")
 	}
 
+	var privateHost bool
+	if err := qc.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM active_quizzes a JOIN quizzes q ON q.id=a.quiz_id WHERE a.id=$1 AND a.admin_id=$2 AND NOT q.is_public)`, sessionId, user.ID).Scan(&privateHost); err != nil {
+		return utils.JSONFail(c, 500, "Unable to validate quiz access")
+	}
+	if privateHost {
+		return utils.JSONFail(c, 403, "Private quiz hosts cannot participate")
+	}
 	var answer structs.ReqAnswerSubmit
 
 	err = json.Unmarshal(c.Body(), &answer)
@@ -1564,6 +1816,13 @@ func (qc *quizSocketController) SetAnswer(c *fiber.Ctx) error {
 		return utils.JSONFail(c, http.StatusInternalServerError, constants.UnknownError)
 	}
 
+	// The host's answered-player list uses this event's first_name.
+	if quizID, parseErr := uuid.Parse(sessionId); parseErr == nil {
+		if name, nameErr := qc.userPlayedQuizModel.GetPlayerName(user.ID, quizID); nameErr == nil {
+			user.FirstName = name
+		}
+	}
+
 	// Publish to Redis in a goroutine
 	go func() {
 		data, err := json.Marshal(user)
@@ -1616,7 +1875,7 @@ func (ctrl *quizSocketController) Terminate(c *fiber.Ctx) error {
 		return utils.JSONError(c, http.StatusInternalServerError, constants.UnknownError)
 	}
 
-	if session.AdminID != userId {
+	if strings.TrimSpace(session.AdminID) != userId {
 		return utils.JSONError(c, http.StatusUnauthorized, constants.ErrUnauthorized)
 	}
 
@@ -1639,10 +1898,19 @@ func (ctrl *quizSocketController) Terminate(c *fiber.Ctx) error {
 	}
 
 	// Stop any host/join-watcher goroutines still listening for late joiners.
-	err = ctrl.redis.PubSubModel.Client.Publish(ctrl.redis.PubSubModel.Ctx, constants.EventTerminateQuiz, constants.EventTerminateQuiz).Err()
+	err = ctrl.redis.PubSubModel.Client.Publish(ctrl.redis.PubSubModel.Ctx, fmt.Sprintf("%s-%s", constants.EventTerminateQuiz, session.ID.String()), constants.EventTerminateQuiz).Err()
 	if err != nil {
 		ctrl.logger.Error("error publishing global terminate event", zap.Error(err))
 	}
 
 	return utils.JSONSuccess(c, http.StatusOK, nil)
+}
+
+func hasOtherConnectedPlayer(roster []UserInfo, hostID string) bool {
+	for _, player := range roster {
+		if player.IsAlive && strings.TrimSpace(player.UserId) != strings.TrimSpace(hostID) {
+			return true
+		}
+	}
+	return false
 }

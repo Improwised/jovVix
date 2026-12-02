@@ -58,6 +58,8 @@ const confirmNeeded = reactive({
   action: "skip",
 });
 const terminating = ref(false);
+let disposed = false;
+const lobbyError = ref("");
 const currentComponent = ref("Loading");
 const adminOperationHandler = ref();
 const analysisTab = ref("ranking");
@@ -65,6 +67,105 @@ const session_id = route.params.session_id;
 const runningQuizJoinUser = ref(0);
 const isPauseQuiz = ref(false);
 const selectedAnswer = ref(0);
+const hostParticipates = ref(false);
+const hostPlayedQuiz = ref("");
+const hostName = ref("");
+const hostUserId = ref("");
+const hostUsername = ref("");
+const participationPending = ref(false);
+const isSolo = ref(route.query.mode === "solo");
+const isPublicQuiz = ref(false);
+let soloStarting = false;
+const hostNameError = ref("");
+const hostNameSuggestions = ref([]);
+const restoredAnswer = ref(0);
+const questionRenderKey = ref(0);
+const restoredSubmissions = ref([]);
+const restoredQuestionId = ref("");
+
+const participationUrl = computed(
+  () =>
+    `${apiUrl}/quiz/host-participation?active_quiz_id=${encodeURIComponent(session_id)}`
+);
+const loadParticipation = async () => {
+  const response = await $fetch(participationUrl.value, {
+    credentials: "include",
+  });
+  const participation = response.data;
+  isSolo.value = !!participation.is_solo;
+  isPublicQuiz.value = !!participation.is_public;
+  hostParticipates.value = participation.enabled;
+  hostPlayedQuiz.value = participation.user_played_quiz || "";
+  hostName.value = participation.name || "Host";
+  hostUserId.value = participation.user_id || "";
+  hostUsername.value = participation.username || "";
+  restoredAnswer.value = participation.answer?.[0] || 0;
+  restoredSubmissions.value = participation.submitted || [];
+  restoredQuestionId.value = participation.question_id || "";
+  selectedAnswer.value = restoredAnswer.value;
+};
+const updateHostParticipation = async (enabled, playerName = "") => {
+  participationPending.value = true;
+  hostNameError.value = "";
+  hostNameSuggestions.value = [];
+  try {
+    await $fetch(participationUrl.value, {
+      method: "PUT",
+      credentials: "include",
+      body: { enabled, player_name: playerName },
+    });
+    await loadParticipation();
+  } catch (error) {
+    const detail = error?.data?.data;
+    if (
+      enabled &&
+      error?.statusCode === 409 &&
+      detail &&
+      typeof detail === "object"
+    ) {
+      hostNameError.value =
+        detail.message ||
+        "This name is already taken. Choose another name for this quiz.";
+      hostNameSuggestions.value = detail.suggestions || [];
+    } else if (
+      enabled &&
+      error?.statusCode === 400 &&
+      typeof detail === "string"
+    ) {
+      hostNameError.value = detail;
+    } else {
+      toast.error(
+        typeof detail === "string" ? detail : "Unable to update participation"
+      );
+    }
+  } finally {
+    participationPending.value = false;
+  }
+};
+const sendHostAnswer = async (answers) => {
+  try {
+    const elapsed = Math.max(
+      1,
+      adminOperationHandler.value.getAnswerResponseTime() || 1
+    );
+    await $fetch(
+      `${apiUrl}/quiz/answer?user_played_quiz=${hostPlayedQuiz.value}&session_id=${session_id}`,
+      {
+        method: "POST",
+        credentials: "include",
+        body: {
+          id: adminOperationHandler.value.currentQuestion,
+          keys: answers,
+          response_time: elapsed,
+        },
+      }
+    );
+    selectedAnswer.value = answers[0] || 0;
+  } catch (error) {
+    questionRenderKey.value += 1;
+    toast.error(error?.data?.data || "Failed to submit answer");
+  }
+};
 
 // Public-quiz guests land here with session_id="new" and a quiz_id query — they
 // need to pick a display name before the guest user + public session are created.
@@ -82,6 +183,8 @@ const quizState = computed(() =>
 );
 
 // event handlers
+const reloadLobby = () => window.location.reload();
+
 const handleCustomChange = (isFullScreenEvent) => {
   if (!isFullScreenEvent && myRef.value) {
     toast.error("exit fullscreen mode unexpectedly!!!");
@@ -89,20 +192,73 @@ const handleCustomChange = (isFullScreenEvent) => {
   }
 };
 
+const recoverHostRoom = async () => {
+  try {
+    const { data: room } = await $fetch(
+      `${apiUrl}/rooms/lookup?session_id=${encodeURIComponent(session_id)}`,
+      { credentials: "include" }
+    );
+    if (disposed) return false;
+    if (
+      !["lobby", "playing"].includes(room.phase) ||
+      room.session_id !== session_id
+    ) {
+      adminOperationHandler.value?.dispose();
+      await router.replace(`/room/${room.id}`);
+      return false;
+    }
+  } catch (err) {
+    if (err?.statusCode !== 404) throw err;
+  }
+  return true;
+};
+
 // main functions
-onMounted(() => {
+onMounted(async () => {
   if (!import.meta.client) return;
   // Guests with a pending session pick a name first; the socket setup runs
   // after the name modal submission redirects to the real session URL.
-  if (showHostNameModal.value) return;
+  if (showHostNameModal.value) {
+    try {
+      const who = await $fetch(`${apiUrl}/user/who`, {
+        credentials: "include",
+      });
+      if (who?.data) {
+        const response = await $fetch(
+          `${apiUrl}/quizzes/${pendingQuizId.value}/public_session${isSolo.value ? "?mode=solo" : ""}`,
+          { method: "POST", credentials: "include" }
+        );
+        if (!response?.data) throw new Error("Unable to start quiz");
+        removeAllUsers();
+        setSocketObject(null);
+        setSession(response.data);
+        await router.replace(
+          `/admin/arrange/${response.data}?public=1${isSolo.value ? "&mode=solo" : ""}`
+        );
+      }
+    } catch (error) {
+      // Only a genuine 401 (no valid identity yet) keeps the name form. Any other
+      // failure must surface instead of being mistaken for a brand-new guest.
+      if (error?.statusCode !== 401 && error?.status !== 401) {
+        showHostNameModal.value = false;
+        lobbyError.value =
+          "Could not start the quiz automatically. Please try again.";
+      }
+    }
+    return;
+  }
   try {
+    if (!(await recoverHostRoom())) return;
+    await loadParticipation();
+    if (disposed) return;
     const lastRenderedComponent = getLastComponent();
     if (socketObject && lastRenderedComponent !== "Waiting") {
       adminOperationHandler.value = new AdminOperations(
         session_id,
         handleQuizEvents,
         handleNetworkEvent,
-        confirmSkip
+        confirmSkip,
+        recoverHostRoom
       );
       continueAdmin();
     } else {
@@ -110,13 +266,23 @@ onMounted(() => {
         session_id,
         handleQuizEvents,
         handleNetworkEvent,
-        confirmSkip
+        confirmSkip,
+        recoverHostRoom
       );
       connectAdmin();
     }
   } catch (err) {
     console.error(err);
-    toast.info(app.$ReloadRequired);
+    if (err?.statusCode === 401) {
+      lobbyError.value =
+        "Your session has expired. Please sign in and try again.";
+    } else if (err?.statusCode === 403 || err?.statusCode === 404) {
+      lobbyError.value =
+        "This quiz session is unavailable, or you do not have access to host it.";
+    } else {
+      lobbyError.value =
+        "The quiz lobby could not connect. Please check your connection and try again.";
+    }
   }
 });
 
@@ -153,7 +319,7 @@ const handleHostNameSubmit = async ({ name, avatarName, consent }) => {
     }
 
     const sessionRes = await $fetch(
-      `${apiUrl}/quizzes/${pendingQuizId.value}/public_session`,
+      `${apiUrl}/quizzes/${pendingQuizId.value}/public_session${isSolo.value ? "?mode=solo" : ""}`,
       {
         method: "POST",
         credentials: "include",
@@ -170,7 +336,9 @@ const handleHostNameSubmit = async ({ name, avatarName, consent }) => {
     setSocketObject(null);
     setSession(newSessionId);
     showHostNameModal.value = false;
-    await router.replace(`/admin/arrange/${newSessionId}?public=1`);
+    await router.replace(
+      `/admin/arrange/${newSessionId}?public=1${isSolo.value ? "&mode=solo" : ""}`
+    );
   } catch (error) {
     toast.error(
       error?.data?.message || error?.message || "Error while starting quiz."
@@ -180,11 +348,22 @@ const handleHostNameSubmit = async ({ name, avatarName, consent }) => {
   }
 };
 
-onUnmounted(() => {
+onBeforeUnmount(() => {
+  disposed = true;
   setLastComponent(currentComponent.value);
+  adminOperationHandler.value?.dispose();
+  setSocketObject(null);
 });
 
 const handleQuizEvents = async (message) => {
+  if (message.status === app.$Fail && message.event === app.$StartQuiz) {
+    toast.error(
+      typeof message.data === "string"
+        ? message.data
+        : message.data?.data || "Unable to start quiz"
+    );
+    return;
+  }
   if (message.status == app.$Error) {
     return await router.push(
       "/error?status=" + message.status + "&error=" + message.data
@@ -230,7 +409,28 @@ const handleQuizEvents = async (message) => {
     data.value = message;
     currentComponent.value = message.component;
     if (message.component === "Question") {
-      selectedAnswer.value = 0;
+      if (
+        message.event === app.$GetQuestion &&
+        message.data?.id !== restoredQuestionId.value
+      ) {
+        restoredAnswer.value = 0;
+        restoredSubmissions.value = [];
+      }
+      if (
+        message.event === app.$GetQuestion &&
+        message.data?.id === restoredQuestionId.value &&
+        restoredSubmissions.value.length
+      ) {
+        resetUsersSubmittedAnswers();
+        restoredSubmissions.value.forEach(addUserSubmittedAnswer);
+        restoredSubmissions.value = [];
+      }
+      if (message.event === app.$Counter) {
+        selectedAnswer.value = 0;
+        restoredAnswer.value = 0;
+        restoredSubmissions.value = [];
+        restoredQuestionId.value = "";
+      }
     }
     confirmNeeded.value = {
       show: false,
@@ -247,13 +447,20 @@ const handleQuizEvents = async (message) => {
     }
 
     if (currentComponent.value == "Waiting") {
-      if (
-        invitationCode.value != undefined &&
-        message.data != "no player found"
-      ) {
+      if (isSolo.value && !soloStarting && message.data?.code !== undefined) {
+        soloStarting = true;
+        await updateHostParticipation(true);
+        if (!hostParticipates.value) {
+          soloStarting = false;
+          lobbyError.value = "Unable to start solo quiz. Please try again.";
+          return;
+        }
+        adminOperationHandler.value.quizStartRequest();
+      }
+      if (invitationCode.value != undefined && Array.isArray(message.data)) {
         addUser(message.data);
       }
-      if (message.data.code !== undefined) {
+      if (message.data?.code !== undefined) {
         invitationCode.value = message.data.code;
       }
     }
@@ -273,6 +480,7 @@ function handleNetworkEvent(message) {
 }
 
 const startQuiz = () => {
+  if (participationPending.value) return;
   adminOperationHandler.value.quizStartRequest();
 };
 
@@ -302,17 +510,22 @@ const confirmSkip = (message) => {
 // Clean up local session state and route the host to the results view. Shared by
 // both the inbound terminate_quiz handler and the host-initiated "End Quiz" button.
 const goToScoreboardAfterTerminate = async () => {
+  adminOperationHandler.value?.dispose();
+  setSocketObject(null);
   invitationCode.value = undefined;
   removeAllUsers();
   setSession(null);
-  // Guest hosts must sign in before accessing the Kratos-protected host scoreboard.
+  // Authenticated guest hosts can view their own scoreboard and continue the room.
   const isGuestHost = usersStore.getUserData()?.role === "guest-user";
+  if (isSolo.value)
+    return await router.push(`/solo/results/${hostPlayedQuiz.value}`);
   const scoreboardPath = `/admin/scoreboard?winner_ui=true&aqi=${session_id}`;
-  if (isGuestHost) {
+  if (isGuestHost && hostParticipates.value && hostPlayedQuiz.value) {
     return await router.push(
-      `/account/login?returnTo=${encodeURIComponent(scoreboardPath)}`
+      `/join/${encodeURIComponent(hostUsername.value)}/scoreboard?user_played_quiz=${hostPlayedQuiz.value}&host=1`
     );
   }
+
   return await router.push(scoreboardPath);
 };
 
@@ -375,15 +588,46 @@ useSeoMeta({
 </script>
 
 <template>
+  <RoomConnection
+    v-if="session_id !== PENDING_SENTINEL && !isSolo"
+    :session-id="String(session_id)"
+    is-host
+  />
   <div class="bg-image"></div>
   <QuizHostNameModal
     v-if="showHostNameModal"
+    :solo="isSolo"
     :submitting="hostNameSubmitting"
     @submit="handleHostNameSubmit"
   />
-  <Playground :full-screen-enabled="myRef" @is-full-screen="handleCustomChange">
+  <main v-if="lobbyError" class="min-h-screen bg-jv-canvas p-6">
+    <section
+      role="alert"
+      class="mx-auto max-w-xl jv-border-rough bg-jv-white p-6 shadow-brutal-sm"
+    >
+      <h1 class="font-headings text-3xl">Unable to load quiz lobby</h1>
+      <p class="mt-3">{{ lobbyError }}</p>
+      <button
+        type="button"
+        class="mt-5 rounded-full bg-jv-coral px-5 py-2 font-bold text-white"
+        @click="reloadLobby"
+      >
+        Try again
+      </button>
+      <NuxtLink to="/" class="ml-4 font-bold underline">Back to home</NuxtLink>
+    </section>
+  </main>
+  <Playground
+    v-else
+    :full-screen-enabled="myRef"
+    @is-full-screen="handleCustomChange"
+  >
     <div
-      v-if="currentComponent !== 'Waiting' && currentComponent !== 'Loading'"
+      v-if="
+        !isSolo &&
+        currentComponent !== 'Waiting' &&
+        currentComponent !== 'Loading'
+      "
       class="code-display grid grid-cols-1 gap-3 px-4 py-3 sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:px-6 md:px-8"
     >
       <div
@@ -449,29 +693,62 @@ useSeoMeta({
       :model-positive-message="confirmNeeded.positive"
       @confirm-message="(c) => handleModal(c)"
     ></UtilsConfirmModal>
+    <div
+      v-if="
+        isSolo &&
+        (currentComponent === 'Loading' || currentComponent === 'Waiting')
+      "
+      role="status"
+      class="grid min-h-[60vh] place-content-center gap-3 text-center text-jv-ink"
+    >
+      <h1 class="font-headings text-4xl">Getting your quiz ready</h1>
+      <p class="font-bold">Your solo game will start automatically.</p>
+    </div>
     <QuizWaitingSpaceSkeleton
-      v-if="currentComponent == 'Loading'"
+      v-else-if="
+        currentComponent == 'Loading' ||
+        (isSolo && currentComponent == 'Waiting')
+      "
     ></QuizWaitingSpaceSkeleton>
     <QuizWaitingSpace
       v-else-if="currentComponent == 'Waiting'"
       :data="data"
       :is-admin="true"
       :quiz-title-override="quizTitle"
+      :allow-host-participation="isPublicQuiz"
+      :host-participates="hostParticipates"
+      :host-name="hostName"
+      :host-user-id="hostUserId"
+      :participation-pending="participationPending"
+      :host-name-error="hostNameError"
+      :host-name-suggestions="hostNameSuggestions"
+      @update-host-participation="updateHostParticipation"
+      @retry-host-participation="(name) => updateHostParticipation(true, name)"
+      @cancel-host-name="
+        hostNameError = '';
+        hostNameSuggestions = [];
+      "
       @start-quiz="startQuiz"
     >
     </QuizWaitingSpace>
     <QuizQuestionSpace
       v-else-if="currentComponent == 'Question'"
+      :key="questionRenderKey"
       :data="data"
-      :is-admin="true"
+      :is-admin="!isSolo"
+      :host-participates="hostParticipates"
+      :restored-answer="restoredAnswer"
       :quiz-title="quizTitle"
+      @send-answer="sendHostAnswer"
       @ask-skip="askSkip"
     ></QuizQuestionSpace>
     <QuizScoreSpace
       v-else-if="currentComponent == 'Score'"
       :data="data"
-      :is-admin="true"
+      :solo="isSolo"
+      :is-admin="!isSolo"
       :selected-answer="selectedAnswer"
+      :user-name="hostUsername"
       :analysis-tab="analysisTab"
       :quiz-state="quizState"
       :quiz-title="quizTitle"
@@ -479,7 +756,11 @@ useSeoMeta({
       @ask-skip-timer="askSkipTimer"
     ></QuizScoreSpace>
     <QuizListUserAnswered
-      v-if="currentComponent == 'Question' && data?.event !== '5_sec_counter'"
+      v-if="
+        !isSolo &&
+        currentComponent == 'Question' &&
+        data?.event !== '5_sec_counter'
+      "
       :data="data"
       :running-quiz-join-user="runningQuizJoinUser"
       @auto-skip="askSkip"

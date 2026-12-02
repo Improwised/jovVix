@@ -103,6 +103,45 @@ Add Swagger comments to your controller for API documentation:
 func GetQuizStats(c *fiber.Ctx) error { ... }
 ```
 
+### Room Endpoints
+
+The room system groups multiple quiz sessions under one join code. Key endpoints:
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| `GET` | `/rooms/:id` | Room state (phase, members, host status) |
+| `GET` | `/rooms/lookup?code=:code` | Lookup room by join code |
+| `GET` | `/rooms/lookup?session_id=:id` | Lookup room by session ID |
+| `POST` | `/rooms/join/:code` | Join a room, reserve player name |
+| `POST` | `/rooms/:room/leave` | Leave a room |
+| `POST` | `/rooms/:room/next` | Host starts the next quiz in the room |
+| `POST` | `/rooms/:room/close` | End the room |
+| `GET` | `/rooms/:room/quizzes` | List quizzes available for the next round |
+| `GET` | `/rooms/:room/report` | Aggregated standings across all quizzes |
+| `GET` | `/room-reports` | List all rooms with stats |
+
+Room phase is derived from database columns (not stored directly):
+```
+closed  = closed_at IS NOT NULL OR expires_at < now()
+results = NOT closed AND is_active = false
+playing = NOT closed AND is_active = true AND question is active
+lobby   = NOT closed AND is_active = true AND no question yet
+```
+
+### Solo Endpoints
+
+A solo attempt is a normal session flagged `is_solo`. It creates no room and
+accepts no joins. Key endpoints:
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| `POST` | `/quizzes/:quiz_id/public_session?mode=solo` | Start a solo attempt (also used for a live public session without the mode) |
+| `GET` | `/solo/results/:attempt` | Attempt stats plus the leaderboard for the same quiz fingerprint |
+
+`quiz_version` is the md5 of the quiz questions and quiz-question settings,
+computed when the attempt starts. The leaderboard only includes completed solo
+attempts with the same value, so editing a quiz starts a new comparison group.
+
 ### 6. Regenerate Swagger
 
 ```bash
@@ -190,8 +229,22 @@ go run app.go migrate down   # Rollback last migration
 go test ./...              # All tests
 go test -v ./...           # Verbose
 go test -cover ./...       # With coverage
-make test-coverage         # Coverage report
 ```
+
+#### Windows test setup
+
+The SQLite-backed tests use `go-sqlite3`, which requires CGO and a C compiler. If you see `go-sqlite3 requires cgo to work`, make sure a MinGW-w64 compatible compiler is on your `PATH` and enable CGO. For example, download and extract the Windows x64 archive from [LLVM-MinGW releases](https://github.com/mstorsjo/llvm-mingw/releases) and add its `bin` directory to the current PowerShell session's `PATH`.
+
+With the LLVM-MinGW compiler on `PATH`, run these commands from `api/` in PowerShell:
+
+```powershell
+$env:CC = "x86_64-w64-mingw32-clang"
+$env:CGO_ENABLED = "1"
+go env CGO_ENABLED CC
+go test ./...
+```
+
+`go env` should report `1` and the selected compiler name. The environment settings apply to the current PowerShell session. PostgreSQL integration tests still skip if their database URLs are not configured.
 
 ### Writing Tests
 

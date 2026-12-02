@@ -112,13 +112,16 @@ func TestNameUpdateLeavesConsentRecordsUnchanged(t *testing.T) {
 	before := readConsentRows(t, db)
 	require.Len(t, before, 3)
 
+	// The name update writes the users row (below) and kratos traits.name with
+	// Postgres jsonb_set, which sqlite can't run. That part keeps every other
+	// trait (incl. consent_version) and is covered by
+	// TestUpdateKratosIdentityTraitsKeepsEmail (Postgres).
 	userModel, err := models.InitUserModel(db, zap.NewNop())
 	require.NoError(t, err)
-	err = userModel.UpdateKratosUserDetails(
-		models.User{ID: userID, FirstName: "New", LastName: "Person"},
-		[]byte(`{"name":{"first":"New","last":"Person"},"email":""}`),
-	)
+	tx, err := db.Begin()
 	require.NoError(t, err)
+	require.NoError(t, models.UpdateUserMetadata(tx, models.User{ID: userID, FirstName: "New", LastName: "Person"}))
+	require.NoError(t, tx.Commit())
 
 	// The name did change, and the IDs that consent depends on did not.
 	updated, err := userModel.GetById(userID)

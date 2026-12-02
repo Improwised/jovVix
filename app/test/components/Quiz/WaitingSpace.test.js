@@ -50,6 +50,7 @@ const mountComponent = () =>
     props: {
       data: { status: "success", data: "Welcome" },
       isAdmin: true,
+      allowHostParticipation: true,
     },
     global: {
       plugins: [pinia],
@@ -74,6 +75,90 @@ describe("WaitingSpace test", () => {
     expect(wrapper.find('button[type="submit"]').text()).toBe("Start Quiz");
   });
 
+  it("offers the host a choice to participate", async () => {
+    const wrapper = mountComponent();
+    const checkbox = wrapper.find('input[type="checkbox"]');
+    expect(checkbox.element.checked).toBe(false);
+    await checkbox.setValue(true);
+    expect(wrapper.emitted("updateHostParticipation")).toEqual([[true]]);
+    await wrapper.setProps({ hostParticipates: true, hostName: "Quiz host" });
+    expect(wrapper.text()).toContain("Quiz host");
+  });
+
+  it("lets a host resolve a name conflict using suggestions", async () => {
+    const wrapper = mountComponent();
+    await wrapper.setProps({
+      hostName: "Smit",
+      hostNameError: "This name is already taken.",
+      hostNameSuggestions: ["Smit2"],
+    });
+    expect(wrapper.find('input[type="checkbox"]').element.checked).toBe(false);
+    expect(wrapper.get('[role="alert"]').text()).toContain("already taken");
+    const suggestion = wrapper
+      .findAll("button")
+      .find((button) => button.text() === "Smit2");
+    await suggestion.trigger("click");
+    const submit = wrapper
+      .findAll("button")
+      .find((button) => button.text() === "Play with this name");
+    await submit.trigger("click");
+    expect(wrapper.emitted("retryHostParticipation")).toEqual([["Smit2"]]);
+  });
+
+  it("does not duplicate a participating host restored in the roster", async () => {
+    listUserStore.listUsers = [{ UserId: "host-id", UserName: "Quiz host" }];
+    const wrapper = mountComponent();
+    await wrapper.setProps({
+      hostParticipates: true,
+      hostName: "Quiz host",
+      hostUserId: "host-id",
+    });
+    expect(wrapper.text().match(/Quiz host/g)).toHaveLength(1);
+    listUserStore.listUsers = [];
+  });
+
+  it("removes the host from a stale roster when participation is turned off", async () => {
+    listUserStore.listUsers = [
+      { UserId: "host-id", UserName: "Quiz host" },
+      { UserId: "player-id", UserName: "Another player" },
+    ];
+    const wrapper = mountComponent();
+    await wrapper.setProps({
+      hostParticipates: true,
+      hostName: "Quiz host",
+      hostUserId: "host-id",
+    });
+    expect(wrapper.text()).toContain("Quiz host");
+    expect(wrapper.vm.participantCount).toBe(2);
+    await wrapper.setProps({ hostParticipates: false });
+    expect(wrapper.text()).not.toContain("Quiz host");
+    expect(wrapper.text()).toContain("Another player");
+    expect(wrapper.vm.participantCount).toBe(1);
+    listUserStore.listUsers = [];
+  });
+
+  it("shows player names from current and older roster entries", () => {
+    listUserStore.listUsers = [
+      { UserId: "1", UserName: "Smit" },
+      { UserId: "2", UserName: "Smit42" },
+      { UserId: "3", UserName: "Older player" },
+    ];
+    const wrapper = mountComponent();
+    expect(wrapper.text()).toContain("Smit42");
+    expect(wrapper.text()).toContain("Older player");
+    listUserStore.listUsers = [];
+  });
+
+  it("shows the player name without the account username", async () => {
+    const wrapper = mountComponent();
+    await wrapper.setProps({
+      isAdmin: false,
+      userName: "Smit",
+    });
+    expect(wrapper.text()).toContain("Smit");
+    expect(wrapper.text()).not.toContain("@smit_ab12");
+  });
+
   it("shows correct invitation code", () => {
     const wrapper = mountComponent({
       data: { status: "success", data: "Welcome" },
@@ -84,8 +169,60 @@ describe("WaitingSpace test", () => {
 
   it("calls `start_quiz` when the Start Quiz button is clicked", async () => {
     const wrapper = mountComponent();
+    listUserStore.listUsers = [{ UserId: "guest", IsAlive: true }];
     await wrapper.find("form").trigger("submit.prevent");
+    listUserStore.listUsers = [];
     expect(wrapper.emitted().startQuiz).toBeTruthy();
+  });
+
+  it("blocks starting when the host is alone", async () => {
+    listUserStore.listUsers = [{ UserId: "host", IsAlive: true }];
+    const wrapper = mountComponent();
+    await wrapper.setProps({ hostUserId: "host", hostParticipates: true });
+    await wrapper.find("form").trigger("submit.prevent");
+    expect(wrapper.emitted("startQuiz")).toBeUndefined();
+    listUserStore.listUsers = [];
+  });
+
+  describe("hint for a host who is alone", () => {
+    const hint = "Scan the QR code with your phone to join as a player.";
+
+    afterEach(() => {
+      listUserStore.listUsers = [];
+    });
+
+    it("shows the hint while no player has joined", () => {
+      listUserStore.listUsers = [];
+      const wrapper = mountComponent();
+      expect(wrapper.text()).toContain(hint);
+    });
+
+    it("hides the hint once another player joins", async () => {
+      listUserStore.listUsers = [];
+      const wrapper = mountComponent();
+      listUserStore.listUsers = [{ UserId: "guest", IsAlive: true }];
+      await wrapper.vm.$nextTick();
+      expect(wrapper.text()).not.toContain(hint);
+    });
+
+    it("keeps the hint when only the participating host is listed", async () => {
+      listUserStore.listUsers = [{ UserId: "host", IsAlive: true }];
+      const wrapper = mountComponent();
+      await wrapper.setProps({ hostUserId: "host", hostParticipates: true });
+      expect(wrapper.text()).toContain(hint);
+    });
+
+    it("never shows the hint to a player", async () => {
+      const wrapper = mountComponent();
+      await wrapper.setProps({ isAdmin: false });
+      expect(wrapper.text()).not.toContain(hint);
+    });
+  });
+
+  it("hides participation for private hosts", async () => {
+    const wrapper = mountComponent();
+    await wrapper.setProps({ allowHostParticipation: false });
+    expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false);
   });
 
   it("handles invitation code copying correctly", async () => {

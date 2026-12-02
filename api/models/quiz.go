@@ -9,10 +9,26 @@ import (
 
 	"github.com/Improwised/jovvix/api/constants"
 	"github.com/doug-martin/goqu/v9"
+	"github.com/doug-martin/goqu/v9/exp"
 	"github.com/google/uuid"
 )
 
 const QuizzesTable = "quizzes"
+
+// ReportVisibleTo matches the sessions whose report userId may read, for a query that names
+// active_quizzes "aq" and quizzes "q": sessions they hosted, and sessions of a quiz they created
+// that someone they shared it with hosted (GitHub #38). Anyone can host a public quiz, so
+// creating the quiz is not enough on its own. Revoking the share hides those sessions again.
+func ReportVisibleTo(userId string) exp.Expression {
+	hostHasShare := goqu.From(goqu.T(SharedQuizzesTable).As("sq")).
+		InnerJoin(goqu.T(UserTable).As("su"), goqu.On(goqu.Ex{"su.email": goqu.I("sq.shared_to")})).
+		Where(goqu.Ex{"sq.quiz_id": goqu.I("aq.quiz_id"), "su.id": goqu.I("aq.admin_id")}).
+		Select(goqu.L("1"))
+	return goqu.Or(
+		goqu.I("aq.admin_id").Eq(userId),
+		goqu.And(goqu.I("q.creator_id").Eq(userId), goqu.L("EXISTS ?", hostHasShare)),
+	)
+}
 
 // QuizModel implements quiz related database operations
 type QuizModel struct {
@@ -40,6 +56,8 @@ type QuizAnalysis struct {
 
 type QuizzesAnalysis struct {
 	ID             uuid.UUID      `json:"id" db:"id"`
+	QuizID         uuid.UUID      `json:"quiz_id" db:"quiz_id"`
+	Sessions       int            `json:"sessions" db:"sessions"`
 	Title          string         `json:"title" db:"title"`
 	Description    sql.NullString `json:"description,omitempty" db:"description"`
 	ActivatedTo    sql.NullTime   `json:"activated_to,omitempty" db:"activated_to"`
@@ -181,13 +199,13 @@ func (model *QuizModel) UpdateQuizPublicMeta(transaction *goqu.TxDatabase, quizI
 }
 
 // GetPublicQuizzes returns quizzes whose creator has marked them public,
-// most recent first, with their question counts and category names attached.
-func (model *QuizModel) GetPublicQuizzes() ([]QuizWithQuestions, error) {
+// with question counts and categories. Trending mode ranks recent player activity.
+func (model *QuizModel) GetPublicQuizzes(trending bool) ([]QuizWithQuestions, error) {
 	questionsCountSubquery := model.db.From("quiz_questions").
 		Select(goqu.COUNT("question_id")).
 		Where(goqu.C("quiz_id").Eq(goqu.I("quizzes.id")))
 
-	rows, err := model.db.From("quizzes").
+	query := model.db.From("quizzes").
 		Select(
 			goqu.I("quizzes.id"),
 			goqu.I("quizzes.title"),
@@ -202,8 +220,28 @@ func (model *QuizModel) GetPublicQuizzes() ([]QuizWithQuestions, error) {
 		).
 		LeftJoin(goqu.T(QuizCategoriesTable), goqu.On(goqu.Ex{"quiz_categories.id": goqu.I("quizzes.category_id")})).
 		Where(goqu.I("quizzes.is_public").Eq(true)).
-		Order(goqu.I("quizzes.created_at").Desc()).
-		Executor().Query()
+		Order(goqu.I("quizzes.created_at").Desc())
+
+	if trending {
+		// Count plays from the session rows, not the answer rows: one row per
+		// player instead of one per answered question keeps this cheap on the
+		// landing page, which every visitor hits.
+		recentPlays := model.db.From(goqu.T(UserPlayedQuizTable).As("player")).
+			Join(goqu.T(ActiveQuizzesTable).As("session"), goqu.On(goqu.I("session.id").Eq(goqu.I("player.active_quiz_id")))).
+			Select(goqu.I("session.quiz_id"), goqu.L("COUNT(?)", goqu.I("player.id")).As("play_count")).
+			Where(
+				goqu.I("player.is_host").IsFalse(),
+				goqu.I("player.created_at").Gte(goqu.L("CURRENT_TIMESTAMP - INTERVAL '30 days'")),
+			).
+			GroupBy(goqu.I("session.quiz_id"))
+
+		// LEFT JOIN so quizzes without plays in the window still fill the row.
+		query = query.LeftJoin(recentPlays.As("plays"), goqu.On(goqu.I("plays.quiz_id").Eq(goqu.I("quizzes.id")))).
+			Order(goqu.I("plays.play_count").Desc().NullsLast(), goqu.I("quizzes.created_at").Desc(), goqu.I("quizzes.id").Asc()).
+			Limit(6)
+	}
+
+	rows, err := query.Executor().Query()
 
 	if err != nil {
 		return nil, err
@@ -223,7 +261,7 @@ func (model *QuizModel) GetPublicQuizzes() ([]QuizWithQuestions, error) {
 		q.Title = decodedTitle
 		quizzes = append(quizzes, q)
 	}
-	return quizzes, nil
+	return quizzes, rows.Err()
 }
 
 type QuizCoverMeta struct {
@@ -566,11 +604,23 @@ func (model *QuizModel) ListQuizzesAnalysis(name, order, orderBy, date, userId s
 
 	var quizzesAnalysis []QuizzesAnalysis
 
+	// Match the combined report's selectable sessions, including only sessions
+	// hosted by the current user with at least one player response.
+	combinedSessions := model.db.From(goqu.T(ActiveQuizzesTable).As("combined_aq")).
+		InnerJoin(goqu.T(UserPlayedQuizTable).As("combined_upq"), goqu.On(goqu.Ex{"combined_upq.active_quiz_id": goqu.I("combined_aq.id"), "combined_upq.is_host": false})).
+		InnerJoin(goqu.T(UserQuizResponsesTable).As("combined_uqr"), goqu.On(goqu.Ex{"combined_uqr.user_played_quiz_id": goqu.I("combined_upq.id")})).
+		Where(goqu.Ex{"combined_aq.quiz_id": goqu.I("aq.quiz_id"), "combined_aq.admin_id": userId, "combined_aq.activated_to": goqu.Op{"isNot": nil}}).
+		Select(goqu.COUNT(goqu.DISTINCT(goqu.I("combined_aq.id"))))
+
 	quizzesAnalysisInfo := model.db.From(goqu.T(ActiveQuizzesTable).As("aq")).
 		InnerJoin(goqu.T(ActiveQuizQuestionsTable).As("qq"), goqu.On(goqu.Ex{"aq.id": goqu.I("qq.active_quiz_id")})).
 		InnerJoin(goqu.T(UserPlayedQuizTable).As("upq"), goqu.On(goqu.Ex{"upq.active_quiz_id": goqu.I("aq.id")})).
 		InnerJoin(goqu.T(UserQuizResponsesTable).As("uqr"), goqu.On(goqu.Ex{"uqr.question_id": goqu.I("qq.question_id"), "uqr.user_played_quiz_id": goqu.I("upq.id")})).
-		Where(goqu.Ex{"aq.admin_id": userId, "aq.activated_to": goqu.Op{"isNot": nil}, "upq.is_host": false}).
+		LeftJoin(goqu.T(QuizzesTable).As("q"), goqu.On(goqu.Ex{"q.id": goqu.I("aq.quiz_id")})).
+		Where(
+			ReportVisibleTo(userId),
+			goqu.Ex{"aq.activated_to": goqu.Op{"isNot": nil}, "upq.is_host": false},
+		).
 		GroupBy(
 			"aq.id",
 			"aq.activated_from",
@@ -583,6 +633,7 @@ func (model *QuizModel) ListQuizzesAnalysis(name, order, orderBy, date, userId s
 			"aq.activated_to",
 			goqu.COUNT(goqu.DISTINCT("qq.question_id")).As("questions"),
 			goqu.COUNT(goqu.DISTINCT("uqr.user_played_quiz_id")).As("participants"),
+			combinedSessions.As("sessions"),
 			goqu.SUM(goqu.Case().
 				When(goqu.I("uqr.calculated_score").Gt(0), 1).
 				When(goqu.I("uqr.calculated_score").Lte(0), 0)).
@@ -596,6 +647,8 @@ func (model *QuizModel) ListQuizzesAnalysis(name, order, orderBy, date, userId s
 			"qi.participants",
 			"qi.correct_answers",
 			"qi.id",
+			"qi.quiz_id",
+			"qi.sessions",
 			"qi.activated_from",
 			"qi.activated_to",
 			"q.title",
@@ -644,11 +697,30 @@ func (model *QuizModel) ListQuizzesAnalysis(name, order, orderBy, date, userId s
 
 // Delete quiz and and their question using `quiz_id`
 func (model *QuizModel) DeleteQuizById(transaction *goqu.TxDatabase, QuizId string) error {
+	// Sessions of this quiz may belong to other hosts (shared quizzes) or be a room's current round.
 	activeQuizSubquery := transaction.From(ActiveQuizzesTable).Select("id").Where(goqu.Ex{"quiz_id": QuizId})
+
+	// Rooms reference their current session and sessions reference their room. Close a room whose
+	// current round is deleted: remove its members and detach its other rounds before deleting it.
+	roomSubquery := transaction.From("quiz_rooms").Select("id").Where(goqu.Ex{"current_session_id": goqu.Op{"in": activeQuizSubquery}})
+	_, err := transaction.Delete("quiz_room_members").Where(goqu.Ex{"room_id": goqu.Op{"in": roomSubquery}}).Executor().Exec()
+	if err != nil {
+		return err
+	}
+
+	_, err = transaction.Update(ActiveQuizzesTable).Set(goqu.Record{"room_id": nil}).Where(goqu.Ex{"room_id": goqu.Op{"in": roomSubquery}}).Executor().Exec()
+	if err != nil {
+		return err
+	}
+
+	_, err = transaction.Delete("quiz_rooms").Where(goqu.Ex{"current_session_id": goqu.Op{"in": activeQuizSubquery}}).Executor().Exec()
+	if err != nil {
+		return err
+	}
 
 	userPlayedQuizSubquery := transaction.From(UserPlayedQuizTable).Select("id").Where(goqu.Ex{"active_quiz_id": goqu.Op{"in": activeQuizSubquery}})
 
-	_, err := transaction.Delete(UserQuizResponsesTable).Where(goqu.Ex{"user_played_quiz_id": goqu.Op{"in": userPlayedQuizSubquery}}).Executor().Exec()
+	_, err = transaction.Delete(UserQuizResponsesTable).Where(goqu.Ex{"user_played_quiz_id": goqu.Op{"in": userPlayedQuizSubquery}}).Executor().Exec()
 	if err != nil {
 		return err
 	}
@@ -700,29 +772,23 @@ func deleteQuizById(transaction *goqu.TxDatabase, quizId string) error {
 	return nil
 }
 
-// Deletes the private quizzes created by a user and their related questions, and
-// preserves any public quizzes by orphaning them (creator_id -> NULL) so another
+// Deletes the private quizzes created by a user, with everything DeleteQuizById removes:
+// sessions (also those other hosts ran from a shared quiz), rooms, shares and questions.
+// It preserves any public quizzes by orphaning them (creator_id -> NULL) so another
 // admin can keep managing them after the creator's account is gone.
-// It deletes from the QuizQuestionsTable, removes related questions, and finally deletes the private quizzes themselves.
 func (model *QuizModel) DeleteCreatedQuizzesByUserId(transaction *goqu.TxDatabase, userId string) error {
 
 	// Only hard-delete private quizzes; public ones are preserved below.
-	privateQuizSubquery := transaction.From(QuizzesTable).Select("id").Where(goqu.Ex{"creator_id": userId, "is_public": false})
-
-	questionIds := []string{}
-	err := transaction.Delete(constants.QuizQuestionsTable).Where(goqu.Ex{"quiz_id": goqu.Op{"in": privateQuizSubquery}}).Returning("question_id").Executor().ScanVals(&questionIds)
+	privateQuizIds := []string{}
+	err := transaction.From(QuizzesTable).Select("id").Where(goqu.Ex{"creator_id": userId, "is_public": false}).ScanVals(&privateQuizIds)
 	if err != nil {
 		return err
 	}
 
-	err = deleteQuestionsByIds(transaction, questionIds)
-	if err != nil {
-		return err
-	}
-
-	_, err = transaction.Delete(QuizzesTable).Where(goqu.Ex{"id": goqu.Op{"in": privateQuizSubquery}}).Executor().Exec()
-	if err != nil {
-		return err
+	for _, quizId := range privateQuizIds {
+		if err = model.DeleteQuizById(transaction, quizId); err != nil {
+			return err
+		}
 	}
 
 	// Preserve public quizzes: detach the departing creator so the FK to users does
@@ -730,4 +796,14 @@ func (model *QuizModel) DeleteCreatedQuizzesByUserId(transaction *goqu.TxDatabas
 	_, err = transaction.Update(QuizzesTable).Set(goqu.Record{"creator_id": nil}).Where(goqu.Ex{"creator_id": userId, "is_public": true}).Executor().Exec()
 
 	return err
+}
+
+// SetSoloSession snapshots the rules used for cross-attempt rankings.
+func (model *QuizModel) SetSoloSession(sessionID uuid.UUID) (bool, error) {
+	result, err := model.db.Exec(`UPDATE active_quizzes SET is_solo=true, quiz_version=(SELECT md5(string_agg((to_jsonb(q) || jsonb_build_object('quiz_settings',to_jsonb(qq)-'id'))::text, '' ORDER BY q.id)) FROM questions q JOIN quiz_questions qq ON qq.question_id=q.id WHERE qq.quiz_id=(SELECT quiz_id FROM active_quizzes WHERE id=$1)) WHERE id=$1 AND EXISTS(SELECT 1 FROM active_quiz_questions WHERE active_quiz_id=$1)`, sessionID)
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	return count == 1, err
 }

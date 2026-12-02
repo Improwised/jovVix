@@ -191,6 +191,7 @@ func (model *UserModel) InsertKratosUserWithConsent(user User, consentVersion, c
 	}
 	return nil
 }
+
 // Each call generates new xids and uses its own transaction, so it is safe for retry loops.
 // The user insert uses the exact same columns and defaults as InsertUser.
 func (model *UserModel) InsertUserWithConsent(user User, consentVersion, channel string) (User, error) {
@@ -327,10 +328,11 @@ func UpdateKratosIdentifiers(transaction *goqu.TxDatabase, oldEmail, newEmail st
 	return err
 }
 
-func UpdateKratosIdentityTraits(transaction *goqu.TxDatabase, kratosId string, data []byte) error {
+// UpdateKratosIdentityTraits replaces traits.name and keeps every other trait, such as email.
+func UpdateKratosIdentityTraits(transaction *goqu.TxDatabase, kratosId string, name []byte) error {
 
 	record := goqu.Record{
-		"traits": data,
+		"traits": goqu.L("jsonb_set(traits::jsonb, '{name}', ?::jsonb)", string(name)),
 	}
 
 	_, err := transaction.Update(KratosIdentityTable).Set(record).Where(goqu.Ex{

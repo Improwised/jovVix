@@ -245,8 +245,19 @@ func setupQuizSocketController(v1 fiber.Router, db *goqu.Database, logger *zap.L
 	v1.Get(fmt.Sprintf("/socket/admin/arrange/:%s", constants.SessionIDParam), middleware.CheckSessionId, middleware.CustomAuthenticated, websocket.New(quizSocketController.Arrange))
 	v1.Get(fmt.Sprintf("/socket/join/:%s", constants.QuizSessionInvitationCode), middleware.CheckSessionCode, middleware.CustomAuthenticated, websocket.New(quizSocketController.Join))
 	v1.Post("/quiz/answer", middleware.Authenticated, middleware.CustomAuthenticated, quizSocketController.SetAnswer)
+	v1.Get("/solo/results/:attempt", middleware.CustomAuthenticated, quizSocketController.SoloResults)
+	v1.Get("/quiz/host-participation", middleware.Authenticated, middleware.CustomAuthenticated, quizSocketController.HostParticipation)
+	v1.Put("/quiz/host-participation", middleware.Authenticated, middleware.CustomAuthenticated, quizSocketController.HostParticipation)
 	v1.Get("/quiz/terminate", middleware.Authenticated, quizSocketController.Terminate)
 	v1.Get("/quiz/sessions/active", middleware.Authenticated, quizSocketController.ListActiveSessions)
+	v1.Get("/room-reports", middleware.CustomAuthenticated, quizSocketController.RoomReports)
+	v1.Get("/rooms/:room/report", middleware.CustomAuthenticated, quizSocketController.RoomReport)
+	v1.Get("/rooms/:room", middleware.CustomAuthenticated, quizSocketController.RoomState)
+	v1.Post("/rooms/join/:code", middleware.CustomAuthenticated, quizSocketController.JoinRoom)
+	v1.Post("/rooms/:room/leave", middleware.CustomAuthenticated, quizSocketController.LeaveRoom)
+	v1.Get("/rooms/:room/quizzes", middleware.CustomAuthenticated, quizSocketController.RoomQuizzes)
+	v1.Post("/rooms/:room/next", middleware.CustomAuthenticated, quizSocketController.NextRoomQuiz)
+	v1.Post("/rooms/:room/close", middleware.CustomAuthenticated, quizSocketController.CloseRoom)
 
 	return nil
 }
@@ -283,7 +294,8 @@ func setupQuizController(v1 fiber.Router, db *goqu.Database, logger *zap.Logger,
 
 	report := admin.Group("/reports")
 	report.Get("/list", quizController.ListQuizzesAnalysis)
-	report.Get(fmt.Sprintf("/:%s/analysis", constants.ActiveQuizId), middleware.VerifySessionHost, quizController.GetQuizAnalysis)
+	report.Get(fmt.Sprintf("/:%s/analysis", constants.ActiveQuizId), middleware.VerifyReportAccess, quizController.GetQuizAnalysis)
+	report.Get(fmt.Sprintf("/quizzes/:%s/combined", constants.QuizId), quizController.GetCombinedReport)
 	return nil
 }
 
@@ -370,7 +382,7 @@ func setUpFinalScoreBoardController(v1 fiber.Router, goqu *goqu.Database, logger
 
 	finalScore := v1.Group("/final_score")
 	finalScore.Get("/user", finalScoreBoardController.GetScore)
-	finalScore.Get("/admin", middlewares.KratosAuthenticated, middlewares.VerifySessionHost, finalScoreBoardControllerAdmin.GetScoreForAdmin)
+	finalScore.Get("/admin", middlewares.Authenticated, middlewares.VerifyReportAccess, finalScoreBoardControllerAdmin.GetScoreForAdmin)
 
 	return nil
 }
@@ -388,7 +400,7 @@ func setUpAnalyticsBoardController(v1 fiber.Router, goqu *goqu.Database, logger 
 
 	analyticsBoard := v1.Group("/analytics_board")
 	analyticsBoard.Get("/user", analyticsBoardUserController.GetAnalyticsForUser)
-	analyticsBoard.Get("/admin", middlewares.KratosAuthenticated, middlewares.VerifySessionHost, analyticsBoardAdminController.GetAnalyticsForAdmin)
+	analyticsBoard.Get("/admin", middlewares.KratosAuthenticated, middlewares.VerifyReportAccess, analyticsBoardAdminController.GetAnalyticsForAdmin)
 
 	return nil
 }

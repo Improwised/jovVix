@@ -22,6 +22,55 @@
       </p>
     </div>
 
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <NuxtLink
+        v-if="
+          typeof $route.query.room === 'string' &&
+          /^[0-9a-f-]{36}$/i.test($route.query.room)
+        "
+        :to="`/room/report/${$route.query.room}?tab=quizzes`"
+        class="inline-flex w-fit items-center gap-2 rounded-full border-2 border-jv-ink bg-jv-white px-5 py-2 font-bold text-jv-ink shadow-brutal-sm transition-transform hover:-rotate-1 active:shadow-none"
+        >← Back to room report</NuxtLink
+      >
+      <NuxtLink
+        v-else
+        to="/admin/reports"
+        class="inline-flex w-fit items-center gap-2 rounded-full border-2 border-jv-ink bg-jv-white px-5 py-2 font-bold text-jv-ink shadow-brutal-sm transition-transform hover:-rotate-1 active:shadow-none"
+        >← Back to reports</NuxtLink
+      >
+      <div class="flex flex-col items-end gap-1">
+        <button
+          type="button"
+          class="inline-flex items-center gap-2 rounded-full border-2 border-jv-ink bg-jv-yellow px-5 py-2 font-bold text-jv-ink shadow-brutal-sm transition-transform hover:-rotate-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-jv-ink active:shadow-none disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:rotate-0"
+          title="Download PDF Report"
+          aria-label="Download PDF Report"
+          :disabled="!canDownload || pdfBusy"
+          :aria-busy="pdfBusy"
+          @click="downloadPdf"
+        >
+          <LoaderCircle
+            v-if="pdfBusy"
+            class="size-5 animate-spin"
+            :stroke-width="2.6"
+            aria-hidden="true"
+          />
+          <Download
+            v-else
+            class="size-5"
+            :stroke-width="2.6"
+            aria-hidden="true"
+          />
+          {{ pdfBusy ? "Preparing PDF…" : "Download PDF" }}
+        </button>
+        <p
+          v-if="downloadNote"
+          class="text-[13px] font-semibold text-jv-muted"
+          role="status"
+        >
+          {{ downloadNote }}
+        </p>
+      </div>
+    </div>
     <!-- Tabs -->
     <PageLayout :current-tab="currentTab" @change-tab="changeTab" />
 
@@ -160,7 +209,7 @@
             :key="index"
             role="button"
             tabindex="0"
-            class="jv-border-rough bg-jv-white p-4 shadow-brutal-sm sm:p-5 scroll-mt-24 cursor-pointer transition-transform hover:rotate-[0.25deg] focus:outline-none focus:shadow-brutal"
+            class="jv-border-rough bg-jv-white p-4 shadow-brutal-sm sm:p-5 scroll-mt-24 cursor-pointer transition-transform hover:rotate-[0.25deg] focus-visible:shadow-brutal"
             @click="openQuestionModal(quiz, index)"
             @keydown.enter.prevent="openQuestionModal(quiz, index)"
             @keydown.space.prevent="openQuestionModal(quiz, index)"
@@ -183,7 +232,7 @@
               </div>
 
               <div
-                class="flex shrink-0 flex-wrap items-start gap-4 text-right sm:gap-5"
+                class="grid w-full grid-cols-3 items-start gap-2 text-center sm:flex sm:w-auto sm:shrink-0 sm:flex-wrap sm:gap-5 sm:text-right"
               >
                 <div>
                   <div
@@ -337,10 +386,25 @@
 
 <script setup>
 import { computed, onMounted, ref } from "vue";
-import { Zap, ListOrdered, Users } from "lucide-vue-next";
-import lodash from "lodash";
+import {
+  Zap,
+  ListOrdered,
+  Users,
+  Download,
+  LoaderCircle,
+} from "lucide-vue-next";
+import { usePush } from "notivue";
 import PageLayout from "~~/components/reports/PageLayout.vue";
 import CodeBlockComponent from "~~/components/CodeBlockComponent.vue";
+
+// Plain helper instead of lodash: lodash was never a declared dependency.
+const groupBy = (items, key) =>
+  (items || []).reduce((acc, item) => {
+    const k = item[key];
+    if (!Object.prototype.hasOwnProperty.call(acc, k)) acc[k] = [];
+    acc[k].push(item);
+    return acc;
+  }, {});
 
 definePageMeta({
   layout: "empty",
@@ -353,7 +417,10 @@ useSeoMeta({
   robots: "noindex, nofollow",
 });
 
-const { apiUrl } = useRuntimeConfig().public;
+const {
+  app,
+  public: { apiUrl },
+} = useRuntimeConfig();
 const headers = useRequestHeaders(["cookie"]);
 const route = useRoute();
 const activeQuizId = computed(() => route.params.id);
@@ -398,6 +465,7 @@ const {
   credentials: "include",
   headers: headers,
 });
+useSessionExpiredRedirect(quizAnalysisError);
 
 // Derived recap metrics
 const totalQuestions = computed(() => quizAnalysis.value?.data?.length || 0);
@@ -408,13 +476,15 @@ const totalPlayers = computed(() => {
   return data.reduce((m, q) => Math.max(m, q.userParticipants || 0), 0);
 });
 
-const roomScore = computed(() => {
-  const data = quizAnalysis.value?.data;
-  if (!data?.length) return 0;
-  const valid = data.filter((q) => Number.isFinite(q.correctPercentage));
-  if (!valid.length) return 0;
+const averageQuestionAccuracy = (questions) => {
+  const valid = questions.filter((q) => Number.isFinite(q.correctPercentage));
+  if (!valid.length) return null;
   return valid.reduce((sum, q) => sum + q.correctPercentage, 0) / valid.length;
-});
+};
+
+const roomScore = computed(
+  () => averageQuestionAccuracy(quizAnalysis.value?.data || []) ?? 0
+);
 
 const avgAnswerTime = computed(() => {
   const data = quizAnalysis.value?.data;
@@ -425,26 +495,88 @@ const avgAnswerTime = computed(() => {
   return mean / 1000;
 });
 
-const overallMessage = computed(() => {
-  const score = roomScore.value;
+const messageForScore = (score) => {
+  if (score === null) return "No graded results.";
   if (score >= 80) return "An easy round for this crowd.";
   if (score >= 60) return "A fair challenge.";
   return "A tough round.";
+};
+
+const overallMessage = computed(() => messageForScore(roomScore.value));
+
+// correctCountFor and incorrectCountFor come from composables/report_pdf.js.
+
+// PDF download (GitHub #38): the questions and participants this page loaded.
+const push = usePush();
+const pdfBusy = ref(false);
+const reportTitle = computed(() =>
+  typeof route.query.title === "string" ? route.query.title : ""
+);
+const canDownload = computed(
+  () =>
+    !quizAnalysisPending.value &&
+    !quizUserAnalysispending.value &&
+    !!quizAnalysis.value?.data?.length
+);
+const downloadNote = computed(() => {
+  // The page already shows a load error (for example 403); the button stays disabled.
+  if (
+    quizAnalysisPending.value ||
+    quizUserAnalysispending.value ||
+    quizAnalysisError.value
+  )
+    return "";
+  return quizAnalysis.value?.data?.length
+    ? ""
+    : "No report data to download yet.";
 });
 
-const correctCountFor = (quiz) =>
-  quiz.correct_answer.reduce(
-    (sum, idx) => sum + (quiz.selected_answers[idx]?.length || 0),
-    0
-  );
+const participantRows = () =>
+  rankData.value.map((username) => {
+    const rows = userJson.value[username] || [];
+    const stats = questionsAnalysis(rows);
+    const skippedSurveys =
+      stats.totalSurveyQuestions - stats.attemptedSurveyQuestions;
+    return {
+      name: rows.find((r) => r.firstname)?.firstname || username,
+      rank: stats.rank,
+      score: rows.find((r) => r.rank)?.total_score ?? stats.totalScore,
+      correct: stats.correctAnwers,
+      incorrect: stats.wrongAnwers,
+      skipped: stats.unAttemptedQuestions - skippedSurveys,
+      totalSurveyQuestions: stats.totalSurveyQuestions,
+      attemptedSurveyQuestions: stats.attemptedSurveyQuestions,
+    };
+  });
 
-const incorrectCountFor = (quiz) =>
-  Math.max(
-    (quiz.userParticipants || 0) -
-      (quiz.skippedParticipants || 0) -
-      correctCountFor(quiz),
-    0
-  );
+const downloadPdf = async () => {
+  if (!canDownload.value || pdfBusy.value) return;
+  pdfBusy.value = true;
+  try {
+    const questions = quizAnalysis.value.data;
+    const accuracy = averageQuestionAccuracy(
+      questions.filter((quiz) => !isReportSurvey(quiz))
+    );
+    const doc = await buildReportPdf({
+      title: reportTitle.value,
+      logoUrl: `${app.baseURL.replace(/\/$/, "")}/images/jovvix-logo.png`,
+      recap: {
+        message: messageForScore(accuracy),
+        accuracy,
+        players: totalPlayers.value,
+        avgAnswerTime: avgAnswerTime.value,
+      },
+      questions,
+      participants: participantRows(),
+    });
+    doc.save(reportPdfFileName(reportTitle.value));
+  } catch (error) {
+    console.error("Failed to build the report PDF", error);
+    push.error("Could not create the PDF. Please try again.");
+  } finally {
+    pdfBusy.value = false;
+  }
+};
 
 // Question pager: scroll behavior + active tracking
 const activeQuestionIndex = ref(1);
@@ -532,7 +664,7 @@ const getAnalysisJson = async () => {
     if (response.ok && ranksResponse.ok) {
       analysisJson.value = result.data;
 
-      userJson.value = lodash.groupBy(analysisJson.value, "username");
+      userJson.value = groupBy(analysisJson.value, "username");
 
       ranks.value?.data.forEach((data) => {
         rankData.value.push(data.username);
@@ -552,7 +684,7 @@ const getAnalysisJson = async () => {
         }
       });
 
-      questionJson.value = lodash.groupBy(analysisJson.value, "question");
+      questionJson.value = groupBy(analysisJson.value, "question");
 
       for (const key in userJson.value) {
         userJson.value[key].forEach((question) => {
@@ -589,7 +721,7 @@ const selectedQuestion = ref(null);
 const selectedQuestionIndex = ref(0);
 
 const rowsByQuestion = computed(() =>
-  lodash.groupBy(analysisJson.value || [], "question")
+  groupBy(analysisJson.value || [], "question")
 );
 
 const selectedQuestionRows = computed(() => {
