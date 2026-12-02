@@ -51,9 +51,6 @@ const handleSubmit = () => {
   } else {
     emits("shareQuiz", email.value, permission.value);
   }
-
-  email.value = "";
-  permission.value = "";
 };
 </script>
 
