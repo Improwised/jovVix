@@ -108,7 +108,7 @@ Open-Source Quizzing Built for Live Quiz Experiences
 
 ## Prerequisites
 - Docker with the Compose v2 plugin: `docker compose version` prints `v2.x`. The older `docker-compose` command is not used.
-- About 4 GB of free disk for the images. The first build takes about 10 minutes.
+- About 4 GB of free disk for the images. The first build takes 5 to 10 minutes.
 - Free host ports 3000, 4433, 4434, 5000, 5432, 6379, 8025 and 1025. If one is taken, see [Port already in use](#port-already-in-use).
 
 ## Quickstart
@@ -147,16 +147,23 @@ Stop the stack with `docker compose down`. `docker compose down -v` also deletes
 
 ### Serve it on a server
 
-Browsers connect to three ports: web (5000), API (3000) and Kratos (4433). The other ports listen on `127.0.0.1` only. To serve at a hostname such as `quiz.example.org`, replace `127.0.0.1` with it in the three env files:
+Browsers connect to three ports: web (5000), API (3000) and Kratos (4433). The other ports listen on `127.0.0.1` only.
+
+A server needs HTTPS. Kratos marks its cookies `Secure`, and browsers drop them over plain HTTP on any host except `127.0.0.1`. Sign-up then ends on an error page (`security_csrf_violation`). Put an HTTPS reverse proxy, such as Caddy or nginx, in front of the three ports, with one HTTPS origin for each. The proxy must pass WebSocket upgrades to the API.
+
+Then put the proxy's URLs in the three env files. For example, with the web app at `https://quiz.example.org`, the API at port 3443 and Kratos at port 4443:
 
 ```bash
-sed -i 's/127\.0\.0\.1/quiz.example.org/g' app/.env.docker api/.env.docker api/.env.kratos
+sed -i -e 's|http://127.0.0.1:5000|https://quiz.example.org|g' \
+       -e 's|http://127.0.0.1:3000|https://quiz.example.org:3443|g' \
+       -e 's|ws://127.0.0.1:3000|wss://quiz.example.org:3443|g' \
+       -e 's|http://127.0.0.1:4433|https://quiz.example.org:4443|g' \
+       -e 's|^COOKIES_DOMAIN=.*|COOKIES_DOMAIN=quiz.example.org|' \
+       app/.env.docker api/.env.docker api/.env.kratos
 docker compose up -d
 ```
 
-This changes the web, API and Kratos URLs, the CORS origin (`SERVE_PUBLIC_CORS_ALLOWED_ORIGINS`) and the cookie domain (`COOKIES_DOMAIN`).
-
-HTTPS_PLACEHOLDER
+This changes the web, API and Kratos URLs, the CORS origin (`SERVE_PUBLIC_CORS_ALLOWED_ORIGINS`) and the cookie domain (`COOKIES_DOMAIN`). When the proxy runs on the same host, you can also bind ports 5000, 3000 and 4433 to `127.0.0.1` in `docker-compose.yaml`, so that only the proxy reaches them.
 
 Mailpit's inbox is at `127.0.0.1:8025` on the server only. To send real email, set `COURIER_SMTP_CONNECTION_URI` in `api/.env.kratos` and `SMTP_HOST`, `SMTP_PORT` and `EMAIL_FROM` in `api/.env.docker`.
 
