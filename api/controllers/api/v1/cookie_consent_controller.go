@@ -107,6 +107,13 @@ func (ctrl *CookieConsentController) GetCookieConsentConfig(c *fiber.Ctx) error 
 //	  400: GenericResFailBadRequest
 //	  500: GenericResError
 func (ctrl *CookieConsentController) SaveCookieConsent(c *fiber.Ctx) error {
+	// Only JSON is accepted. A browser sends JSON from another website only
+	// after a CORS check, which the API allows for WEB_URL alone, so another
+	// site cannot save a choice for a visitor (a plain HTML form cannot send JSON).
+	if !strings.HasPrefix(strings.ToLower(c.Get(fiber.HeaderContentType)), fiber.MIMEApplicationJSON) {
+		return utils.JSONFail(c, http.StatusBadRequest, "the request body must be JSON")
+	}
+
 	var body struct {
 		Functional *bool `json:"functional"`
 		Analytics  *bool `json:"analytics"`
@@ -137,10 +144,14 @@ func (ctrl *CookieConsentController) SaveCookieConsent(c *fiber.Ctx) error {
 	}
 
 	// The row stores every category, so the exact change can always be read
-	// from the rows. "withdrawn" means at least one category the visitor could
+	// from the rows. "withdrawn" means nothing optional is allowed (for example
+	// "Reject all", also on a first visit) or a category the visitor could
 	// choose was turned off; otherwise "given". Analytics only counts when an
 	// analytics tool is set up (it is forced off above when it is not).
 	action := "given"
+	if !categories.Functional && !categories.Analytics {
+		action = "withdrawn"
+	}
 	duplicate := false
 	if latest != nil {
 		var before CookieCategories
@@ -149,8 +160,9 @@ func (ctrl *CookieConsentController) SaveCookieConsent(c *fiber.Ctx) error {
 			if (before.Functional && !categories.Functional) || analyticsOff {
 				action = "withdrawn"
 			}
-			// Same choice for the same version: nothing changed, so do not add
-			// another row (repeated saves never grow the table).
+			// Same choice for the same version from the same browser: nothing
+			// changed, so do not add another row. (Requests without the cookie
+			// always add a row; flood protection belongs at the ingress.)
 			duplicate = latest.PolicyVersion == version && before == categories
 		}
 	}
