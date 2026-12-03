@@ -87,6 +87,11 @@ Open-Source Quizzing Built for Live Quiz Experiences
     - Users are asked to agree again when the policy version changes, and can withdraw consent from their profile
     - Each agreement and withdrawal is stored with its policy version and date
     - See the full guide here : [consent-flow.md](docs/consent-flow.md)
+- **Cookie Pop-up (DPDP):** Optional cookie pop-up, turned on with `COOKIE_FLOW=enable`:
+    - Optional browser storage and Google Analytics stay off until the visitor chooses
+    - Visitors can accept, reject or customize, and change their choice later from Cookie settings
+    - Each choice is stored with its policy version and date
+    - See the full guide here : [cookie-consent.md](docs/cookie-consent.md)
 - **Mobile-Friendly Design:** Fully responsive and works seamlessly on mobile and desktop devices.
 - **Admin Tools:** Advanced admin panel for managing quizzes, participants, and results.
 - **API Documentation with Swagger:** Provides a visual interface for exploring API endpoints and testing requests, Useful for developers working with the API
