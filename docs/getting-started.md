@@ -41,6 +41,8 @@ docker-compose up --build
 | `mailpit` | 8025 | Email testing UI |
 | `mailpit` | 1025 | SMTP server |
 
+Only `web`, `api` and the Kratos public port (4433) listen on all host interfaces. The database, Redis, the Kratos admin API and mailpit listen on `127.0.0.1`, so you reach them only from the machine that runs the stack.
+
 ## Local Development (Without Docker)
 
 ### 1. Start Backend Services
