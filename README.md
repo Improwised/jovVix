@@ -107,33 +107,85 @@ Open-Source Quizzing Built for Live Quiz Experiences
   - [Dependencies](#dependencies)
 
 ## Prerequisites
-- Docker latest version installed in your system
+- Docker with the Compose v2 plugin: `docker compose version` prints `v2.x`. The older `docker-compose` command is not used.
+- About 4 GB of free disk for the images. The first build takes 5 to 10 minutes.
+- Free host ports 3000, 4433, 4434, 5000, 5432, 6379, 8025 and 1025. On Linux, `ss -ltn` lists the ports in use. If one is taken, see [Port already in use](#port-already-in-use) before you build.
 
 ## Quickstart
 
-> **Important:**
->  Ensure all the tools mentioned in the prerequisites are installed before proceeding.
+These steps run jovVix on your own computer at `http://127.0.0.1:5000`.
 
+```bash
+git clone https://github.com/Improwised/jovVix.git
+cd jovVix
+docker compose up --build -d
+docker compose ps
+```
 
-- First clone the repository on your terminal using command given below
-  git clone https://github.com/improwised/jovVix.git
+Wait until `docker compose ps` lists `api`, `web` and `kratos` as running. Then create the first account:
 
+1. Open http://127.0.0.1:5000/account/register. Use `127.0.0.1`, not `localhost`: the sign-in cookie is set for `127.0.0.1`.
+2. Sign up with your name, email and a password. The password must not contain your name or part of your email. You land on the home page, signed in.
+3. Create and host quizzes from there. Every account can do this.
 
-- Navigate to the project directory using:
-   cd jovVix
+The verification email goes to mailpit at http://127.0.0.1:8025. You don't need it to create or host a quiz.
 
+To let an account publish public quizzes, add its email to `PUBLIC_QUIZ_ADMIN_EMAILS` in `api/.env.docker` (comma-separated), then run `docker compose up -d`.
 
-- Configure your env settings into .env.docker if you want to integrate any changes otherwise keep the default ones
+Stop the stack with `docker compose down`. `docker compose down -v` also deletes the database.
 
-- Then build and run the docker compose file in your environment by following command
-  docker-compose up --build
+### Which file holds what
 
+| File | What it sets |
+| --- | --- |
+| `app/.env.docker` | The URLs the browser uses: web (`NUXT_PUBLIC_BASE_URL`), API, WebSocket and Kratos |
+| `api/.env.docker` | The API: `WEB_URL`, database, Redis, `JWT_SECRET`, SMTP, `PUBLIC_QUIZ_ADMIN_EMAILS` |
+| `api/.env.kratos` | Sign-up and login (Ory Kratos): its URLs, CORS origins, cookie domain, secrets, mail server |
+| `docker-compose.yaml` | Services, host ports, the Postgres password |
 
-- Your app is now running successfully and you can access it on the ip:port as :
-  127.0.0.1:5000
+`api/.env.kratos` overrides `api/pkg/kratos/kratos.yml`, so you don't need to edit `kratos.yml`. After you change a file, run `docker compose up -d`. It recreates the containers whose settings changed. `docker compose restart` does not read the env files again.
 
-- For verification of email go to mailpit localhost and port
-  127.0.0.1:8025
+### Serve it on a server
+
+Browsers connect to three ports: web (5000), API (3000) and Kratos (4433). The other ports listen on `127.0.0.1` only.
+
+A server needs HTTPS. Kratos marks its cookies `Secure`, and browsers drop them over plain HTTP on any host except `127.0.0.1`. Sign-up then ends on an error page (`security_csrf_violation`). Put an HTTPS reverse proxy, such as Caddy or nginx, in front of the three ports, with one HTTPS origin for each. The proxy must pass WebSocket upgrades to the API.
+
+Then put the proxy's URLs in the three env files. For example, with the web app at `https://quiz.example.org`, the API at port 3443 and Kratos at port 4443:
+
+```bash
+sed -i -e 's|http://127.0.0.1:5000|https://quiz.example.org|g' \
+       -e 's|http://127.0.0.1:3000|https://quiz.example.org:3443|g' \
+       -e 's|ws://127.0.0.1:3000|wss://quiz.example.org:3443|g' \
+       -e 's|http://127.0.0.1:4433|https://quiz.example.org:4443|g' \
+       -e 's|^COOKIES_DOMAIN=.*|COOKIES_DOMAIN=quiz.example.org|' \
+       app/.env.docker api/.env.docker api/.env.kratos
+docker compose up -d
+```
+
+This changes the web, API and Kratos URLs, the CORS origin (`SERVE_PUBLIC_CORS_ALLOWED_ORIGINS`) and the cookie domain (`COOKIES_DOMAIN`). When the proxy runs on the same host, you can also bind ports 5000, 3000 and 4433 to `127.0.0.1` in `docker-compose.yaml`, so that only the proxy reaches them.
+
+Mailpit's inbox is at `127.0.0.1:8025` on the server only. To send real email, set `COURIER_SMTP_CONNECTION_URI` in `api/.env.kratos` and `SMTP_HOST`, `SMTP_PORT` and `EMAIL_FROM` in `api/.env.docker`.
+
+### Change the secrets
+
+The defaults are public. Change them before other people can reach the stack:
+
+| Setting | Where | Value |
+| --- | --- | --- |
+| `SECRETS_COOKIE` | `api/.env.kratos` | A random string, at least 16 characters |
+| `SECRETS_CIPHER` | `api/.env.kratos` | A random string of exactly 32 characters, such as the output of `openssl rand -hex 16` |
+| `LOG_LEAK_SENSITIVE_VALUES` | `api/.env.kratos` | `false` |
+| `JWT_SECRET` | `api/.env.docker` | A random string |
+| Postgres password `jovvix` | `docker-compose.yaml` (`POSTGRES_PASSWORD` and the `kratos_migrate` `DSN`), `api/.env.docker` (`DB_PASSWORD`), `api/.env.kratos` (`DSN`) | The same new password in all four places |
+
+Postgres sets its password only when it creates the database volume. Change it before the first `docker compose up`, or run `docker compose down -v` first, which deletes all data.
+
+### Port already in use
+
+If `docker compose up` fails with `address already in use` or `port is already allocated`, another program on the host uses that port. In `docker-compose.yaml`, change the host side of that port, the number before the container port. For example, `127.0.0.1:5432:5432` becomes `127.0.0.1:5433:5432`. Then run `docker compose up -d` again.
+
+You can move 5432, 6379, 4434, 8025 and 1025 freely. If you move 5000, 3000 or 4433, also change that port in the URLs in the three env files.
 
 
 ## Getting Started For local setup from source
