@@ -70,6 +70,21 @@ func (model *UserModel) GetById(id string) (User, error) {
 	return user, err
 }
 
+// GetEmailByAddress returns the stored address so email-based permissions use
+// the same spelling as the authenticated user's address.
+func (model *UserModel) GetEmailByAddress(email string) (string, error) {
+	var stored string
+	found, err := model.db.From(UserTable).Select("email").
+		Where(goqu.L("LOWER(email) = LOWER(?)", email), goqu.C("kratos_id").IsNotNull()).ScanVal(&stored)
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		return "", sql.ErrNoRows
+	}
+	return stored, nil
+}
+
 // InsertUser retrieve user
 func (model *UserModel) InsertUser(user User) (User, error) {
 	user.ID = xid.New().String()
