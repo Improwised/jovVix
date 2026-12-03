@@ -286,6 +286,12 @@
   transition: opacity 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
 }
 
+/* Notivue teleports its notification list to the body. Keep it above dialogs,
+   select menus, and the full-screen report overlay. */
+:root {
+  --nv-z: 10000;
+}
+
 .Notivue__notification {
   @apply font-headings;
 }
