@@ -109,7 +109,7 @@ Open-Source Quizzing Built for Live Quiz Experiences
 ## Prerequisites
 - Docker with the Compose v2 plugin: `docker compose version` prints `v2.x`. The older `docker-compose` command is not used.
 - About 4 GB of free disk for the images. The first build takes 5 to 10 minutes.
-- Free host ports 3000, 4433, 4434, 5000, 5432, 6379, 8025 and 1025. If one is taken, see [Port already in use](#port-already-in-use).
+- Free host ports 3000, 4433, 4434, 5000, 5432, 6379, 8025 and 1025. On Linux, `ss -ltn` lists the ports in use. If one is taken, see [Port already in use](#port-already-in-use) before you build.
 
 ## Quickstart
 
@@ -125,7 +125,7 @@ docker compose ps
 Wait until `docker compose ps` lists `api`, `web` and `kratos` as running. Then create the first account:
 
 1. Open http://127.0.0.1:5000/account/register. Use `127.0.0.1`, not `localhost`: the sign-in cookie is set for `127.0.0.1`.
-2. Sign up with your name, email and a password. You land on the home page, signed in.
+2. Sign up with your name, email and a password. The password must not contain your name or part of your email. You land on the home page, signed in.
 3. Create and host quizzes from there. Every account can do this.
 
 The verification email goes to mailpit at http://127.0.0.1:8025. You don't need it to create or host a quiz.
