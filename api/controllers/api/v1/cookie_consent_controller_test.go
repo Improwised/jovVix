@@ -297,6 +297,34 @@ func TestSaveChoiceReusesAnonIDAndDetectsWithdraw(t *testing.T) {
 	require.Equal(t, "withdrawn", rows[1].Action)
 }
 
+// A first "Reject all" must not look like consent in the audit log.
+func TestSaveChoiceFirstRejectIsWithdrawn(t *testing.T) {
+	db := newCookieTestDB(t)
+	app := newCookieTestApp(t, db, cookieTestConfig("enable", "G-ABC1234"), false)
+	resp := postChoice(t, app, `{"functional":false,"analytics":false}`, "")
+	require.Equal(t, "withdrawn", responseData(t, resp)["action"])
+	rows := cookieRows(t, db)
+	require.Len(t, rows, 1)
+	require.Equal(t, "withdrawn", rows[0].Action)
+}
+
+// A plain HTML form on another website cannot send JSON, so a non-JSON body
+// is refused and nothing is saved.
+func TestSaveChoiceRefusesNonJSON(t *testing.T) {
+	db := newCookieTestDB(t)
+	app := newCookieTestApp(t, db, cookieTestConfig("enable", "G-ABC1234"), false)
+	req := httptest.NewRequest(http.MethodPost, "/cookie-consents",
+		strings.NewReader(`{"functional":true,"analytics":true,"x":"="}`))
+	req.Header.Set("Content-Type", "text/plain")
+	resp, err := app.Test(req)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	require.Empty(t, cookieRows(t, db))
+	for _, ck := range resp.Cookies() {
+		require.NotEqual(t, CookieConsentCookie, ck.Name, "no cookie is set")
+	}
+}
+
 func TestSaveChoiceAddingCategoryIsGiven(t *testing.T) {
 	db := newCookieTestDB(t)
 	app := newCookieTestApp(t, db, cookieTestConfig("enable", "G-ABC1234"), false)

@@ -386,6 +386,7 @@ import {
 } from "@/composables/consent";
 import {
   loadCookieConsentConfig,
+  useCookieConsentConfig,
   useCookieBannerOpen,
 } from "@/composables/cookieConsent";
 
@@ -548,11 +549,16 @@ const hideCancleButton = () => {
 
 const consentConfig = ref({ enabled: false });
 const consentStatus = ref(null);
-// Set after mount (not read from shared state while rendering), so the server
-// and browser HTML match.
-const cookieSettingsEnabled = ref(false);
-onMounted(async () => {
-  cookieSettingsEnabled.value = (await loadCookieConsentConfig()).enabled;
+// Shown only after mount, so the server and browser HTML match. It follows the
+// shared settings, so it also appears when a failed load is retried later.
+const cookieConfig = useCookieConsentConfig();
+const pageMounted = ref(false);
+const cookieSettingsEnabled = computed(
+  () => pageMounted.value && Boolean(cookieConfig.value.enabled)
+);
+onMounted(() => {
+  pageMounted.value = true;
+  loadCookieConsentConfig();
 });
 
 const loadConsent = async () => {
