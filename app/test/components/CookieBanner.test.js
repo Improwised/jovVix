@@ -25,10 +25,15 @@ mockNuxtImport("useRuntimeConfig", (original) => {
   };
 });
 
-registerEndpoint("/test-api/cookie-consents/config", () => ({
-  status: "success",
-  data: { enabled: false },
-}));
+// Change these to make the settings call fail (API down) or turn the flow on.
+let configFails = false;
+let configData = { enabled: false };
+registerEndpoint("/test-api/cookie-consents/config", () => {
+  if (configFails) {
+    throw createError({ statusCode: 503, statusMessage: "unavailable" });
+  }
+  return { status: "success", data: configData };
+});
 
 let savedBodies = [];
 // The mock server keeps the raw JSON body on the event (h3's readBody
@@ -108,6 +113,8 @@ describe("CookieBanner", () => {
     savedBodies = [];
     linkCalls = 0;
     linkFails = false;
+    configFails = false;
+    configData = { enabled: false };
   });
 
   it("renders nothing and saves nothing when the flow is off", async () => {
@@ -266,6 +273,32 @@ describe("CookieBanner", () => {
     const detail = wrapper.find("[data-test='cookie-detail-text-functional']");
     expect(detail.text()).toContain("What:");
     expect(detail.text()).toContain("How long:");
+  });
+
+  it("tries the settings again on the next page when they failed to load", async () => {
+    configFails = true;
+    const wrapper = await mountBanner({
+      config: { enabled: false, loaded: false },
+    });
+    expect(useCookieConsentConfig().value.loaded).toBe(false);
+    expect(wrapper.find("[data-test='cookie-banner']").exists()).toBe(false);
+
+    configFails = false;
+    configData = { enabled: true, version: "2", ga_id: "", privacy_url: "" };
+    await useRouter().push("/quizzes");
+    await vi.waitFor(async () => {
+      await flushPromises();
+      expect(wrapper.find("[data-test='cookie-banner']").exists()).toBe(true);
+    });
+  });
+
+  it("does not ask for the settings again once they loaded", async () => {
+    const wrapper = await mountBanner({ config: enabledConfig() });
+    configData = { enabled: false };
+    await useRouter().push("/quizzes");
+    await flushPromises();
+    expect(useCookieConsentConfig().value.enabled).toBe(true);
+    expect(wrapper.find("[data-test='cookie-banner']").exists()).toBe(true);
   });
 
   it("shows the guest notice on the join page only", async () => {
