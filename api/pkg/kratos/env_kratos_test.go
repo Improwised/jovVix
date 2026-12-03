@@ -74,3 +74,37 @@ func TestEnvKratosSetsWebAndAPIOrigins(t *testing.T) {
 		t.Errorf("SELFSERVICE_METHODS_OIDC_CONFIG_BASE_REDIRECT_URI = %q, want SERVE_PUBLIC_BASE_URL %q", got, want)
 	}
 }
+
+// Kratos merges SERVE_PUBLIC_CORS_ALLOWED_ORIGINS into kratos.yml's allowed_origins by index. With two
+// yaml entries, a one-origin env value keeps the second entry, and Kratos exits if the two are equal.
+// One entry means any env value replaces the list. An empty list would allow every origin when the env is unset.
+func TestKratosYmlCORSOriginsAreReplacedByEnv(t *testing.T) {
+	raw, err := os.ReadFile("kratos.yml")
+	if err != nil {
+		t.Fatalf("read kratos.yml: %v", err)
+	}
+	// shortcut: counts "- " lines under allowed_origins by indentation, not a YAML parse; fine while the block stays a plain list.
+	var origins []string
+	in := false
+	for _, line := range strings.Split(string(raw), "\n") {
+		trimmed := strings.TrimSpace(line)
+		switch {
+		case trimmed == "allowed_origins:":
+			in = true
+		case in && strings.HasPrefix(trimmed, "- "):
+			origins = append(origins, strings.TrimPrefix(trimmed, "- "))
+		case in:
+			in = false
+		}
+	}
+	if len(origins) != 1 {
+		t.Errorf("kratos.yml allowed_origins = %q, want exactly one entry", origins)
+	}
+
+	env := strings.Split(readEnvFile(t, "../../.env.kratos")["SERVE_PUBLIC_CORS_ALLOWED_ORIGINS"], ",")
+	for _, want := range []string{"http://127.0.0.1:5000", "http://localhost:5000"} {
+		if !slices.Contains(env, want) {
+			t.Errorf("SERVE_PUBLIC_CORS_ALLOWED_ORIGINS = %q, want it to include %q", env, want)
+		}
+	}
+}
