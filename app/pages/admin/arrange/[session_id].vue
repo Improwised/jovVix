@@ -14,6 +14,7 @@ import { useUserThatSubmittedAnswer } from "~/store/userSubmittedAnswer";
 import { storeToRefs } from "pinia";
 import { useSessionStore } from "~~/store/session";
 import { useUsersStore } from "~~/store/users";
+import { isConsentRequired } from "@/composables/apiError";
 const sessionStore = useSessionStore();
 const {
   setSession,
@@ -237,6 +238,12 @@ onMounted(async () => {
         );
       }
     } catch (error) {
+      // A returning guest who has not agreed to the current policy version
+      // (consent flow on) also keeps the name form: it shows the consent box,
+      // and submitting it creates the guest with consent.
+      if (isConsentRequired(error)) {
+        return;
+      }
       // Only a genuine 401 (no valid identity yet) keeps the name form. Any other
       // failure must surface instead of being mistaken for a brand-new guest.
       if (error?.statusCode !== 401 && error?.status !== 401) {

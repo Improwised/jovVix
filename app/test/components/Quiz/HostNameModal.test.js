@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   mockNuxtImport,
   mountSuspended,
@@ -6,6 +6,7 @@ import {
 } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import HostNameModal from "~/components/Quiz/HostNameModal.vue";
+import { createError } from "h3";
 import { useConsentConfig } from "../../../composables/consent";
 
 // Point the API at a relative path so registerEndpoint can answer the calls.
@@ -81,5 +82,23 @@ describe("HostNameModal consent (guest hosting a public quiz)", () => {
       name: "Vanshi",
       consent: true,
     });
+  });
+  it("loads the settings again on submit when they failed to load", async () => {
+    // The first load fails (API slow or down), so no box is shown yet.
+    configReply = () => {
+      throw createError({ statusCode: 503, statusMessage: "unavailable" });
+    };
+    const wrapper = await mountModal();
+    await typeName(wrapper);
+    expect(wrapper.find("#host-consent").exists()).toBe(false);
+
+    // On submit the settings load (flow on): the box appears, nothing is sent.
+    configReply = flowOn;
+    await wrapper.find("form").trigger("submit");
+    await vi.waitFor(async () => {
+      await flushPromises();
+      expect(wrapper.find("#host-consent").exists()).toBe(true);
+    });
+    expect(wrapper.emitted("submit")).toBeUndefined();
   });
 });

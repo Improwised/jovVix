@@ -48,7 +48,11 @@ registerEndpoint("/test-api/consents/status", () => {
 });
 
 const route = (path) => ({ path, fullPath: path });
-const signIn = (role) => useUsersStore().setUserData({ role });
+// A signed-in user: saved in the store, and the API agrees.
+const signIn = (role) => {
+  useUsersStore().setUserData({ role });
+  whoMock.role = role;
+};
 
 beforeEach(() => {
   navigateToMock.mockClear();
@@ -160,6 +164,27 @@ describe("consent gate middleware", () => {
     await consentMiddleware(route("/admin/quiz"));
     expect(whoMock.calls).toBe(0);
     expect(navigateToMock).not.toHaveBeenCalled();
+  });
+
+  it("does not trust a saved guest role from an earlier visit", async () => {
+    // The browser played as a guest, then the user signed in: the API knows
+    // better than the saved data.
+    signIn("guest-user");
+    whoMock.role = "admin-user"; // the API now says: registered user
+    await consentMiddleware(route("/admin/quiz"));
+    expect(whoMock.calls).toBe(1);
+    expect(navigateToMock).toHaveBeenCalledWith({
+      path: "/consent",
+      query: { next: "/admin/quiz" },
+    });
+  });
+
+  it("asks who is signed in only on the first check of an app load", async () => {
+    whoMock.role = "admin-user";
+    statusReply = () => ({ status: "success", data: { accepted: true } });
+    await consentMiddleware(route("/admin/quiz"));
+    await consentMiddleware(route("/admin/reports"));
+    expect(whoMock.calls).toBe(1);
   });
 
   it("never sends a guest found by the lookup to the consent page", async () => {

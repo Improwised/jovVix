@@ -16,7 +16,7 @@ func GetConsentCheckCommand(cfg config.AppConfig) cobra.Command {
 		Use:   "consent-check",
 		Short: "Validate consent-flow configuration",
 		Long: `Validates consent-flow settings and prints the current policy version.
-Exits with code 1 on configuration error.`,
+Exits with code 1 on a configuration error or when the database cannot be read.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := cfg.Consent.Validate(cfg.IsDevelopment); err != nil {
 				fmt.Fprintf(os.Stderr, "%s\n", err)
@@ -34,15 +34,13 @@ Exits with code 1 on configuration error.`,
 			// Connect to database and count unconsented accounts via the model.
 			goquDB, err := database.Connect(cfg.DB)
 			if err != nil {
-				fmt.Printf("  Cannot reach database: %s\n", err)
-				return nil
+				return fmt.Errorf("cannot reach database: %w", err)
 			}
 
 			model := models.InitConsentRecordModel(goquDB, nil)
 			missing, err := model.CountUnconsentedAccounts(cfg.Consent.PolicyVersion)
 			if err != nil {
-				fmt.Printf("  Cannot count accounts: %s\n", err)
-				return nil
+				return fmt.Errorf("cannot count accounts: %w", err)
 			}
 
 			fmt.Printf("  Accounts without consent for this version: %d\n", missing)

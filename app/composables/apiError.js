@@ -7,9 +7,12 @@ export const isConsentRequired = (error) =>
 
 // handleConsentRequired sends a registered user to the consent page and a
 // guest to the join page, where guests agree before joining.
-export const handleConsentRequired = () => {
+// Pass isRegistered when the page already asked the API who is signed in;
+// otherwise the saved user data decides (it can be empty or out of date).
+export const handleConsentRequired = (isRegistered) => {
   const { getUserData } = useUsersStore();
-  if (getUserData()?.role === "admin-user") {
+  const registered = isRegistered ?? getUserData()?.role === "admin-user";
+  if (registered) {
     navigateTo({
       path: "/consent",
       query: { next: useRoute().fullPath },

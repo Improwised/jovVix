@@ -53,6 +53,21 @@ describe("handleConsentRequired", () => {
     handleConsentRequired();
     expect(navigateToMock).toHaveBeenCalledWith("/join");
   });
+
+  it("trusts the role the page passes in over the saved user data", () => {
+    // Saved data is empty (cleared storage) but the page knows it is a
+    // registered user: go to the consent page, not back to /join.
+    handleConsentRequired(true);
+    expect(navigateToMock).toHaveBeenCalledWith({
+      path: "/consent",
+      query: { next: "/admin/quiz" },
+    });
+
+    navigateToMock.mockClear();
+    useUsersStore().setUserData({ role: "admin-user" });
+    handleConsentRequired(false);
+    expect(navigateToMock).toHaveBeenCalledWith("/join");
+  });
 });
 
 describe("readApiError with consent", () => {

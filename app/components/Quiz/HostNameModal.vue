@@ -34,7 +34,7 @@ useDialogFocus(card, visible);
 
 // Guests who host a public quiz tick the same consent box as on the join page
 // (only when the consent flow is on). With the flow off nothing changes.
-const consentConfig = ref({ enabled: false });
+const consentConfig = ref({ enabled: false, loaded: false });
 const consentTicked = ref(false);
 const consentMissing = computed(
   () => consentConfig.value.enabled && !consentTicked.value
@@ -55,8 +55,15 @@ const rerollAvatar = () => {
   avatarName.value = getRandomAvatarName();
 };
 
-const handleSubmit = () => {
+const handleSubmit = async () => {
   if (!canSubmit.value) return;
+  // The settings load in the background. If they have not loaded yet (slow
+  // network, or the call failed), try once more now: when the flow is on, the
+  // consent box then shows and must be ticked before the guest is created.
+  if (!consentConfig.value.loaded) {
+    consentConfig.value = await loadConsentConfig();
+    if (consentMissing.value) return;
+  }
   emits("submit", {
     name: trimmedName.value,
     avatarName: avatarName.value,

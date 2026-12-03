@@ -14,9 +14,10 @@ const isOpenPath = (path) =>
 // to the consent page. Does nothing when the consent flow is off.
 // Guests agree on the join page, so they are never sent here.
 //
-// Right after login the saved user data is still empty (the sidebar fills it a
-// moment later), so when it is empty we ask the API who is signed in, once per
-// app load, before deciding.
+// The saved user data can be empty (right after login, the sidebar fills it a
+// moment later) or out of date (a browser that played as a guest and then
+// signed in still has the guest role saved). So on the first check of each
+// app load we ask the API who is signed in before deciding.
 let userLookedUp = false;
 // Used by tests to start as a new app load.
 export const resetUserLookup = () => {
@@ -34,7 +35,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   }
 
   const { getUserData } = useUsersStore();
-  if (!getUserData() && !userLookedUp) {
+  if (!userLookedUp) {
     userLookedUp = true;
     await setUserDataStore();
   }

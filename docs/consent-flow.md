@@ -130,3 +130,6 @@ Release in this order, so that sign-up never fails partway:
 ## Known Limits
 
 - **No automatic deletion.** Withdrawing consent signs the user out and blocks the app until they agree again. Their account is **not** deleted automatically, and no screen promises a deletion date. Users can delete their account themselves from the consent page or the profile page.
+- **Change the version outside live quizzes.** With the flow on, every signed-in API call checks the user's latest consent row (one small database query). If `CONSENT_POLICY_VERSION` changes while a quiz is running, players' next calls, such as sending an answer, are refused until they agree again. So change it at a quiet time.
+- **Repeat clicks can add a second row.** Two "agree" calls at the very same moment (a double click or a retried request) can both save a `given` row. Both rows are true, so the history is still correct.
+- **Rows are kept after an account is deleted.** `consent_records` has no foreign key to `users` on purpose: the record of when consent was given or withdrawn is kept as proof, even after the account is gone.

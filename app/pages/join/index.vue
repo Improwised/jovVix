@@ -563,7 +563,7 @@ const join_quiz = async () => {
       }
       if (isRegisteredUser.value) {
         quickUserPending.value = false;
-        handleConsentRequired();
+        handleConsentRequired(true);
         return;
       }
       await giveConsent("gate");
