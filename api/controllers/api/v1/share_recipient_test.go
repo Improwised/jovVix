@@ -28,14 +28,15 @@ func (m *shareTestMailer) SendEmail(to, subject, body string) error { m.to = to;
 
 func TestShareQuizRecipient(t *testing.T) {
 	for _, tc := range []struct {
-		name, email  string
-		mailErr      error
-		dropUsers    bool
-		status, rows int
-		notified     bool
+		name, email, message string
+		mailErr              error
+		dropUsers            bool
+		status, rows         int
+		notified             bool
 	}{
-		{name: "unknown recipient", email: "missing@example.com", status: 400},
-		{name: "guest is not an account", email: "guest@example.com", status: 400},
+		{name: "unknown recipient", email: "missing@example.com", status: 400, message: "No jovVix account found for this email."},
+		{name: "guest is not an account", email: "guest@example.com", status: 400, message: "No jovVix account found for this email."},
+		{name: "cannot share with self", email: "OWNER@example.com", status: 400, message: "You already have access to this quiz. You can't share it with yourself."},
 		{name: "registered recipient", email: "USER@example.com", status: 200, rows: 1, notified: true},
 		{name: "notification failure", email: "user@example.com", mailErr: errors.New("smtp unavailable"), status: 200, rows: 1},
 		{name: "lookup failure", email: "user@example.com", dropUsers: true, status: 500},
@@ -106,7 +107,7 @@ func TestShareQuizRecipient(t *testing.T) {
 			} else if mailer.to != "" {
 				t.Fatalf("unexpected email to %q", mailer.to)
 			}
-			if tc.status == 400 && body.Data != "No jovVix account found for this email." {
+			if tc.status == 400 && body.Data != tc.message {
 				t.Fatalf("unexpected error: %v", body.Data)
 			}
 		})

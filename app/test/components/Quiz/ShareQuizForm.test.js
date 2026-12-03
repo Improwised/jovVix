@@ -3,6 +3,20 @@ import { describe, expect, it } from "vitest";
 import ShareQuizForm from "~~/components/Quiz/ShareQuizForm.vue";
 
 describe("ShareQuizForm", () => {
+  it("shows sharing progress and prevents another submission while pending", async () => {
+    const wrapper = await mountSuspended(ShareQuizForm, {
+      props: { formTitle: "Add People", pending: true },
+    });
+    expect(wrapper.get('button[type="submit"]').text()).toContain("Sharing...");
+    expect(wrapper.get('button[type="submit"]').element.disabled).toBe(true);
+    expect(wrapper.get('input[type="email"]').element.disabled).toBe(true);
+    expect(wrapper.get("select").element.disabled).toBe(true);
+    await wrapper.get("form").trigger("submit");
+    expect(wrapper.emitted("shareQuiz")).toBeUndefined();
+    await wrapper.setProps({ pending: false });
+    expect(wrapper.get('button[type="submit"]').element.disabled).toBe(false);
+    expect(wrapper.get('button[type="submit"]').text()).toContain("Share Quiz");
+  });
   it("keeps the recipient and permission after submitting", async () => {
     const wrapper = await mountSuspended(ShareQuizForm, {
       props: { formTitle: "Add People" },

@@ -31,6 +31,7 @@ const id = ref("");
 const email = ref("");
 const permission = ref("");
 const component = ref("");
+const sharing = ref(false);
 
 // Authorized users for this quiz — reactive to quizId so the modal works
 // from both the quiz-detail page and the per-quiz list cards.
@@ -103,6 +104,8 @@ const showEditForm = (idVal, emailVal, permissionVal) => {
 };
 
 const shareQuiz = async (emailVal, permissionVal) => {
+  if (sharing.value) return;
+  sharing.value = true;
   try {
     const response = await $fetch(
       `${url.apiUrl}/shared_quizzes/${props.quizId}`,
@@ -129,6 +132,8 @@ const shareQuiz = async (emailVal, permissionVal) => {
         (typeof error.data?.data === "string" && error.data.data) ||
         "Failed to share the quiz."
     );
+  } finally {
+    sharing.value = false;
   }
 };
 
@@ -243,6 +248,7 @@ const deleteUserPermission = async (idVal) => {
       <ShareQuizForm
         v-if="component === 'give-permission'"
         form-title="Add People"
+        :pending="sharing"
         @share-quiz="shareQuiz"
       />
 

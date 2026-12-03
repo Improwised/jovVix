@@ -90,6 +90,9 @@ func (sqctrl *SharedQuizzes) ShareQuiz(c *fiber.Ctx) error {
 		return utils.JSONFail(c, http.StatusBadRequest, utils.ValidatorErrorString(err))
 	}
 	sqctrl.logger.Debug("validate req success", zap.Any("shareQuizReq", shareQuizReq))
+	if strings.EqualFold(shareQuizReq.Email, user.Email) {
+		return utils.JSONFail(c, http.StatusBadRequest, "You already have access to this quiz. You can't share it with yourself.")
+	}
 
 	recipientEmail, err := sqctrl.userModel.GetEmailByAddress(shareQuizReq.Email)
 	if err == sql.ErrNoRows {
