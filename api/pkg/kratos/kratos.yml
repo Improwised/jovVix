@@ -6,9 +6,10 @@ serve:
     port: 4433
     cors:
       enabled: true
+      # Keep one entry: SERVE_PUBLIC_CORS_ALLOWED_ORIGINS replaces it. Kratos merges the env list by index,
+      # so a second entry could survive or duplicate. An empty list would allow every origin.
       allowed_origins:
         - http://127.0.0.1:5000
-        - http://localhost:5000
       allowed_methods:
         - POST
         - GET

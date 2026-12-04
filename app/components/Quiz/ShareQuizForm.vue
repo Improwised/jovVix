@@ -23,6 +23,10 @@ const props = defineProps({
     required: false,
     default: "",
   },
+  pending: {
+    type: Boolean,
+    default: false,
+  },
 });
 
 const emits = defineEmits(["shareQuiz", "updateUserPermission"]);
@@ -46,14 +50,12 @@ watch(
 );
 
 const handleSubmit = () => {
+  if (props.pending) return;
   if (props.id) {
     emits("updateUserPermission", props.id, email.value, permission.value);
   } else {
     emits("shareQuiz", email.value, permission.value);
   }
-
-  email.value = "";
-  permission.value = "";
 };
 </script>
 
@@ -81,8 +83,8 @@ const handleSubmit = () => {
         type="email"
         name="identifier"
         required
-        :disabled="props.id !== ''"
-        class="h-12 border-[3px] border-jv-ink bg-jv-white px-3 text-[15px] font-semibold text-jv-ink transition-shadow focus:shadow-brutal-sm disabled:cursor-not-allowed disabled:opacity-60"
+        :disabled="props.id !== '' || props.pending"
+        class="h-12 border-[3px] border-jv-ink bg-jv-white px-3 text-[15px] font-semibold text-jv-ink outline-none transition-shadow focus:shadow-brutal-sm disabled:cursor-not-allowed disabled:opacity-60"
       />
     </label>
 
@@ -96,7 +98,8 @@ const handleSubmit = () => {
       <select
         v-model="permission"
         required
-        class="h-12 border-[3px] border-jv-ink bg-jv-white px-3 text-[15px] font-semibold text-jv-ink transition-shadow focus:shadow-brutal-sm"
+        :disabled="props.pending"
+        class="h-12 border-[3px] border-jv-ink bg-jv-white px-3 text-[15px] font-semibold text-jv-ink outline-none transition-shadow focus:shadow-brutal-sm"
       >
         <option value="" disabled>Select permission level</option>
         <option value="read">Read</option>
@@ -108,10 +111,14 @@ const handleSubmit = () => {
     <!-- Submit -->
     <button
       type="submit"
-      class="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border-[2px] border-jv-ink bg-jv-coral px-5 font-body text-[15px] font-black text-white shadow-brutal-sm transition-transform hover:rotate-[1deg] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
+      :disabled="props.pending"
+      :aria-busy="props.pending"
+      class="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border-[2px] border-jv-ink bg-jv-coral px-5 font-body text-[15px] font-black text-white shadow-brutal-sm transition-transform hover:rotate-[1deg] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:cursor-wait disabled:opacity-70"
     >
       <Send class="size-4" :stroke-width="2.4" />
-      {{ props.id ? "Update Access" : "Share Quiz" }}
+      {{
+        props.pending ? "Sharing..." : props.id ? "Update Access" : "Share Quiz"
+      }}
     </button>
   </form>
 </template>

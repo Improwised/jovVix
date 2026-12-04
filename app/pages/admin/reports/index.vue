@@ -83,7 +83,7 @@
     <template v-else>
       <!-- State: Pending -->
       <ReportsListSkeleton
-        v-if="quizListPending"
+        v-if="quizListPending || quizListStatus === 'idle'"
         label="Loading quiz reports…"
       />
 
@@ -395,7 +395,12 @@ const {
   data: quizList,
   error: quizListError,
   pending: quizListPending,
+  status: quizListStatus,
+  execute: loadQuizReports,
 } = useFetch(`${apiUrl}/admin/reports/list`, {
+  lazy: true,
+  immediate: reportType.value === "quizzes",
+  watch: false,
   transform: (quizList) => {
     quizList.data.data = quizList.data?.data?.map((quiz) => {
       quiz.activated_from.Time = format(
@@ -420,7 +425,12 @@ const {
     date,
   },
 });
-useSessionExpiredRedirect(quizListError);
+watch([reportType, page, orderBy, order, name, date], ([type]) => {
+  if (type === "quizzes") loadQuizReports();
+});
+useSessionExpiredRedirect(
+  computed(() => (reportType.value === "quizzes" ? quizListError.value : null))
+);
 
 const quizEmptyState = computed(() => {
   if (quizList.value?.data?.count > 0) {

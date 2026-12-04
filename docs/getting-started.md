@@ -49,6 +49,8 @@ To run the services in the background, use `docker compose up --build -d`. Keep 
 
 Use Mailpit to open verification and password-recovery emails during local development. No external SMTP account is required for the Docker workflow.
 
+Only `web`, `api` and the Kratos public port (4433) listen on all host interfaces. The database, Redis, the Kratos admin API and Mailpit listen on `127.0.0.1`, so you reach them only from the machine that runs the stack.
+
 ### Stop the Docker stack
 
 ```bash

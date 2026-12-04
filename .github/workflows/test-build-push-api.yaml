@@ -17,6 +17,7 @@ on:
     paths:
       - "api/**"
       - ".github/workflows/test-build-push-api.yaml"
+      - "docker-compose.yaml"
       - "!**.md"
 
 jobs:
