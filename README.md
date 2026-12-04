@@ -188,64 +188,11 @@ If `docker compose up` fails with `address already in use` or `port is already a
 You can move 5432, 6379, 4434, 8025 and 1025 freely. If you move 5000, 3000 or 4433, also change that port in the URLs in the three env files.
 
 
-## Getting Started For local setup from source
+## Local development
 
-### Prerequisites
+For the complete prerequisites, Docker Compose workflow, source development workflow, environment files, service ports, verification steps, and troubleshooting, follow the [Getting Started guide](docs/getting-started.md).
 
-| Package | Version |
-| --- | --- |
-| [Node.js](https://nodejs.org/en/) | v24.0+ |
-| [Nuxt](https://nuxt.com/) | 4.x |
-| [Go](https://golang.org/) | v1.27+ |
-
-
-- jovVix is a fun and interactive platform where users can enjoy playing quizzes while admins have the ability to create engaging and diverse quizzes.
-
-
-## Installation steps
-
-> **Important:**
->  Ensure all the tools mentioned in the prerequisites are installed before proceeding.
-
-
-
-- First clone the repository using
-  git clone https://github.com/Improwised/jovVix.git
-
-
-
-- Navigate to the project directory:
-   cd jovVix
-
-
-
-- Then Copy environment files of both app and api folders  using:
-   cp api/.env.example api/.env
-   cp app/.env.example app/.env
-
-
-
-- Start backend services:
-  cd api
-  docker-compose up
-  go run app.go migrate up
-  go run app.go api
-
-
-
-> **Warning**
-> Install all tools and technologies we have mentioned above in prerequisites
-
-
-- Then Install frontend dependencies:
-  cd ../app
-  npm install
-
-- Afterwards run the frontend development server:
-  npm i
-  npm run dev
-
-- Then you have setup jovVix successfully in your local environment
+The detailed guide is the authoritative source for setup instructions and includes both Docker Compose and source-development workflows.
 
 
 - Designed to provide a fun and educational experience while ensuring smooth admin management, jovVix is the perfect solution for interactive quiz-based learning, competitions, or corporate events.
@@ -288,7 +235,7 @@ http://127.0.0.1:3000/api/v1/docs
 ## Developer
 
 ## Guide:
-If you're a developer looking to contribute or modify jovVix, here is a brief guide to get started: [Getting started](#getting-started-for-local-setup-from-source) OR, you could just `docker-compose up`
+If you're a developer looking to contribute or modify jovVix, follow the detailed [Getting Started guide](docs/getting-started.md) or the [Contributing guide](CONTRIBUTING.md). For the recommended full-stack setup, run `docker compose up --build` from the repository root.
 
 ### Code Structure Overview:
 
