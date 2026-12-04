@@ -194,4 +194,11 @@ describe("CsvImportModal", () => {
     await settle();
     expect(importButton().attributes("disabled")).toBeUndefined();
   });
+
+  // display:none drops the input from the tab order; sr-only keeps it reachable by keyboard.
+  it("keeps the file input reachable by keyboard", () => {
+    const input = mountModal().find('input[type="file"]');
+    expect(input.classes()).not.toContain("hidden");
+    expect(input.classes()).toContain("sr-only");
+  });
 });
