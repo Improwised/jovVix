@@ -8,13 +8,14 @@ jovVix includes an optional consent flow that helps you meet consent requirement
 
 When `CONSENT_FLOW=enable`:
 
-| Where              | What the user sees                                                                                                                                                    |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sign-up page       | An unticked box: "I have read and agree to the Terms of Use and the Privacy Policy." The Sign Up button stays disabled until it is ticked.                            |
-| Join page (guests) | An unticked box above **Enter Lobby**. The button stays disabled until it is ticked. Registered users do not see it.                                                  |
-| Any app page       | Registered users who have not agreed to the current version are taken to the consent page (`/consent`). From there they can agree, sign out, or delete their account. |
-| Profile page       | A **Privacy & consent** section shows the agreed version and has a **Withdraw Consent** button. Withdrawing signs the user out.                                       |
-| Footer             | Terms of Use and Privacy Policy links.                                                                                                                                |
+| Where                  | What the user sees                                                                                                                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign-up page           | An unticked box: "I have read and agree to the Terms of Use and the Privacy Policy." The Sign Up button stays disabled until it is ticked.                                            |
+| Join page (guests)     | An unticked box above **Enter Lobby**. The button stays disabled until it is ticked. Registered users do not see it.                                                                  |
+| Host name box (guests) | When a guest picks **Host Live** or **Play solo** on a public quiz, the name box shows the same unticked box. **Start Hosting** (or **Play solo**) stays disabled until it is ticked. |
+| Any app page           | Registered users who have not agreed to the current version are taken to the consent page (`/consent`). From there they can agree, sign out, or delete their account.                 |
+| Profile page           | A **Privacy & consent** section shows the agreed version and has a **Withdraw Consent** button. Withdrawing signs the user out.                                                       |
+| Footer                 | Terms of Use and Privacy Policy links.                                                                                                                                                |
 
 The server also enforces consent, so the browser alone cannot skip it:
 
@@ -29,15 +30,14 @@ The server also enforces consent, so the browser alone cannot skip it:
 
 All settings live in `api/.env`. The defaults are in `api/.env.example`.
 
-| Key                           | Default   | Meaning                                                                                                            |
-| ----------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------ |
-| `CONSENT_FLOW`                | `disable` | `enable` turns the flow on. Any other value means off.                                                             |
-| `PRIVACY_POLICY_URL`          | _empty_   | Link to your Privacy Policy. Required when enabled.                                                                |
-| `TERMS_URL`                   | _empty_   | Link to your Terms of Use. Required when enabled.                                                                  |
-| `CONSENT_POLICY_VERSION`      | `1`       | The current policy version, at most 50 characters. Users must agree to this exact version.                         |
-| `CONSENT_SIGNUP_TEXT`         | _empty_   | Optional sentence for the sign-up box. Empty means the built-in sentence.                                          |
-| `CONSENT_JOIN_TEXT`           | _empty_   | Optional sentence for the join box. Empty means the built-in sentence.                                             |
-| `CONSENT_WITHDRAW_GRACE_DAYS` | `30`      | Kept for a future deletion job. It has no effect yet (see [Known Limits](#known-limits)). It must not be negative. |
+| Key                      | Default   | Meaning                                                                                    |
+| ------------------------ | --------- | ------------------------------------------------------------------------------------------ |
+| `CONSENT_FLOW`           | `disable` | `enable` turns the flow on. Any other value means off.                                     |
+| `PRIVACY_POLICY_URL`     | _empty_   | Link to your Privacy Policy. Required when enabled.                                        |
+| `TERMS_URL`              | _empty_   | Link to your Terms of Use. Required when enabled.                                          |
+| `CONSENT_POLICY_VERSION` | `1`       | The current policy version, at most 50 characters. Users must agree to this exact version. |
+| `CONSENT_SIGNUP_TEXT`    | _empty_   | Optional sentence for the sign-up box. Empty means the built-in sentence.                  |
+| `CONSENT_JOIN_TEXT`      | _empty_   | Optional sentence for the join box. Empty means the built-in sentence.                     |
 
 In the two text settings, write `{terms}` and `{privacy}` where the links should appear. For example:
 
@@ -71,7 +71,7 @@ Follow these steps in order:
    ```bash
    go run app.go consent-check
    ```
-   On success it prints the policy version and how many accounts have not yet agreed to it. On a bad setting it prints the key and exits with code 1.
+   On success it prints the policy version and how many registered accounts have not yet agreed to it. Guests are not counted: they agree again the next time they join. On a bad setting it prints the key and exits with code 1.
 5. **Restart** the API (`go run app.go api`), then the web app.
 
 Existing users are taken to the consent page (`/consent`) the next time they open jovVix.
@@ -101,6 +101,15 @@ Each agreement or withdrawal adds one row to `consent_records`:
 | `channel`        | `signup` / `join` / `gate` / `settings` | Where it happened              |
 | `created_at`     | `2026-11-18 10:15:00+05:30`             | When it happened               |
 
+Which screen saves which `channel`:
+
+| Channel    | Saved when                                                                                                                       |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `signup`   | A user signs up with the box ticked.                                                                                             |
+| `join`     | A new guest is created with the box ticked: on the join page, or in the host name box (Host Live / Play solo).                   |
+| `gate`     | A registered user agrees on the consent page (`/consent`), or a returning guest ticks the join box again after a version change. |
+| `settings` | A user presses **Withdraw Consent** on the profile page (`withdrawn`).                                                           |
+
 Rows are only ever added, never edited, so the table is a full history. The newest row for a user decides whether they have consent. No IP address or browser data is stored.
 
 You can view the history with:
@@ -119,13 +128,15 @@ jovVix then behaves as it did before the flow existed. The `consent_records` tab
 
 ## Releasing to Production
 
-Release in this order, so that sign-up never fails partway:
+Release in this order. Every part must be live before the flow is switched on:
 
 1. Deploy the Kratos schema with `consent_version`, then restart Kratos.
 2. Deploy the API with `CONSENT_FLOW=disable`, then run `migrate up`.
 3. Set the consent keys and run `consent-check`.
-4. Switch to `CONSENT_FLOW=enable` at a quiet time (users are asked to agree straight away), then restart the API.
-5. Deploy the web app.
+4. Deploy the web app. While the flow is off it behaves exactly as before.
+5. Switch to `CONSENT_FLOW=enable` at a quiet time (users are asked to agree straight away), then restart the API.
+
+Do not switch the flow on before the new web app is live. The old web app does not send consent, so while the flow is on every guest join and guest host would fail with `consent_required`, and new sign-ups would be saved without a consent record.
 
 ## Known Limits
 

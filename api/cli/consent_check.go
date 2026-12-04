@@ -43,7 +43,7 @@ Exits with code 1 on a configuration error or when the database cannot be read.`
 				return fmt.Errorf("cannot count accounts: %w", err)
 			}
 
-			fmt.Printf("  Accounts without consent for this version: %d\n", missing)
+			fmt.Printf("  Registered accounts without consent for this version: %d\n", missing)
 			return nil
 		},
 	}

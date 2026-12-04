@@ -668,13 +668,12 @@ type ResponseConsentConfig struct {
 	Body struct {
 		Status string `json:"status"`
 		Data   struct {
-			Enabled           bool   `json:"enabled"`
-			PrivacyURL        string `json:"privacy_url,omitempty"`
-			TermsURL          string `json:"terms_url,omitempty"`
-			Version           string `json:"version,omitempty"`
-			SignupText        string `json:"signup_text,omitempty"`
-			JoinText          string `json:"join_text,omitempty"`
-			WithdrawGraceDays int    `json:"withdraw_grace_days,omitempty"`
+			Enabled    bool   `json:"enabled"`
+			PrivacyURL string `json:"privacy_url,omitempty"`
+			TermsURL   string `json:"terms_url,omitempty"`
+			Version    string `json:"version,omitempty"`
+			SignupText string `json:"signup_text,omitempty"`
+			JoinText   string `json:"join_text,omitempty"`
 		} `json:"data"`
 	} `json:"body"`
 }
@@ -689,7 +688,6 @@ type ResponseConsentStatus struct {
 			HasPrevious    bool   `json:"has_previous"`
 			CurrentVersion string `json:"current_version"`
 			WithdrawnAt    string `json:"withdrawn_at,omitempty"`
-			DeleteOn       string `json:"delete_on,omitempty"`
 		} `json:"data"`
 	} `json:"body"`
 }

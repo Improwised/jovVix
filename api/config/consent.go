@@ -8,13 +8,12 @@ import (
 
 // ConsentConfig holds all consent-flow settings.
 type ConsentConfig struct {
-	Flow              string `envconfig:"CONSENT_FLOW" default:"disable"`
-	PrivacyPolicyURL  string `envconfig:"PRIVACY_POLICY_URL"`
-	TermsURL          string `envconfig:"TERMS_URL"`
-	PolicyVersion     string `envconfig:"CONSENT_POLICY_VERSION" default:"1"`
-	SignupText        string `envconfig:"CONSENT_SIGNUP_TEXT"`
-	JoinText          string `envconfig:"CONSENT_JOIN_TEXT"`
-	WithdrawGraceDays int    `envconfig:"CONSENT_WITHDRAW_GRACE_DAYS" default:"30"`
+	Flow             string `envconfig:"CONSENT_FLOW" default:"disable"`
+	PrivacyPolicyURL string `envconfig:"PRIVACY_POLICY_URL"`
+	TermsURL         string `envconfig:"TERMS_URL"`
+	PolicyVersion    string `envconfig:"CONSENT_POLICY_VERSION" default:"1"`
+	SignupText       string `envconfig:"CONSENT_SIGNUP_TEXT"`
+	JoinText         string `envconfig:"CONSENT_JOIN_TEXT"`
 }
 
 // Enabled returns true only when CONSENT_FLOW equals "enable" (case-insensitive).
@@ -26,7 +25,6 @@ func (c ConsentConfig) Enabled() bool {
 // Both URLs must be non-empty with a non-empty host, start with http:// or https://,
 // and use https:// when the app is not running locally.
 // PolicyVersion must be at most 50 characters.
-// WithdrawGraceDays must not be negative.
 func (c ConsentConfig) Validate(isDevelopment bool) error {
 	if !c.Enabled() {
 		return nil
@@ -51,10 +49,6 @@ func (c ConsentConfig) Validate(isDevelopment bool) error {
 	}
 	if len(c.PolicyVersion) > 50 {
 		return fmt.Errorf("CONSENT_POLICY_VERSION must be at most 50 characters")
-	}
-
-	if c.WithdrawGraceDays < 0 {
-		return fmt.Errorf("CONSENT_WITHDRAW_GRACE_DAYS must not be negative")
 	}
 
 	if err := validateConsentText(c.SignupText); err != nil {

@@ -65,9 +65,10 @@ func (m *ConsentRecordModel) LatestRecord(userID, purpose string) (*ConsentRecor
 	return &record, nil
 }
 
-// CountUnconsentedAccounts returns the number of users whose newest consent row
-// (by created_at DESC, id DESC) is NOT 'given' for the given policy_version.
-// This includes both registered users and guests (both have a users row).
+// CountUnconsentedAccounts returns the number of registered users (with a Kratos
+// account) whose newest consent row (by created_at DESC, id DESC) is NOT 'given'
+// for the given policy_version. Guests are not counted: they agree again the next
+// time they join, and old guests may never come back.
 func (m *ConsentRecordModel) CountUnconsentedAccounts(policyVersion string) (int, error) {
 	// Subquery: for each user, find the id of their newest consent_records row.
 	// Then check whether that row has action='given' and policy_version matches.
@@ -81,7 +82,10 @@ func (m *ConsentRecordModel) CountUnconsentedAccounts(policyVersion string) (int
 	var count int
 	_, err := m.db.From(goqu.T("users").As("u")).
 		Select(goqu.L("COUNT(*)").As("count")).
-		Where(goqu.L("NOT EXISTS (SELECT 1 FROM consent_records cr WHERE cr.user_id = u.id AND cr.id = (?) AND cr.action = 'given' AND cr.policy_version = ?)", subQ, policyVersion)).
+		Where(
+			goqu.I("u.kratos_id").IsNotNull(),
+			goqu.L("NOT EXISTS (SELECT 1 FROM consent_records cr WHERE cr.user_id = u.id AND cr.id = (?) AND cr.action = 'given' AND cr.policy_version = ?)", subQ, policyVersion),
+		).
 		ScanVal(&count)
 	if err != nil {
 		return 0, err

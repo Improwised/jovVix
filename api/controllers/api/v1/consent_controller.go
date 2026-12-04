@@ -40,13 +40,13 @@ func NewConsentController(goqu *goqu.Database, logger *zap.Logger, config config
 //
 // Get consent configuration.
 //
-//		Consumes:
-//		- application/json
+//	Consumes:
+//	- application/json
 //
-//		Schemes: http, https
+//	Schemes: http, https
 //
-//		Responses:
-//		  200: ResponseConsentConfig
+//	Responses:
+//	  200: ResponseConsentConfig
 func (ctrl *ConsentController) GetConsentConfig(c *fiber.Ctx) error {
 	if !ctrl.config.Consent.Enabled() {
 		return utils.JSONSuccess(c, http.StatusOK, map[string]any{
@@ -55,13 +55,12 @@ func (ctrl *ConsentController) GetConsentConfig(c *fiber.Ctx) error {
 	}
 
 	return utils.JSONSuccess(c, http.StatusOK, map[string]any{
-		"enabled":             true,
-		"privacy_url":         ctrl.config.Consent.PrivacyPolicyURL,
-		"terms_url":           ctrl.config.Consent.TermsURL,
-		"version":             ctrl.config.Consent.PolicyVersion,
-		"signup_text":         ctrl.config.Consent.SignupText,
-		"join_text":           ctrl.config.Consent.JoinText,
-		"withdraw_grace_days": ctrl.config.Consent.WithdrawGraceDays,
+		"enabled":     true,
+		"privacy_url": ctrl.config.Consent.PrivacyPolicyURL,
+		"terms_url":   ctrl.config.Consent.TermsURL,
+		"version":     ctrl.config.Consent.PolicyVersion,
+		"signup_text": ctrl.config.Consent.SignupText,
+		"join_text":   ctrl.config.Consent.JoinText,
 	})
 }
 
@@ -71,15 +70,15 @@ func (ctrl *ConsentController) GetConsentConfig(c *fiber.Ctx) error {
 //
 // Get consent status for the current user.
 //
-//		Consumes:
-//		- application/json
+//	Consumes:
+//	- application/json
 //
-//		Schemes: http, https
+//	Schemes: http, https
 //
-//		Responses:
-//		  200: ResponseConsentStatus
-//		  401: GenericResFailConflict
-//		  404: GenericResFailNotFound
+//	Responses:
+//	  200: ResponseConsentStatus
+//	  401: GenericResFailConflict
+//	  404: GenericResFailNotFound
 func (ctrl *ConsentController) GetConsentStatus(c *fiber.Ctx) error {
 	userID, ok := c.Locals(constants.ContextUid).(string)
 	if !ok || userID == "" {
@@ -97,7 +96,6 @@ func (ctrl *ConsentController) GetConsentStatus(c *fiber.Ctx) error {
 		"has_previous":    false,
 		"current_version": ctrl.config.Consent.PolicyVersion,
 		"withdrawn_at":    nil,
-		"delete_on":       nil,
 	}
 
 	if record != nil {
@@ -120,14 +118,14 @@ func (ctrl *ConsentController) GetConsentStatus(c *fiber.Ctx) error {
 //
 // Record consent for the current user.
 //
-//		Consumes:
-//		- application/json
+//	Consumes:
+//	- application/json
 //
-//		Schemes: http, https
+//	Schemes: http, https
 //
-//		Responses:
-//		  200: ResponseOkWithMessage
-//		  400: GenericResFailBadRequest
+//	Responses:
+//	  200: ResponseOkWithMessage
+//	  400: GenericResFailBadRequest
 func (ctrl *ConsentController) GiveConsent(c *fiber.Ctx) error {
 	var body struct {
 		Channel string `json:"channel"`
@@ -174,14 +172,14 @@ func (ctrl *ConsentController) GiveConsent(c *fiber.Ctx) error {
 //
 // Withdraw consent for the current user.
 //
-//		Consumes:
-//		- application/json
+//	Consumes:
+//	- application/json
 //
-//		Schemes: http, https
+//	Schemes: http, https
 //
-//		Responses:
-//		  200: ResponseOkWithMessage
-//		  500: GenericResError
+//	Responses:
+//	  200: ResponseOkWithMessage
+//	  500: GenericResError
 func (ctrl *ConsentController) WithdrawConsent(c *fiber.Ctx) error {
 	userID, ok := c.Locals(constants.ContextUid).(string)
 	if !ok || userID == "" {

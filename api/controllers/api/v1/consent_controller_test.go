@@ -37,7 +37,8 @@ func newTestDB(t *testing.T) *goqu.Database {
 		password    text,
 		roles       text NOT NULL DEFAULT 'user',
 		username    text NOT NULL UNIQUE,
-		img_key     text NOT NULL DEFAULT ''
+		img_key     text NOT NULL DEFAULT '',
+		kratos_id   text
 	)`)
 	require.NoError(t, err)
 	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS consent_records (
@@ -178,7 +179,6 @@ func newTestApp(t *testing.T, db *goqu.Database, flowEnabled bool) (*fiber.App, 
 		cfg.Consent.PolicyVersion = "1"
 		cfg.Consent.PrivacyPolicyURL = "https://example.com/privacy"
 		cfg.Consent.TermsURL = "https://example.com/terms"
-		cfg.Consent.WithdrawGraceDays = 30
 	} else {
 		cfg.Consent.Flow = "disable"
 	}
@@ -376,6 +376,38 @@ func TestGiveConsentRepeatSafe(t *testing.T) {
 	// CountUnconsentedAccounts counts users whose newest row is NOT given for this version.
 	// Since this user's newest IS given, they should NOT be counted, so count should be 0.
 	require.Equal(t, 0, count)
+}
+
+// consent-check counts only registered users (with a Kratos account).
+// Guests agree again the next time they join, so they are left out.
+func TestCountUnconsentedAccountsSkipsGuests(t *testing.T) {
+	db := newTestDB(t)
+	addUser := func(id, kratosID string) {
+		rec := goqu.Record{"id": id, "username": id}
+		if kratosID != "" {
+			rec["kratos_id"] = kratosID
+		}
+		_, err := db.Insert("users").Rows(rec).Executor().Exec()
+		require.NoError(t, err)
+	}
+	registeredOld := xid.New().String()
+	registeredNew := xid.New().String()
+	registeredNone := xid.New().String()
+	guestOld := xid.New().String()
+	addUser(registeredOld, "kratos-old")
+	addUser(registeredNew, "kratos-new")
+	addUser(registeredNone, "kratos-none")
+	addUser(guestOld, "")
+	insertConsentRow(t, db, registeredOld, "terms_and_privacy", "1", "given", "signup")
+	insertConsentRow(t, db, registeredNew, "terms_and_privacy", "2", "given", "gate")
+	insertConsentRow(t, db, guestOld, "terms_and_privacy", "1", "given", "join")
+
+	model := models.InitConsentRecordModel(db, zap.NewNop())
+	count, err := model.CountUnconsentedAccounts("2")
+	require.NoError(t, err)
+	// registeredOld (agreed to v1) and registeredNone (no row) are counted;
+	// registeredNew agreed to v2, and the guest is never counted.
+	require.Equal(t, 2, count)
 }
 
 // ---------- Guest creation with consent tests ----------

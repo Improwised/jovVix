@@ -142,7 +142,7 @@ func (ctrl *UserController) CreateGuestUser(c *fiber.Ctx) error {
 	if ctrl.config.Consent.Enabled() {
 		consent := c.Query("consent")
 		if consent != "true" {
-			return utils.JSONError(c, http.StatusBadRequest, "consent_required")
+			return utils.JSONError(c, http.StatusBadRequest, constants.ErrConsentRequired)
 		}
 	}
 

@@ -247,6 +247,13 @@
               @click="handleWithdrawConsent"
             />
           </div>
+          <UtilsConfirmModal
+            v-if="withdrawConfirmOpen"
+            modal-title="Withdraw your consent?"
+            modal-message="You will be signed out and will need to agree again to use jovVix."
+            model-positive-message="Withdraw"
+            @confirm-message="confirmWithdrawConsent"
+          />
         </section>
 
         <section class="jv-border-rough bg-jv-white shadow-brutal-lg">
@@ -522,11 +529,17 @@ const loadConsent = async () => {
   }
 };
 
-const handleWithdrawConsent = async () => {
-  const isconfirm = confirm(
-    "Withdraw your consent? You will be signed out and will need to agree again to use jovVix."
-  );
-  if (!isconfirm) {
+// The app's own confirm pop-up, like the rest of the app. The browser's
+// confirm() can be switched off by the user, which would block withdrawing.
+const withdrawConfirmOpen = ref(false);
+
+const handleWithdrawConsent = () => {
+  withdrawConfirmOpen.value = true;
+};
+
+const confirmWithdrawConsent = async (confirmed) => {
+  withdrawConfirmOpen.value = false;
+  if (!confirmed) {
     return;
   }
   try {

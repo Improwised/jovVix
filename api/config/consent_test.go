@@ -148,18 +148,6 @@ func TestConsentConfig_Validate_On(t *testing.T) {
 			wantErr:       true,
 		},
 		{
-			name: "negative grace days",
-			config: ConsentConfig{
-				Flow:              "enable",
-				PrivacyPolicyURL:  "http://example.com/privacy",
-				TermsURL:          "http://example.com/terms",
-				PolicyVersion:     "1",
-				WithdrawGraceDays: -1,
-			},
-			isDevelopment: true,
-			wantErr:       true,
-		},
-		{
 			name: "invalid scheme",
 			config: ConsentConfig{
 				Flow:             "enable",

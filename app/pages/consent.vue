@@ -104,8 +104,12 @@ async function agree() {
   }
 }
 
-async function deleteAccount() {
-  if (!confirm("Delete your account? This cannot be undone.")) {
+// The app's own confirm pop-up, like the rest of the app.
+const deleteConfirmOpen = ref(false);
+
+async function confirmDeleteAccount(confirmed) {
+  deleteConfirmOpen.value = false;
+  if (!confirmed) {
     return;
   }
   try {
@@ -185,11 +189,18 @@ async function deleteAccount() {
             <button
               type="button"
               class="text-jv-accent-red underline underline-offset-4 font-semibold"
-              @click="deleteAccount"
+              @click="deleteConfirmOpen = true"
             >
               Delete my account
             </button>
           </div>
+          <UtilsConfirmModal
+            v-if="deleteConfirmOpen"
+            modal-title="Delete your account?"
+            modal-message="This cannot be undone."
+            model-positive-message="Delete"
+            @confirm-message="confirmDeleteAccount"
+          />
         </div>
       </template>
     </div>

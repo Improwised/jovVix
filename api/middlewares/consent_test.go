@@ -119,11 +119,10 @@ func newTestApp(t *testing.T, flowEnabled bool) *testApp {
 	}
 	if flowEnabled {
 		cfg.Consent = config.ConsentConfig{
-			Flow:              "enable",
-			PrivacyPolicyURL:  "https://example.com/privacy",
-			TermsURL:          "https://example.com/terms",
-			PolicyVersion:     "1",
-			WithdrawGraceDays: 30,
+			Flow:             "enable",
+			PrivacyPolicyURL: "https://example.com/privacy",
+			TermsURL:         "https://example.com/terms",
+			PolicyVersion:    "1",
 		}
 	}
 

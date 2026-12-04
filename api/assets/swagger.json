@@ -2441,11 +2441,6 @@
               "version": {
                 "type": "string",
                 "x-go-name": "Version"
-              },
-              "withdraw_grace_days": {
-                "type": "integer",
-                "format": "int64",
-                "x-go-name": "WithdrawGraceDays"
               }
             },
             "x-go-name": "Data"
@@ -2472,10 +2467,6 @@
               "current_version": {
                 "type": "string",
                 "x-go-name": "CurrentVersion"
-              },
-              "delete_on": {
-                "type": "string",
-                "x-go-name": "DeleteOn"
               },
               "has_previous": {
                 "type": "boolean",
