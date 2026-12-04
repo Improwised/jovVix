@@ -154,12 +154,15 @@ func (model *UserModel) insertUserWithConsent(userRow goqu.Record, userID, conse
 	return nil
 }
 
+// InsertUser creates a guest user row and returns it with its new ID.
 func (model *UserModel) InsertUser(user User) (User, error) {
 	user.ID = xid.New().String()
 	_, err := model.db.Insert(UserTable).Rows(guestUserRecord(user)).Executor().Exec()
 	return user, err
 }
 
+// InsertKratosUser creates the users row for a Kratos sign-up. It does nothing
+// if a row with this Kratos ID already exists.
 func (model *UserModel) InsertKratosUser(user User) error {
 	exists, err := model.kratosUserExists(user.KratosID)
 	if err != nil || exists {
