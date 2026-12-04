@@ -85,7 +85,7 @@ func (ctrl *ConsentController) GetConsentStatus(c *fiber.Ctx) error {
 		return utils.JSONError(c, http.StatusNotFound, "user not found")
 	}
 
-	record, err := ctrl.consentModel.LatestRecord(userID, "terms_and_privacy")
+	record, err := ctrl.consentModel.LatestRecord(userID, constants.ConsentPurposeTermsAndPrivacy)
 	if err != nil {
 		ctrl.logger.Error("error fetching latest consent record", zap.Error(err))
 		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrGetUser)
@@ -100,10 +100,10 @@ func (ctrl *ConsentController) GetConsentStatus(c *fiber.Ctx) error {
 
 	if record != nil {
 		resp["has_previous"] = true
-		if record.Action == "given" && record.PolicyVersion == ctrl.config.Consent.PolicyVersion {
+		if record.Action == constants.ConsentActionGiven && record.PolicyVersion == ctrl.config.Consent.PolicyVersion {
 			resp["accepted"] = true
 		}
-		if record.Action == "withdrawn" {
+		if record.Action == constants.ConsentActionWithdrawn {
 			resp["withdrawn_at"] = record.CreatedAt
 		}
 	}
@@ -134,7 +134,7 @@ func (ctrl *ConsentController) GiveConsent(c *fiber.Ctx) error {
 		return utils.JSONFail(c, http.StatusBadRequest, "invalid request body")
 	}
 
-	if body.Channel != "gate" && body.Channel != "settings" {
+	if body.Channel != constants.ConsentChannelGate && body.Channel != constants.ConsentChannelSettings {
 		return utils.JSONError(c, http.StatusBadRequest, "channel must be 'gate' or 'settings'")
 	}
 
@@ -146,16 +146,16 @@ func (ctrl *ConsentController) GiveConsent(c *fiber.Ctx) error {
 	version := ctrl.config.Consent.PolicyVersion
 
 	// Repeat-safe: check if already given for this version.
-	latest, err := ctrl.consentModel.LatestRecord(userID, "terms_and_privacy")
+	latest, err := ctrl.consentModel.LatestRecord(userID, constants.ConsentPurposeTermsAndPrivacy)
 	if err != nil {
 		ctrl.logger.Error("error checking latest consent record", zap.Error(err))
 		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrGetUser)
 	}
-	if latest != nil && latest.Action == "given" && latest.PolicyVersion == version {
+	if latest != nil && latest.Action == constants.ConsentActionGiven && latest.PolicyVersion == version {
 		return utils.JSONSuccess(c, http.StatusOK, map[string]any{"status": "already_given"})
 	}
 
-	_, err = ctrl.consentModel.InsertRecord(userID, "terms_and_privacy", version, "given", body.Channel)
+	_, err = ctrl.consentModel.InsertRecord(userID, constants.ConsentPurposeTermsAndPrivacy, version, constants.ConsentActionGiven, body.Channel)
 	if err != nil {
 		ctrl.logger.Error("error inserting consent record", zap.Error(err))
 		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrGetUser)
@@ -189,16 +189,16 @@ func (ctrl *ConsentController) WithdrawConsent(c *fiber.Ctx) error {
 	version := ctrl.config.Consent.PolicyVersion
 
 	// Repeat-safe: check if already withdrawn for this version.
-	latest, err := ctrl.consentModel.LatestRecord(userID, "terms_and_privacy")
+	latest, err := ctrl.consentModel.LatestRecord(userID, constants.ConsentPurposeTermsAndPrivacy)
 	if err != nil {
 		ctrl.logger.Error("error checking latest consent record", zap.Error(err))
 		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrGetUser)
 	}
-	if latest != nil && latest.Action == "withdrawn" && latest.PolicyVersion == version {
+	if latest != nil && latest.Action == constants.ConsentActionWithdrawn && latest.PolicyVersion == version {
 		return utils.JSONSuccess(c, http.StatusOK, map[string]any{"status": "already_withdrawn"})
 	}
 
-	_, err = ctrl.consentModel.InsertRecord(userID, "terms_and_privacy", version, "withdrawn", "settings")
+	_, err = ctrl.consentModel.InsertRecord(userID, constants.ConsentPurposeTermsAndPrivacy, version, constants.ConsentActionWithdrawn, constants.ConsentChannelSettings)
 	if err != nil {
 		ctrl.logger.Error("error inserting consent record", zap.Error(err))
 		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrGetUser)

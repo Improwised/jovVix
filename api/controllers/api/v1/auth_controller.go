@@ -107,7 +107,7 @@ func (ctrl *AuthController) DoKratosAuth(c *fiber.Ctx) error {
 	insertKratosFn := ctrl.userModel.InsertKratosUser
 	if ctrl.config.Consent.Enabled() && kratosUser.Identity.Traits.ConsentVersion == ctrl.config.Consent.PolicyVersion {
 		insertKratosFn = func(user models.User) error {
-			return ctrl.userModel.InsertKratosUserWithConsent(user, ctrl.config.Consent.PolicyVersion, "signup")
+			return ctrl.userModel.InsertKratosUserWithConsent(user, ctrl.config.Consent.PolicyVersion, constants.ConsentChannelSignup)
 		}
 	}
 

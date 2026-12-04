@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"strings"
 
+	"github.com/Improwised/jovvix/api/constants"
 	goqu "github.com/doug-martin/goqu/v9"
 	"github.com/rs/xid"
 	"go.uber.org/zap"
@@ -143,7 +144,7 @@ func (model *UserModel) insertUserWithConsent(userRow goqu.Record, userID, conse
 	if _, err = tx.Insert(UserTable).Rows(userRow).Executor().Exec(); err != nil {
 		return err
 	}
-	if _, err = tx.Insert(ConsentRecordsTable).Rows(consentRow(userID, consentVersion, "given", channel)).Executor().Exec(); err != nil {
+	if _, err = tx.Insert(ConsentRecordsTable).Rows(consentRow(userID, consentVersion, constants.ConsentActionGiven, channel)).Executor().Exec(); err != nil {
 		return err
 	}
 	if err = tx.Commit(); err != nil {

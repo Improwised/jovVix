@@ -156,7 +156,7 @@ func (ctrl *UserController) CreateGuestUser(c *fiber.Ctx) error {
 	// Choose insert function based on consent flow state.
 	insertFn := func(u models.User) (models.User, error) {
 		if ctrl.config.Consent.Enabled() {
-			return ctrl.userModel.InsertUserWithConsent(u, ctrl.config.Consent.PolicyVersion, "join")
+			return ctrl.userModel.InsertUserWithConsent(u, ctrl.config.Consent.PolicyVersion, constants.ConsentChannelJoin)
 		}
 		return ctrl.userModel.InsertUser(u)
 	}

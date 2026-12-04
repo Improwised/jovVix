@@ -1,6 +1,7 @@
 package models
 
 import (
+	"github.com/Improwised/jovvix/api/constants"
 	"github.com/doug-martin/goqu/v9"
 	"go.uber.org/zap"
 )
@@ -47,11 +48,11 @@ func (m *ConsentRecordModel) HasCurrentConsent(userID, version string) (bool, er
 	if m.cache.agreed(userID, version) {
 		return true, nil
 	}
-	record, err := m.LatestRecord(userID, consentPurpose)
+	record, err := m.LatestRecord(userID, constants.ConsentPurposeTermsAndPrivacy)
 	if err != nil {
 		return false, err
 	}
-	if record == nil || record.Action != "given" || record.PolicyVersion != version {
+	if record == nil || record.Action != constants.ConsentActionGiven || record.PolicyVersion != version {
 		return false, nil
 	}
 	m.cache.remember(userID, version)
@@ -87,7 +88,7 @@ func (m *ConsentRecordModel) CountUnconsentedAccounts(policyVersion string) (int
 	subQ := m.db.From(ConsentRecordsTable).
 		Select(goqu.L("cr2.id")).
 		From(goqu.T("consent_records").As("cr2")).
-		Where(goqu.Ex{"cr2.user_id": goqu.I("u.id"), "cr2.purpose": "terms_and_privacy"}).
+		Where(goqu.Ex{"cr2.user_id": goqu.I("u.id"), "cr2.purpose": constants.ConsentPurposeTermsAndPrivacy}).
 		Order(goqu.I("cr2.created_at").Desc(), goqu.I("cr2.id").Desc()).
 		Limit(1)
 
@@ -96,7 +97,7 @@ func (m *ConsentRecordModel) CountUnconsentedAccounts(policyVersion string) (int
 		Select(goqu.L("COUNT(*)").As("count")).
 		Where(
 			goqu.I("u.kratos_id").IsNotNull(),
-			goqu.L("NOT EXISTS (SELECT 1 FROM consent_records cr WHERE cr.user_id = u.id AND cr.id = (?) AND cr.action = 'given' AND cr.policy_version = ?)", subQ, policyVersion),
+			goqu.L("NOT EXISTS (SELECT 1 FROM consent_records cr WHERE cr.user_id = u.id AND cr.id = (?) AND cr.action = ? AND cr.policy_version = ?)", subQ, constants.ConsentActionGiven, policyVersion),
 		).
 		ScanVal(&count)
 	if err != nil {

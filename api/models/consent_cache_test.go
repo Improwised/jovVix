@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Improwised/jovvix/api/constants"
 	goqu "github.com/doug-martin/goqu/v9"
 	_ "github.com/doug-martin/goqu/v9/dialect/sqlite3"
 	_ "github.com/mattn/go-sqlite3"
@@ -64,7 +65,7 @@ func TestHasCurrentConsentReusesAYesAndForgetsOnWrite(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, ok, "no row means no consent")
 
-	_, err = model.InsertRecord("u1", consentPurpose, "2", "given", "gate")
+	_, err = model.InsertRecord("u1", constants.ConsentPurposeTermsAndPrivacy, "2", "given", "gate")
 	require.NoError(t, err)
 	ok, err = model.HasCurrentConsent("u1", "2")
 	require.NoError(t, err)
@@ -78,7 +79,7 @@ func TestHasCurrentConsentReusesAYesAndForgetsOnWrite(t *testing.T) {
 	require.True(t, ok, "answered from the cache")
 
 	// A withdrawal through the model clears the cache straight away.
-	_, err = model.InsertRecord("u1", consentPurpose, "2", "withdrawn", "settings")
+	_, err = model.InsertRecord("u1", constants.ConsentPurposeTermsAndPrivacy, "2", "withdrawn", "settings")
 	require.NoError(t, err)
 	ok, err = model.HasCurrentConsent("u1", "2")
 	require.NoError(t, err)
@@ -87,7 +88,7 @@ func TestHasCurrentConsentReusesAYesAndForgetsOnWrite(t *testing.T) {
 
 func TestHasCurrentConsentNeedsTheCurrentVersion(t *testing.T) {
 	model, _ := newConsentCacheTestModel(t)
-	_, err := model.InsertRecord("u1", consentPurpose, "1", "given", "signup")
+	_, err := model.InsertRecord("u1", constants.ConsentPurposeTermsAndPrivacy, "1", "given", "signup")
 	require.NoError(t, err)
 
 	ok, err := model.HasCurrentConsent("u1", "2")

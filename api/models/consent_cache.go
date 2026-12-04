@@ -4,12 +4,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Improwised/jovvix/api/constants"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/rs/xid"
 )
-
-// consentPurpose is the only purpose the consent flow records today.
-const consentPurpose = "terms_and_privacy"
 
 // consentCacheTTL is how long a "this user has agreed" answer is reused before
 // the database is asked again.
@@ -86,7 +84,7 @@ func consentRow(userID, version, action, channel string) goqu.Record {
 	return goqu.Record{
 		"id":             xid.New().String(),
 		"user_id":        userID,
-		"purpose":        consentPurpose,
+		"purpose":        constants.ConsentPurposeTermsAndPrivacy,
 		"policy_version": version,
 		"action":         action,
 		"channel":        channel,

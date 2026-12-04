@@ -94,6 +94,20 @@ const (
 	ErrConsentRequired             = "consent_required"
 )
 
+// Consent records: the purpose, the actions and the channels (where the
+// consent was given or withdrawn). Each consent_records row uses one of each.
+const (
+	ConsentPurposeTermsAndPrivacy = "terms_and_privacy"
+
+	ConsentActionGiven     = "given"
+	ConsentActionWithdrawn = "withdrawn"
+
+	ConsentChannelSignup   = "signup"
+	ConsentChannelJoin     = "join"
+	ConsentChannelGate     = "gate"
+	ConsentChannelSettings = "settings"
+)
+
 // Bad Request Message
 const (
 	BadRequestSharedQuizIdNotFound = "no shared_quiz_id found"
