@@ -90,7 +90,7 @@ In a new terminal:
 
 ```bash
 cd api
-go mod download
+go mod tidy && go mod vendor
 go run app.go migrate up
 go run app.go api
 ```
