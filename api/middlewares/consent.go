@@ -36,16 +36,12 @@ func (m *Middleware) checkConsent(c *fiber.Ctx, userID string) (bool, error) {
 		return true, nil
 	}
 
-	record, err := m.consentModel.LatestRecord(userID, "terms_and_privacy")
+	agreed, err := m.consentModel.HasCurrentConsent(userID, m.Config.Consent.PolicyVersion)
 	if err != nil {
 		m.Logger.Error("consent check: database error", zap.Error(err))
 		return false, err
 	}
-	if record == nil || record.Action != "given" || record.PolicyVersion != m.Config.Consent.PolicyVersion {
-		return false, nil
-	}
-
-	return true, nil
+	return agreed, nil
 }
 
 // enforceConsent is a helper that wraps checkConsent. If the user is not

@@ -1,5 +1,10 @@
 import { useUsersStore } from "~~/store/users";
-import { getConsentStatus, loadConsentConfig } from "@/composables/consent";
+import {
+  getConsentStatus,
+  isConsentAccepted,
+  loadConsentConfig,
+  markConsentAccepted,
+} from "@/composables/consent";
 import { setUserDataStore } from "@/composables/auth";
 
 // Pages a signed-in user can always open, even without consent.
@@ -42,9 +47,16 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (getUserData()?.role !== "admin-user") {
     return;
   }
+  // Already known to have agreed in this app load: no need to ask again.
+  if (isConsentAccepted()) {
+    return;
+  }
 
   try {
     const status = await getConsentStatus();
+    if (status?.accepted) {
+      markConsentAccepted();
+    }
     if (status && !status.accepted) {
       const target = { path: "/consent", query: { next: to.fullPath } };
       // On the first page load the browser is still taking over the server's

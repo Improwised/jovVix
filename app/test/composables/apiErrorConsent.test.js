@@ -6,17 +6,27 @@ import {
   isConsentRequired,
   readApiError,
 } from "../../composables/apiError";
+import {
+  isConsentAccepted,
+  markConsentAccepted,
+} from "../../composables/consent";
 import { useUsersStore } from "~~/store/users";
 
 // Record where the app tries to go instead of really navigating.
 const { navigateToMock } = vi.hoisted(() => ({ navigateToMock: vi.fn() }));
 mockNuxtImport("navigateTo", () => navigateToMock);
-mockNuxtImport("useRoute", () => () => ({ fullPath: "/admin/quiz" }));
+const currentRoute = vi.hoisted(() => ({
+  path: "/admin/quiz",
+  fullPath: "/admin/quiz",
+}));
+mockNuxtImport("useRoute", () => () => currentRoute);
 
 const consentError = { data: { message: CONSENT_REQUIRED } };
 
 beforeEach(() => {
   navigateToMock.mockClear();
+  currentRoute.path = "/admin/quiz";
+  currentRoute.fullPath = "/admin/quiz";
   useUsersStore().setUserData(null);
 });
 
@@ -70,12 +80,35 @@ describe("handleConsentRequired", () => {
   });
 });
 
+describe("handleConsentRequired guards", () => {
+  it("does not redirect again when already on the consent page", () => {
+    useUsersStore().setUserData({ role: "admin-user" });
+    currentRoute.path = "/consent";
+    currentRoute.fullPath = "/consent?next=/admin";
+    handleConsentRequired();
+    expect(navigateToMock).not.toHaveBeenCalled();
+  });
+
+  it("does not redirect a guest who is already on the join page", () => {
+    currentRoute.path = "/join";
+    handleConsentRequired(false);
+    expect(navigateToMock).not.toHaveBeenCalled();
+  });
+
+  it("forgets that the user had agreed", () => {
+    markConsentAccepted();
+    handleConsentRequired(true);
+    expect(isConsentAccepted()).toBe(false);
+  });
+});
+
 describe("readApiError with consent", () => {
-  it("returns the consent message and redirects", () => {
+  it("returns the consent message without redirecting", () => {
+    // The $fetch interceptor redirects; building a message must not.
     useUsersStore().setUserData({ role: "admin-user" });
     const message = readApiError(consentError, "fallback");
     expect(message).toBe("Please accept the privacy policy to continue.");
-    expect(navigateToMock).toHaveBeenCalledTimes(1);
+    expect(navigateToMock).not.toHaveBeenCalled();
   });
 
   it("keeps normal errors unchanged and does not redirect", () => {

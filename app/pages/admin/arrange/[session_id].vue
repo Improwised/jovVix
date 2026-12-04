@@ -15,6 +15,7 @@ import { storeToRefs } from "pinia";
 import { useSessionStore } from "~~/store/session";
 import { useUsersStore } from "~~/store/users";
 import { isConsentRequired } from "@/composables/apiError";
+import { giveConsent } from "@/composables/consent";
 const sessionStore = useSessionStore();
 const {
   setSession,
@@ -178,6 +179,10 @@ const showHostNameModal = ref(
   session_id === PENDING_SENTINEL && route.query.public === "1"
 );
 const hostNameSubmitting = ref(false);
+// A guest who is already signed in but must agree to a new policy version.
+// The name box opens with their name and avatar; if they keep both, the same
+// guest is reused (like the join page) instead of creating a new one.
+const returningGuest = ref(null);
 
 const quizState = computed(() =>
   isPauseQuiz.value ? app.$Pause : app.$Running
@@ -220,8 +225,9 @@ onMounted(async () => {
   // Guests with a pending session pick a name first; the socket setup runs
   // after the name modal submission redirects to the real session URL.
   if (showHostNameModal.value) {
+    let who = null;
     try {
-      const who = await $fetch(`${apiUrl}/user/who`, {
+      who = await $fetch(`${apiUrl}/user/who`, {
         credentials: "include",
       });
       if (who?.data) {
@@ -242,6 +248,9 @@ onMounted(async () => {
       // (consent flow on) also keeps the name form: it shows the consent box,
       // and submitting it creates the guest with consent.
       if (isConsentRequired(error)) {
+        if (who?.data?.role === "guest-user") {
+          returningGuest.value = who.data;
+        }
         return;
       }
       // Only a genuine 401 (no valid identity yet) keeps the name form. Any other
@@ -302,27 +311,37 @@ const handleHostNameSubmit = async ({ name, avatarName, consent }) => {
   }
   hostNameSubmitting.value = true;
   try {
-    const userRes = await $fetch(
-      `${apiUrl}/user/${encodeURIComponent(
-        name
-      )}?avatar_name=${encodeURIComponent(avatarName)}${
-        // The guest ticked the consent box (consent flow on only).
-        consent ? "&consent=true" : ""
-      }`,
-      {
-        method: "POST",
-        credentials: "include",
-        headers: { Accept: "application/json" },
+    const guestUnchanged =
+      returningGuest.value &&
+      name === returningGuest.value.firstname &&
+      avatarName === returningGuest.value.avatar;
+    if (guestUnchanged && consent) {
+      // Same guest, same name and avatar: record the new agreement ("gate",
+      // as on the join page) and keep using this guest.
+      await giveConsent("gate");
+    } else {
+      const userRes = await $fetch(
+        `${apiUrl}/user/${encodeURIComponent(
+          name
+        )}?avatar_name=${encodeURIComponent(avatarName)}${
+          // The guest ticked the consent box (consent flow on only).
+          consent ? "&consent=true" : ""
+        }`,
+        {
+          method: "POST",
+          credentials: "include",
+          headers: { Accept: "application/json" },
+        }
+      );
+      const guest = userRes?.data;
+      if (guest) {
+        usersStore.setUserData({
+          role: "guest-user",
+          avatar: guest.img_key || avatarName,
+          firstname: guest.first_name || name,
+          username: guest.username || name,
+        });
       }
-    );
-    const guest = userRes?.data;
-    if (guest) {
-      usersStore.setUserData({
-        role: "guest-user",
-        avatar: guest.img_key || avatarName,
-        firstname: guest.first_name || name,
-        username: guest.username || name,
-      });
     }
 
     const sessionRes = await $fetch(
@@ -603,8 +622,11 @@ useSeoMeta({
   <div class="bg-image"></div>
   <QuizHostNameModal
     v-if="showHostNameModal"
+    :key="returningGuest ? 'returning-guest' : 'new-guest'"
     :solo="isSolo"
     :submitting="hostNameSubmitting"
+    :initial-name="returningGuest?.firstname || ''"
+    :initial-avatar="returningGuest?.avatar || ''"
     @submit="handleHostNameSubmit"
   />
   <main v-if="lobbyError" class="min-h-screen bg-jv-canvas p-6">

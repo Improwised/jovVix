@@ -103,12 +103,12 @@ Each agreement or withdrawal adds one row to `consent_records`:
 
 Which screen saves which `channel`:
 
-| Channel    | Saved when                                                                                                                       |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `signup`   | A user signs up with the box ticked.                                                                                             |
-| `join`     | A new guest is created with the box ticked: on the join page, or in the host name box (Host Live / Play solo).                   |
-| `gate`     | A registered user agrees on the consent page (`/consent`), or a returning guest ticks the join box again after a version change. |
-| `settings` | A user presses **Withdraw Consent** on the profile page (`withdrawn`).                                                           |
+| Channel    | Saved when                                                                                                                                                                                            |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `signup`   | A user signs up with the box ticked.                                                                                                                                                                  |
+| `join`     | A new guest is created with the box ticked: on the join page, or in the host name box (Host Live / Play solo).                                                                                        |
+| `gate`     | A registered user agrees on the consent page (`/consent`), or a returning guest ticks the box again after a version change (on the join page, or in the host name box with the same name and avatar). |
+| `settings` | A user presses **Withdraw Consent** on the profile page (`withdrawn`).                                                                                                                                |
 
 Rows are only ever added, never edited, so the table is a full history. The newest row for a user decides whether they have consent. No IP address or browser data is stored.
 
@@ -141,6 +141,7 @@ Do not switch the flow on before the new web app is live. The old web app does n
 ## Known Limits
 
 - **No automatic deletion.** Withdrawing consent signs the user out and blocks the app until they agree again. Their account is **not** deleted automatically, and no screen promises a deletion date. Users can delete their account themselves from the consent page or the profile page.
-- **Change the version outside live quizzes.** With the flow on, every signed-in API call checks the user's latest consent row (one small database query). If `CONSENT_POLICY_VERSION` changes while a quiz is running, players' next calls, such as sending an answer, are refused until they agree again. So change it at a quiet time.
+- **Change the version outside live quizzes.** With the flow on, every signed-in API call checks the user's consent. A "yes" is remembered for 60 seconds, so a classroom answering questions does not query the database on every answer. If `CONSENT_POLICY_VERSION` changes while a quiz is running, players are sent to agree again on their next call, such as sending an answer. So change it at a quiet time.
+- **Withdrawal on several API servers.** A withdrawal takes effect at once on the server that saved it. Another API server can keep its remembered "yes" for up to 60 seconds, but withdrawing also signs the user out.
 - **Repeat clicks can add a second row.** Two "agree" calls at the very same moment (a double click or a retried request) can both save a `given` row. Both rows are true, so the history is still correct.
 - **Rows are kept after an account is deleted.** `consent_records` has no foreign key to `users` on purpose: the record of when consent was given or withdrawn is kept as proof, even after the account is gone.

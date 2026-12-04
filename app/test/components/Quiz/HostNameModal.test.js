@@ -33,8 +33,9 @@ const flowOn = () => ({
   },
 });
 
-const mountModal = async () => {
+const mountModal = async (props = {}) => {
   const wrapper = await mountSuspended(HostNameModal, {
+    props,
     global: { stubs: { teleport: true } },
   });
   await flushPromises();
@@ -100,5 +101,22 @@ describe("HostNameModal consent (guest hosting a public quiz)", () => {
       expect(wrapper.find("#host-consent").exists()).toBe(true);
     });
     expect(wrapper.emitted("submit")).toBeUndefined();
+  });
+
+  it("opens with a returning guest's name and avatar", async () => {
+    configReply = flowOn;
+    const wrapper = await mountModal({
+      initialName: "Riya",
+      initialAvatar: "Jade",
+    });
+    expect(wrapper.find("#hostName").element.value).toBe("Riya");
+
+    await wrapper.find("#host-consent").setValue(true);
+    await wrapper.find("form").trigger("submit");
+    expect(wrapper.emitted("submit")[0][0]).toMatchObject({
+      name: "Riya",
+      avatarName: "Jade",
+      consent: true,
+    });
   });
 });

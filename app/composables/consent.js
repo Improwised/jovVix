@@ -54,6 +54,22 @@ export const consentTextParts = (text, config, fallback) => {
     });
 };
 
+// The consent middleware asks the API once per app load. After the user is
+// known to have agreed, it stops asking on every page change. The API still
+// checks every request, so a version change or a withdrawal elsewhere comes
+// back as consent_required, and handleConsentRequired then forgets this.
+let consentAccepted = false;
+
+export const isConsentAccepted = () => consentAccepted;
+
+export const markConsentAccepted = () => {
+  consentAccepted = true;
+};
+
+export const forgetConsentAccepted = () => {
+  consentAccepted = false;
+};
+
 // getConsentStatus returns the consent status of the signed-in user.
 export const getConsentStatus = async () => {
   const { apiUrl } = useRuntimeConfig().public;
@@ -68,15 +84,18 @@ export const getConsentStatus = async () => {
 // The API decides the user and the version; only the channel is sent.
 export const giveConsent = async (channel) => {
   const { apiUrl } = useRuntimeConfig().public;
-  return await $fetch(`${apiUrl}/consents`, {
+  const response = await $fetch(`${apiUrl}/consents`, {
     method: "POST",
     credentials: "include",
     body: { channel },
   });
+  markConsentAccepted();
+  return response;
 };
 
 // withdrawConsent records that the signed-in user withdrew consent.
 export const withdrawConsent = async () => {
+  forgetConsentAccepted();
   const { apiUrl } = useRuntimeConfig().public;
   return await $fetch(`${apiUrl}/consents/withdraw`, {
     method: "POST",

@@ -17,6 +17,11 @@ const props = defineProps({
     type: String,
     default: "",
   },
+  // A returning guest's current avatar; empty means a random one.
+  initialAvatar: {
+    type: String,
+    default: "",
+  },
   allowClose: {
     type: Boolean,
     default: false,
@@ -26,7 +31,7 @@ const props = defineProps({
 const emits = defineEmits(["submit", "close"]);
 
 const username = ref((props.initialName || "").slice(0, 12));
-const avatarName = ref(getRandomAvatarName());
+const avatarName = ref(props.initialAvatar || getRandomAvatarName());
 const avatarUrl = computed(() => getAvatarUrlByName(avatarName.value));
 const visible = ref(false);
 const card = ref(null);

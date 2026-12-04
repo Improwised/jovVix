@@ -85,170 +85,106 @@ func (model *UserModel) GetEmailByAddress(email string) (string, error) {
 	return stored, nil
 }
 
-// InsertUser retrieve user
-func (model *UserModel) InsertUser(user User) (User, error) {
-	user.ID = xid.New().String()
-
-	_, err := model.db.Insert(UserTable).Rows(
-		goqu.Record{
-			"id":         user.ID,
-			"first_name": user.FirstName,
-			"last_name":  user.LastName,
-			"email":      user.Email,
-			"password":   user.Password,
-			"roles":      user.Roles,
-			"username":   user.Username,
-			"img_key":    user.ImageKey,
-		},
-	).Executor().Exec()
-	if err != nil {
-		return user, err
+// guestUserRecord is the users row for a user created by the API (guests).
+func guestUserRecord(user User) goqu.Record {
+	return goqu.Record{
+		"id":         user.ID,
+		"first_name": user.FirstName,
+		"last_name":  user.LastName,
+		"email":      user.Email,
+		"password":   user.Password,
+		"roles":      user.Roles,
+		"username":   user.Username,
+		"img_key":    user.ImageKey,
 	}
-
-	return user, err
 }
 
-func (model *UserModel) InsertKratosUser(user User) error {
-	rows, err := model.db.Select(goqu.L("EXISTS ?", model.db.Select().From(UserTable).Where(goqu.L("kratos_id = ?", user.KratosID)))).Executor().Query()
-	if err != nil {
-		return err
+// kratosUserRecord is the users row for a user who signed up through Kratos.
+func kratosUserRecord(user User) goqu.Record {
+	return goqu.Record{
+		"id":         user.ID,
+		"kratos_id":  user.KratosID.String,
+		"first_name": user.FirstName,
+		"last_name":  user.LastName,
+		"email":      user.Email,
+		"created_at": user.CreatedAt,
+		"updated_at": user.UpdatedAt,
+		"username":   user.Username,
+		"roles":      user.Roles,
 	}
-
-	var exists bool
-	for rows.Next() {
-		err := rows.Scan(&exists)
-		if err != nil {
-			return err
-		}
-	}
-
-	if !exists {
-		user.ID = xid.New().String()
-		_, err := model.db.Insert(UserTable).Rows(
-			goqu.Record{
-				"id":         user.ID,
-				"kratos_id":  user.KratosID.String,
-				"first_name": user.FirstName,
-				"last_name":  user.LastName,
-				"email":      user.Email,
-				"created_at": user.CreatedAt,
-				"updated_at": user.UpdatedAt,
-				"username":   user.Username,
-				"roles":      user.Roles,
-			},
-		).Executor().Exec()
-		if err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
-// InsertKratosUserWithConsent creates a Kratos user and a consent "given" / "signup" row
-// in one transaction. Follows the same pattern as InsertKratosUser (checks existence first)
-// but adds the consent record insert inside the same transaction.
-func (model *UserModel) InsertKratosUserWithConsent(user User, consentVersion, channel string) error {
-	rows, err := model.db.Select(goqu.L("EXISTS ?", model.db.Select().From(UserTable).Where(goqu.L("kratos_id = ?", user.KratosID)))).Executor().Query()
+// kratosUserExists reports whether a users row already has this Kratos ID.
+func (model *UserModel) kratosUserExists(kratosID sql.NullString) (bool, error) {
+	rows, err := model.db.Select(goqu.L("EXISTS ?", model.db.Select().From(UserTable).Where(goqu.L("kratos_id = ?", kratosID)))).Executor().Query()
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer rows.Close()
 
 	var exists bool
 	for rows.Next() {
-		err := rows.Scan(&exists)
-		if err != nil {
-			return err
+		if err := rows.Scan(&exists); err != nil {
+			return false, err
 		}
 	}
-
-	if !exists {
-		user.ID = xid.New().String()
-
-		tx, err := model.db.Begin()
-		if err != nil {
-			return err
-		}
-		defer tx.Rollback() // no-op if committed
-
-		_, err = tx.Insert(UserTable).Rows(
-			goqu.Record{
-				"id":         user.ID,
-				"kratos_id":  user.KratosID.String,
-				"first_name": user.FirstName,
-				"last_name":  user.LastName,
-				"email":      user.Email,
-				"created_at": user.CreatedAt,
-				"updated_at": user.UpdatedAt,
-				"username":   user.Username,
-				"roles":      user.Roles,
-			},
-		).Executor().Exec()
-		if err != nil {
-			return err
-		}
-
-		_, err = tx.Insert(ConsentRecordsTable).Rows(
-			goqu.Record{
-				"id":             xid.New().String(),
-				"user_id":        user.ID,
-				"purpose":        "terms_and_privacy",
-				"policy_version": consentVersion,
-				"action":         "given",
-				"channel":        channel,
-			},
-		).Executor().Exec()
-		if err != nil {
-			return err
-		}
-
-		return tx.Commit()
-	}
-	return nil
+	return exists, rows.Err()
 }
 
-// Each call generates new xids and uses its own transaction, so it is safe for retry loops.
-// The user insert uses the exact same columns and defaults as InsertUser.
-func (model *UserModel) InsertUserWithConsent(user User, consentVersion, channel string) (User, error) {
-	user.ID = xid.New().String()
-
+// insertUserWithConsent writes the users row and a "given" consent row in one
+// transaction, so a user never exists without the consent they gave.
+func (model *UserModel) insertUserWithConsent(userRow goqu.Record, userID, consentVersion, channel string) error {
 	tx, err := model.db.Begin()
 	if err != nil {
-		return user, err
+		return err
 	}
 	defer tx.Rollback() // no-op if committed
 
-	_, err = tx.Insert(UserTable).Rows(
-		goqu.Record{
-			"id":         user.ID,
-			"first_name": user.FirstName,
-			"last_name":  user.LastName,
-			"email":      user.Email,
-			"password":   user.Password,
-			"roles":      user.Roles,
-			"username":   user.Username,
-			"img_key":    user.ImageKey,
-		},
-	).Executor().Exec()
-	if err != nil {
-		return user, err
+	if _, err = tx.Insert(UserTable).Rows(userRow).Executor().Exec(); err != nil {
+		return err
 	}
-
-	_, err = tx.Insert(ConsentRecordsTable).Rows(
-		goqu.Record{
-			"id":             xid.New().String(),
-			"user_id":        user.ID,
-			"purpose":        "terms_and_privacy",
-			"policy_version": consentVersion,
-			"action":         "given",
-			"channel":        channel,
-		},
-	).Executor().Exec()
-	if err != nil {
-		return user, err
+	if _, err = tx.Insert(ConsentRecordsTable).Rows(consentRow(userID, consentVersion, "given", channel)).Executor().Exec(); err != nil {
+		return err
 	}
+	if err = tx.Commit(); err != nil {
+		return err
+	}
+	sharedConsentCache.forget(userID)
+	return nil
+}
 
-	return user, tx.Commit()
+func (model *UserModel) InsertUser(user User) (User, error) {
+	user.ID = xid.New().String()
+	_, err := model.db.Insert(UserTable).Rows(guestUserRecord(user)).Executor().Exec()
+	return user, err
+}
+
+func (model *UserModel) InsertKratosUser(user User) error {
+	exists, err := model.kratosUserExists(user.KratosID)
+	if err != nil || exists {
+		return err
+	}
+	user.ID = xid.New().String()
+	_, err = model.db.Insert(UserTable).Rows(kratosUserRecord(user)).Executor().Exec()
+	return err
+}
+
+// InsertKratosUserWithConsent creates a Kratos user and a consent "given" row
+// in one transaction. Like InsertKratosUser, it does nothing if the user exists.
+func (model *UserModel) InsertKratosUserWithConsent(user User, consentVersion, channel string) error {
+	exists, err := model.kratosUserExists(user.KratosID)
+	if err != nil || exists {
+		return err
+	}
+	user.ID = xid.New().String()
+	return model.insertUserWithConsent(kratosUserRecord(user), user.ID, consentVersion, channel)
+}
+
+// InsertUserWithConsent creates a guest and a consent "given" row in one
+// transaction. Each call generates new xids, so it is safe for retry loops.
+func (model *UserModel) InsertUserWithConsent(user User, consentVersion, channel string) (User, error) {
+	user.ID = xid.New().String()
+	return user, model.insertUserWithConsent(guestUserRecord(user), user.ID, consentVersion, channel)
 }
 
 func (model *UserModel) CountUsers() (int64, error) {

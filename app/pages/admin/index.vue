@@ -115,7 +115,14 @@
                   <NavigationLink
                     url-name="Delete Account"
                     class="rounded-[999px] bg-jv-coral text-white"
-                    @click="deleteAccount"
+                    @click="deleteConfirmOpen = true"
+                  />
+                  <UtilsConfirmModal
+                    v-if="deleteConfirmOpen"
+                    modal-title="Delete your account?"
+                    modal-message="This cannot be undone."
+                    model-positive-message="Delete"
+                    @confirm-message="confirmDeleteAccount"
                   />
                 </div>
               </div>
@@ -556,22 +563,29 @@ if (import.meta.client) {
   loadConsent();
 }
 
+// Asked with the app's own confirm pop-up, like the rest of the app.
+const deleteConfirmOpen = ref(false);
+
+const confirmDeleteAccount = async (confirmed) => {
+  deleteConfirmOpen.value = false;
+  if (confirmed) {
+    await deleteAccount();
+  }
+};
+
 const deleteAccount = async () => {
-  const isconfirm = confirm("are you sure?");
-  if (isconfirm) {
-    try {
-      await $fetch(`${url.apiUrl}/kratos/user`, {
-        method: "DELETE",
-        headers: headers,
-        credentials: "include",
-      });
-      toast.success("user deleted succesfully!");
-      setUserData(null);
-      navigateTo("/");
-    } catch (error) {
-      console.error("Failed to delete the user", error);
-      toast.error(error?.data?.message || "Failed to delete the user.");
-    }
+  try {
+    await $fetch(`${url.apiUrl}/kratos/user`, {
+      method: "DELETE",
+      headers: headers,
+      credentials: "include",
+    });
+    toast.success("user deleted succesfully!");
+    setUserData(null);
+    navigateTo("/");
+  } catch (error) {
+    console.error("Failed to delete the user", error);
+    toast.error(error?.data?.message || "Failed to delete the user.");
   }
 };
 

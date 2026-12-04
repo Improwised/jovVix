@@ -1,4 +1,5 @@
 import { useUsersStore } from "~~/store/users";
+import { forgetConsentAccepted } from "@/composables/consent";
 
 export const CONSENT_REQUIRED = "consent_required";
 
@@ -9,22 +10,31 @@ export const isConsentRequired = (error) =>
 // guest to the join page, where guests agree before joining.
 // Pass isRegistered when the page already asked the API who is signed in;
 // otherwise the saved user data decides (it can be empty or out of date).
+// Several requests can fail at once, so it does nothing when the user is
+// already on the page it would send them to.
 export const handleConsentRequired = (isRegistered) => {
+  // The API says consent is missing, so the "already agreed" answer the
+  // consent middleware remembered is out of date.
+  forgetConsentAccepted();
   const { getUserData } = useUsersStore();
   const registered = isRegistered ?? getUserData()?.role === "admin-user";
+  const route = useRoute();
   if (registered) {
+    if (route.path === "/consent") return;
     navigateTo({
       path: "/consent",
-      query: { next: useRoute().fullPath },
+      query: { next: route.fullPath },
     });
   } else {
+    if (route.path === "/join") return;
     navigateTo("/join");
   }
 };
 
+// readApiError only builds the message to show. The redirect to the consent
+// page is done by plugins/consent-redirect.client.js.
 export const readApiError = (error, fallback) => {
   if (isConsentRequired(error)) {
-    handleConsentRequired();
     return "Please accept the privacy policy to continue.";
   }
   return (

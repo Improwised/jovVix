@@ -2,7 +2,6 @@ package models
 
 import (
 	"github.com/doug-martin/goqu/v9"
-	"github.com/rs/xid"
 	"go.uber.org/zap"
 )
 
@@ -23,27 +22,40 @@ type ConsentRecord struct {
 type ConsentRecordModel struct {
 	db     *goqu.Database
 	logger *zap.Logger
+	cache  *consentCache
 }
 
 // InitConsentRecordModel creates a new ConsentRecordModel.
 func InitConsentRecordModel(goquDB *goqu.Database, logger *zap.Logger) *ConsentRecordModel {
-	return &ConsentRecordModel{db: goquDB, logger: logger}
+	return &ConsentRecordModel{db: goquDB, logger: logger, cache: sharedConsentCache}
 }
 
 // InsertRecord adds a new consent row. Returns the generated id.
 func (m *ConsentRecordModel) InsertRecord(userID, purpose, version, action, channel string) (string, error) {
-	id := xid.New().String()
-	_, err := m.db.Insert(ConsentRecordsTable).Rows(
-		goqu.Record{
-			"id":             id,
-			"user_id":        userID,
-			"purpose":        purpose,
-			"policy_version": version,
-			"action":         action,
-			"channel":        channel,
-		},
-	).Executor().Exec()
-	return id, err
+	row := consentRow(userID, version, action, channel)
+	row["purpose"] = purpose
+	_, err := m.db.Insert(ConsentRecordsTable).Rows(row).Executor().Exec()
+	// Whatever was cached for this user is out of date now.
+	m.cache.forget(userID)
+	return row["id"].(string), err
+}
+
+// HasCurrentConsent reports whether the user's newest consent row is "given"
+// for version. A recent "yes" is reused from a short cache (see consentCache),
+// so the check does not query the database on every request.
+func (m *ConsentRecordModel) HasCurrentConsent(userID, version string) (bool, error) {
+	if m.cache.agreed(userID, version) {
+		return true, nil
+	}
+	record, err := m.LatestRecord(userID, consentPurpose)
+	if err != nil {
+		return false, err
+	}
+	if record == nil || record.Action != "given" || record.PolicyVersion != version {
+		return false, nil
+	}
+	m.cache.remember(userID, version)
+	return true, nil
 }
 
 // LatestRecord returns the newest consent row for a user + purpose.

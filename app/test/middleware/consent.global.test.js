@@ -3,7 +3,10 @@ import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
 import consentMiddleware, {
   resetUserLookup,
 } from "../../middleware/consent.global";
-import { useConsentConfig } from "../../composables/consent";
+import {
+  forgetConsentAccepted,
+  useConsentConfig,
+} from "../../composables/consent";
 import { useUsersStore } from "~~/store/users";
 
 // Point the API at a relative path so registerEndpoint can answer the calls.
@@ -68,6 +71,7 @@ beforeEach(() => {
   whoMock.role = null;
   whoMock.calls = 0;
   resetUserLookup();
+  forgetConsentAccepted();
 });
 
 describe("consent gate middleware", () => {
@@ -102,6 +106,31 @@ describe("consent gate middleware", () => {
     await consentMiddleware(route("/admin/quiz"));
     expect(statusCalls).toBe(1);
     expect(navigateToMock).not.toHaveBeenCalled();
+  });
+
+  it("asks for the status only once after the user has agreed", async () => {
+    signIn("admin-user");
+    statusReply = () => ({ status: "success", data: { accepted: true } });
+    await consentMiddleware(route("/admin/quiz"));
+    await consentMiddleware(route("/admin/reports"));
+    await consentMiddleware(route("/admin"));
+    expect(statusCalls).toBe(1);
+    expect(navigateToMock).not.toHaveBeenCalled();
+  });
+
+  it("asks again after the API said consent is required", async () => {
+    signIn("admin-user");
+    statusReply = () => ({ status: "success", data: { accepted: true } });
+    await consentMiddleware(route("/admin/quiz"));
+    // What handleConsentRequired does when the API refuses a request.
+    forgetConsentAccepted();
+    statusReply = () => ({ status: "success", data: { accepted: false } });
+    await consentMiddleware(route("/admin/reports"));
+    expect(statusCalls).toBe(2);
+    expect(navigateToMock).toHaveBeenCalledWith({
+      path: "/consent",
+      query: { next: "/admin/reports" },
+    });
   });
 
   it("skips guests without asking the API", async () => {
