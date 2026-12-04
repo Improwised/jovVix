@@ -148,9 +148,9 @@ func (ctrl *CookieConsentController) SaveCookieConsent(c *fiber.Ctx) error {
 	// "Reject all", also on a first visit) or a category the visitor could
 	// choose was turned off; otherwise "given". Analytics only counts when an
 	// analytics tool is set up (it is forced off above when it is not).
-	action := "given"
+	action := constants.ConsentActionGiven
 	if !categories.Functional && !categories.Analytics {
-		action = "withdrawn"
+		action = constants.ConsentActionWithdrawn
 	}
 	duplicate := false
 	if latest != nil {
@@ -158,7 +158,7 @@ func (ctrl *CookieConsentController) SaveCookieConsent(c *fiber.Ctx) error {
 		if err := json.Unmarshal([]byte(latest.Categories), &before); err == nil {
 			analyticsOff := ctrl.cookieConfig.GAID != "" && before.Analytics && !categories.Analytics
 			if (before.Functional && !categories.Functional) || analyticsOff {
-				action = "withdrawn"
+				action = constants.ConsentActionWithdrawn
 			}
 			// Same choice for the same version from the same browser: nothing
 			// changed, so do not add another row. (Requests without the cookie
