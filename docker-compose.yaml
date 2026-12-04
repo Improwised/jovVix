@@ -8,7 +8,7 @@ services:
       POSTGRES_DB: jovvix
       POSTGRES_MULTIPLE_DATABASES: '"kratos-db"'
     ports:
-      - 5432:5432
+      - 127.0.0.1:5432:5432
     volumes:
       - ./pkg/kratos/kratos-pg-init-script:/docker-entrypoint-initdb.d
       - pgdata:/var/lib/postgresql/data
@@ -34,7 +34,7 @@ services:
     image: redis:latest
     restart: always
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     env_file:
       - ./api/.env.docker
     volumes:
@@ -84,7 +84,7 @@ services:
     image: oryd/kratos:v1.0.0
     ports:
       - "4433:${SERVE_PUBLIC_PORT:-4433}" # public
-      - "4434:${SERVE_ADMIN_PORT:-4434}" # admin
+      - "127.0.0.1:4434:${SERVE_ADMIN_PORT:-4434}" # admin
     env_file:
       - ./api/.env.kratos
     command: serve -c /etc/config/kratos/kratos.yml --watch-courier
@@ -104,8 +104,8 @@ services:
     volumes:
       - ./data:/data
     ports:
-      - 8025:8025
-      - 1025:1025
+      - 127.0.0.1:8025:8025
+      - 127.0.0.1:1025:1025
     environment:
       MP_MAX_MESSAGES: 5000
       MP_DATABASE: /data/mailpit.db

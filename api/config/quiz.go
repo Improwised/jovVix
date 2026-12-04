@@ -6,7 +6,7 @@ type QuizConfig struct {
 	QuestionTimeLimit      string   `envconfig:"QUESTION_TIME_LIMIT"`
 	DefaultQuestionPoints  int16    `envconfig:"DEFAULT_QUESTION_POINTS"`
 	ScoreboardMaxDuration  string   `envconfig:"SCOREBOARD_MAX_DURATION"`
-	FileSize               int64    `envconfig:"MAX_QUIZ_FILE_SIZE"`
+	FileSize               int64    `envconfig:"MAX_QUIZ_FILE_SIZE" default:"3145728"`
 	PublicQuizAdminEmails  []string `envconfig:"PUBLIC_QUIZ_ADMIN_EMAILS"`
 	ActiveQuizTTLHours     int      `envconfig:"ACTIVE_QUIZ_TTL_HOURS"`
 	ActiveQuizSweepMinutes int      `envconfig:"ACTIVE_QUIZ_SWEEP_MINUTES"`

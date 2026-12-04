@@ -1,7 +1,7 @@
 <template>
   <!-- Desktop sidebar (lg and up) -->
   <aside
-    class="hidden lg:flex bg-jv-ivory min-w-56 h-screen flex-col justify-between border-r-[4px] border-jv-ink px-8 py-5 overflow-y-hidden"
+    class="hidden lg:flex bg-jv-ivory w-64 h-screen flex-col justify-between border-r-[4px] border-jv-ink px-6 py-5 overflow-y-auto"
   >
     <div class="flex flex-col gap-4">
       <NuxtLink
@@ -25,7 +25,9 @@
         >
           <Plus class="size-[18px]" />
         </NavigationLink>
+        <!-- AI needs a provider key: offer it to signed-in hosts only. -->
         <NavigationLink
+          v-if="isLoggedInAdmin"
           url="/admin/quiz/list-quiz?generate=1"
           url-name="Generate with AI"
           class="bg-jv-mint px-3 text-[13px] md:px-4 md:text-[15px]"
@@ -38,7 +40,7 @@
         <Skeleton class="h-12 w-full rounded-[12px] bg-jv-ink/10" />
       </template>
 
-      <nav class="mt-5 flex flex-col gap-2">
+      <nav class="mt-4 flex flex-col gap-1">
         <template v-if="mounted">
           <NavigationLink
             v-for="item in navItems"
@@ -46,12 +48,16 @@
             :url="item.url"
             :url-name="item.label"
             :class="navItemClass(item)"
-            class="relative flex gap-3 justify-start px-4 py-2.5 text-jv-ink/65 no-underline transition-transform group hover:text-jv-ink"
+            class="relative flex gap-3 justify-start px-3 py-1.5 text-jv-ink/65 no-underline transition-transform group hover:text-jv-ink md:px-3 md:py-1.5"
           >
             <component
               :is="item.icon"
-              class="size-5 shrink-0 group-hover:text-jv-ink"
-              :class="item.active ? 'text-jv-coral' : 'text-jv-ink/45'"
+              class="size-5 shrink-0"
+              :class="
+                item.active
+                  ? 'text-jv-coral'
+                  : 'text-jv-ink/45 group-hover:text-jv-ink'
+              "
               :stroke-width="2.3"
             />
             <span
@@ -65,7 +71,7 @@
           <div
             v-for="i in 4"
             :key="i"
-            class="flex items-center gap-3 px-4 py-2.5"
+            class="flex items-center gap-3 px-3 py-1.5"
           >
             <Skeleton class="size-5 rounded-full bg-jv-ink/10" />
             <Skeleton class="h-4 w-24 bg-jv-ink/10" />
@@ -115,7 +121,6 @@
           >
             <NavigationLink
               type="button"
-              aria-label="Profile menu"
               class="px-3 py-2 justify-start w-full bg-white !p-2 border-0 shadow-none text-sm hover:rotate-0 hover:bg-jv-coral hover:border-2 hover:jv-border-even hover:rounded-md"
               @click="handleDesktopLogout"
             >
@@ -151,6 +156,7 @@
       </NuxtLink>
 
       <button
+        ref="menuToggle"
         type="button"
         class="grid size-10 place-items-center rounded-[10px] border-[3px] border-jv-ink bg-jv-yellow text-jv-ink shadow-brutal-sm active:shadow-none active:translate-x-[2px] active:translate-y-[2px] transition-transform"
         :aria-expanded="open"
@@ -174,9 +180,8 @@
           :key="item.url"
           :to="item.url"
           :class="[
-            'inline-flex items-center justify-center gap-1.5 jv-border-uneven px-4 py-2 text-sm font-headings text-jv-ink no-underline shadow-brutal-sm transition-transform hover:rotate-[2deg]',
+            'inline-flex items-center justify-center gap-1.5 jv-border-uneven px-4 py-2 text-sm font-headings text-jv-ink no-underline shadow-brutal-sm',
             item.active ? 'bg-jv-yellow/70' : 'bg-jv-white',
-            item.highlight ? 'bg-jv-coral !text-white' : '',
           ]"
           @click="open = false"
         >
@@ -227,7 +232,6 @@
             >
               <NavigationLink
                 type="button"
-                aria-label="Profile menu"
                 class="px-3 py-2 justify-start w-full bg-white !p-2 border-0 shadow-none text-sm hover:rotate-0 hover:bg-jv-coral hover:border-2 hover:jv-border-even hover:rounded-md"
                 @click="handleMobileLogout"
               >
@@ -261,8 +265,10 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { onKeyStroke } from "@vueuse/core";
 import {
   BarChart3,
+  Compass,
   HelpCircle,
   Home,
   LogOut,
@@ -293,6 +299,16 @@ const route = useRoute();
 const open = ref(false);
 const desktopMenuOpen = ref(false);
 const mobileMenuOpen = ref(false);
+const menuToggle = ref(null);
+
+// Escape closes the mobile menu and hands focus back to its toggle. A popover
+// open inside the menu (profile actions) closes itself first.
+onKeyStroke("Escape", () => {
+  if (!open.value || mobileMenuOpen.value) return;
+  open.value = false;
+  menuToggle.value?.focus();
+});
+
 const mounted = ref(false);
 const userDataStore = useUsersStore();
 const emailVerified = useEmailVerified();
@@ -341,12 +357,22 @@ const isActiveRoute = (url) => {
   return route.path === url;
 };
 
+const publicNavItems = computed(() => [
+  { label: "Home", url: "/", icon: Home, active: isActiveRoute("/") },
+  {
+    label: "Public Quizzes",
+    url: "/quizzes",
+    icon: Compass,
+    active: isActiveRoute("/quizzes"),
+  },
+]);
+
 const navItems = computed(() => {
   if (showAdminNav.value) {
     return [
-      { label: "Home", url: "/", icon: Home, active: isActiveRoute("/") },
+      ...publicNavItems.value,
       {
-        label: "Quizzes",
+        label: "My Quizzes",
         url: "/admin/quiz/list-quiz",
         icon: HelpCircle,
         active: isActiveRoute("/admin/quiz/list-quiz"),
@@ -377,15 +403,15 @@ const navItems = computed(() => {
     ];
   }
 
-  return [{ label: "Home", url: "/", icon: Home, active: true }];
+  return publicNavItems.value;
 });
 
 const mobileNavItems = computed(() => {
   if (showAdminNav.value) {
     return [
-      { label: "Home", url: "/", icon: Home, active: isActiveRoute("/") },
+      ...publicNavItems.value,
       {
-        label: "Quizzes",
+        label: "My Quizzes",
         url: "/admin/quiz/list-quiz",
         icon: HelpCircle,
         active: isActiveRoute("/admin/quiz/list-quiz"),
@@ -418,23 +444,22 @@ const mobileNavItems = computed(() => {
         url: "/admin/quiz/list-quiz?create=1",
         icon: Plus,
       },
-      {
-        label: "Generate with AI",
-        url: "/admin/quiz/list-quiz?generate=1",
-        icon: Sparkles,
-      },
+      ...(isLoggedInAdmin.value
+        ? [
+            {
+              label: "Generate with AI",
+              url: "/admin/quiz/list-quiz?generate=1",
+              icon: Sparkles,
+            },
+          ]
+        : []),
     ];
   }
 
   return [
-    { label: "Home", url: "/", icon: Home, active: true },
+    ...publicNavItems.value,
     { label: "Enter Code", url: "/join" },
     { label: "Create Quiz", url: "/admin/quiz/list-quiz?create=1", icon: Plus },
-    {
-      label: "Generate with AI",
-      url: "/admin/quiz/list-quiz?generate=1",
-      icon: Sparkles,
-    },
     { label: "Sign In", url: "/account/login" },
     { label: "Sign Up", url: "/account/register" },
   ];
@@ -442,7 +467,7 @@ const mobileNavItems = computed(() => {
 
 const navItemClass = (item) =>
   item.active
-    ? "rounded-full border-2 border-dashed border-jv-ink/40 bg-jv-yellow/20 text-jv-ink shadow-none hover:rotate-0"
+    ? "rounded-full border-2 border-dashed border-jv-ink/40 bg-jv-yellow/20 shadow-none hover:rotate-0"
     : "border-0 bg-transparent shadow-none hover:rotate-0";
 
 const handleDesktopLogout = async () => {

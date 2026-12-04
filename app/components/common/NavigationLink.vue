@@ -10,6 +10,7 @@
   </NuxtLink>
   <button
     v-else
+    :type="props.type"
     v-bind="$attrs"
     :class="cn(sharedClasses, variantClasses, props.class)"
   >
@@ -36,6 +37,10 @@ const props = defineProps({
   variant: {
     type: String,
     default: "brutal",
+  },
+  type: {
+    type: String,
+    default: "button",
   },
   class: {
     type: [String, Array, Object],
