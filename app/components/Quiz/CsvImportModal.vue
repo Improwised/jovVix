@@ -254,7 +254,7 @@ const fieldClass =
             Choose CSV File <span class="text-jv-coral">*</span>
           </span>
           <span
-            class="flex h-14 cursor-pointer border-[3px] border-jv-ink bg-jv-canvas"
+            class="jv-focus-within flex h-14 cursor-pointer border-[3px] border-jv-ink bg-jv-canvas"
           >
             <span
               class="inline-flex h-full items-center gap-2 bg-jv-ink px-4 text-[16px] font-black text-jv-white"
@@ -269,7 +269,7 @@ const fieldClass =
             </span>
             <input
               type="file"
-              class="hidden"
+              class="sr-only"
               accept=".csv,text/csv"
               :disabled="pending"
               @change="handleFile"
