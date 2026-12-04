@@ -55,6 +55,8 @@ The settings are checked when the API starts:
 
 ## Turning It On
 
+These steps are for a local or test setup. On a live server, follow [Releasing to Production](#releasing-to-production) instead, so the new web app is live before the flow is switched on.
+
 Follow these steps in order:
 
 1. **Kratos schema.** `api/pkg/kratos/identity.schema.json` already contains the `consent_version` trait, which carries the sign-up agreement. If Kratos was running before you pulled this change, restart it so it loads the schema:
