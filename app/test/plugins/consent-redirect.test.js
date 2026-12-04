@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  createConsentRefusedHandler,
   handlesConsentItself,
   wrapFetchForConsent,
 } from "~/plugins/consent-redirect.client.js";
+import { isConsentAccepted, markConsentAccepted } from "~/composables/consent";
 
 // Every API call goes through window.fetch ($fetch, useFetch and plain fetch).
 // The wrapper sends the user to agree on a 403 consent_required from our API,
@@ -85,5 +87,67 @@ describe("consent redirect fetch wrapper", () => {
     "/admin/arrange/s1",
   ])("redirects from %s", (path) => {
     expect(handlesConsentItself(path)).toBe(false);
+  });
+});
+
+// What happens after a consent_required answer.
+describe("consent refused handler", () => {
+  const whoReply = (role) => async () => jsonResponse(200, { data: { role } });
+
+  const setupHandler = ({ path = "/admin", who = whoReply("admin-user") }) => {
+    const redirect = vi.fn();
+    const originalFetch = vi.fn(who);
+    const onRefused = createConsentRefusedHandler({
+      originalFetch,
+      apiUrl: API,
+      currentPath: () => path,
+      redirect,
+    });
+    return { onRefused, redirect, originalFetch };
+  };
+
+  it("forgets the accepted flag even on a page that handles consent itself", () => {
+    markConsentAccepted();
+    const { onRefused, redirect, originalFetch } = setupHandler({ path: "/" });
+    onRefused();
+    expect(isConsentAccepted()).toBe(false);
+    expect(redirect).not.toHaveBeenCalled();
+    expect(originalFetch).not.toHaveBeenCalled();
+  });
+
+  it("asks /user/who and sends a registered user to the consent page", async () => {
+    const { onRefused, redirect, originalFetch } = setupHandler({
+      who: whoReply("admin-user"),
+    });
+    await onRefused();
+    expect(originalFetch).toHaveBeenCalledWith(`${API}/user/who`, {
+      credentials: "include",
+    });
+    expect(redirect).toHaveBeenCalledWith(true);
+  });
+
+  it("sends a guest to the join page", async () => {
+    const { onRefused, redirect } = setupHandler({
+      who: whoReply("guest-user"),
+    });
+    await onRefused();
+    expect(redirect).toHaveBeenCalledWith(false);
+  });
+
+  it("falls back to the saved user data when /user/who fails", async () => {
+    const { onRefused, redirect } = setupHandler({
+      who: async () => {
+        throw new Error("network");
+      },
+    });
+    await onRefused();
+    expect(redirect).toHaveBeenCalledWith(undefined);
+  });
+
+  it("asks only once when several calls are refused together", async () => {
+    const { onRefused, redirect, originalFetch } = setupHandler({});
+    await Promise.all([onRefused(), onRefused(), onRefused()]);
+    expect(originalFetch).toHaveBeenCalledOnce();
+    expect(redirect).toHaveBeenCalledOnce();
   });
 });

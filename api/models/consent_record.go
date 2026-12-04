@@ -48,6 +48,9 @@ func (m *ConsentRecordModel) HasCurrentConsent(userID, version string) (bool, er
 	if m.cache.agreed(userID, version) {
 		return true, nil
 	}
+	// Read before the database, so a withdrawal saved during the read is not
+	// covered up by this (then old) answer.
+	gen := m.cache.generation()
 	record, err := m.LatestRecord(userID, constants.ConsentPurposeTermsAndPrivacy)
 	if err != nil {
 		return false, err
@@ -55,7 +58,7 @@ func (m *ConsentRecordModel) HasCurrentConsent(userID, version string) (bool, er
 	if record == nil || record.Action != constants.ConsentActionGiven || record.PolicyVersion != version {
 		return false, nil
 	}
-	m.cache.remember(userID, version)
+	m.cache.remember(userID, version, gen)
 	return true, nil
 }
 

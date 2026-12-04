@@ -27,7 +27,11 @@ export const loadConsentConfig = async () => {
     };
   } catch (error) {
     console.log("unable to read consent config", error.message);
-    consentConfig.value = { enabled: false, loaded: false };
+    // Several parts of the page load the settings at the same time. If
+    // another call has loaded them already, keep that answer.
+    if (!consentConfig.value.loaded) {
+      consentConfig.value = { enabled: false, loaded: false };
+    }
   }
 
   return consentConfig.value;

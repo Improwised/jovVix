@@ -2,6 +2,7 @@ package models
 
 import (
 	"database/sql"
+	"fmt"
 	"testing"
 	"time"
 
@@ -18,7 +19,7 @@ func TestConsentCacheRemembersOnlyTheAgreedVersion(t *testing.T) {
 	cache := newConsentCache(func() time.Time { return now })
 
 	require.False(t, cache.agreed("u1", "2"))
-	cache.remember("u1", "2")
+	cache.remember("u1", "2", cache.generation())
 	require.True(t, cache.agreed("u1", "2"))
 	require.False(t, cache.agreed("u1", "3"), "a different version is not agreed")
 
@@ -29,12 +30,51 @@ func TestConsentCacheRemembersOnlyTheAgreedVersion(t *testing.T) {
 func TestConsentCacheExpires(t *testing.T) {
 	now := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
 	cache := newConsentCache(func() time.Time { return now })
-	cache.remember("u1", "2")
+	cache.remember("u1", "2", cache.generation())
 
 	now = now.Add(consentCacheTTL - time.Second)
 	require.True(t, cache.agreed("u1", "2"))
 	now = now.Add(time.Second)
 	require.False(t, cache.agreed("u1", "2"))
+}
+
+// A withdrawal saved while a check is reading the database must not be
+// covered up by the "agreed" answer that check read.
+func TestConsentCacheIgnoresAnAnswerReadBeforeAWrite(t *testing.T) {
+	now := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	cache := newConsentCache(func() time.Time { return now })
+
+	gen := cache.generation() // the check starts and reads "given"
+	cache.forget("u1")        // meanwhile the user withdraws
+	cache.remember("u1", "2", gen)
+	require.False(t, cache.agreed("u1", "2"), "the old answer is not stored")
+
+	// The next check starts after the write and is stored as usual.
+	cache.remember("u1", "2", cache.generation())
+	require.True(t, cache.agreed("u1", "2"))
+}
+
+// A map full of live entries is swept at most once per TTL, not on every write.
+func TestConsentCacheSweepsAtMostOncePerTTL(t *testing.T) {
+	now := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	cache := newConsentCache(func() time.Time { return now })
+	for i := 0; i < consentCacheSweepAt; i++ {
+		cache.entries[fmt.Sprintf("live%d", i)] = consentCacheEntry{version: "2", expires: now.Add(consentCacheTTL)}
+	}
+
+	cache.remember("a", "2", cache.generation())
+	firstSweep := cache.lastSweep
+	require.Equal(t, now, firstSweep, "full map: swept once")
+
+	now = now.Add(time.Second)
+	cache.remember("b", "2", cache.generation())
+	require.Equal(t, firstSweep, cache.lastSweep, "no second sweep within the TTL")
+
+	// After the TTL the live entries have expired, and the next write sweeps them.
+	now = now.Add(consentCacheTTL)
+	cache.remember("c", "2", cache.generation())
+	require.Equal(t, now, cache.lastSweep)
+	require.Len(t, cache.entries, 1, "only the new entry is left")
 }
 
 func newConsentCacheTestModel(t *testing.T) (*ConsentRecordModel, *goqu.Database) {

@@ -117,6 +117,55 @@ describe("HostNameModal consent (guest hosting a public quiz)", () => {
       name: "Riya",
       avatarName: "Jade",
       consent: true,
+      unchanged: true,
     });
+  });
+
+  it("says unchanged for a returning guest whose name has a space", async () => {
+    configReply = flowOn;
+    // Join-page guests can keep inner spaces; the box removes them.
+    const wrapper = await mountModal({
+      initialName: "Ana B",
+      initialAvatar: "Jade",
+    });
+    await wrapper.find("#host-consent").setValue(true);
+    await wrapper.find("form").trigger("submit");
+    expect(wrapper.emitted("submit")[0][0]).toMatchObject({
+      name: "AnaB",
+      unchanged: true,
+    });
+  });
+
+  it("says not unchanged when the returning guest edits the name", async () => {
+    configReply = flowOn;
+    const wrapper = await mountModal({
+      initialName: "Riya",
+      initialAvatar: "Jade",
+    });
+    await typeName(wrapper, "Riya2");
+    await wrapper.find("#host-consent").setValue(true);
+    await wrapper.find("form").trigger("submit");
+    expect(wrapper.emitted("submit")[0][0]).toMatchObject({
+      name: "Riya2",
+      unchanged: false,
+    });
+  });
+
+  it("does not submit and says why when the settings keep failing", async () => {
+    configReply = () => {
+      throw createError({ statusCode: 503, statusMessage: "unavailable" });
+    };
+    const wrapper = await mountModal();
+    await typeName(wrapper);
+    expect(wrapper.find("[role=alert]").exists()).toBe(false);
+
+    await wrapper.find("form").trigger("submit");
+    await vi.waitFor(async () => {
+      await flushPromises();
+      expect(wrapper.find("[role=alert]").text()).toContain(
+        "Could not load the privacy settings"
+      );
+    });
+    expect(wrapper.emitted("submit")).toBeUndefined();
   });
 });

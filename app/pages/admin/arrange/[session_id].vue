@@ -14,7 +14,11 @@ import { useUserThatSubmittedAnswer } from "~/store/userSubmittedAnswer";
 import { storeToRefs } from "pinia";
 import { useSessionStore } from "~~/store/session";
 import { useUsersStore } from "~~/store/users";
-import { isConsentRequired } from "@/composables/apiError";
+import {
+  handleConsentRequired,
+  isConsentRequired,
+  readApiError,
+} from "@/composables/apiError";
 import { giveConsent } from "@/composables/consent";
 const sessionStore = useSessionStore();
 const {
@@ -248,6 +252,13 @@ onMounted(async () => {
       // (consent flow on) also keeps the name form: it shows the consent box,
       // and submitting it creates the guest with consent.
       if (isConsentRequired(error)) {
+        // A registered user agrees on the consent page, not in the guest
+        // name box (which would create a new guest for them).
+        if (who?.data?.role === "admin-user") {
+          showHostNameModal.value = false;
+          handleConsentRequired(true);
+          return;
+        }
         if (who?.data?.role === "guest-user") {
           returningGuest.value = who.data;
         }
@@ -302,7 +313,12 @@ onMounted(async () => {
   }
 });
 
-const handleHostNameSubmit = async ({ name, avatarName, consent }) => {
+const handleHostNameSubmit = async ({
+  name,
+  avatarName,
+  consent,
+  unchanged,
+}) => {
   if (hostNameSubmitting.value) return;
   if (!pendingQuizId.value) {
     toast.error("Missing quiz to host. Please pick a quiz again.");
@@ -311,10 +327,9 @@ const handleHostNameSubmit = async ({ name, avatarName, consent }) => {
   }
   hostNameSubmitting.value = true;
   try {
-    const guestUnchanged =
-      returningGuest.value &&
-      name === returningGuest.value.firstname &&
-      avatarName === returningGuest.value.avatar;
+    // The name box reports whether the guest kept the name and avatar it
+    // opened with (it removes spaces, so the names can't be compared here).
+    const guestUnchanged = returningGuest.value && unchanged;
     if (guestUnchanged && consent) {
       // Same guest, same name and avatar: record the new agreement ("gate",
       // as on the join page) and keep using this guest.
@@ -366,9 +381,8 @@ const handleHostNameSubmit = async ({ name, avatarName, consent }) => {
       `/admin/arrange/${newSessionId}?public=1${isSolo.value ? "&mode=solo" : ""}`
     );
   } catch (error) {
-    toast.error(
-      error?.data?.message || error?.message || "Error while starting quiz."
-    );
+    // readApiError turns consent_required into a readable sentence.
+    toast.error(readApiError(error, "Error while starting quiz."));
   } finally {
     hostNameSubmitting.value = false;
   }

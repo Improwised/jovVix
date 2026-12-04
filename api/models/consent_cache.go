@@ -13,7 +13,9 @@ import (
 // the database is asked again.
 const consentCacheTTL = 60 * time.Second
 
-// consentCacheSweepAt is the size at which expired entries are removed.
+// consentCacheSweepAt is the size at which expired entries are removed. The
+// sweep runs at most once per consentCacheTTL, so a map full of live entries
+// is not scanned on every write.
 const consentCacheSweepAt = 10000
 
 // consentCache remembers, for a short time, which users have agreed to which
@@ -24,10 +26,16 @@ const consentCacheSweepAt = 10000
 // Every consent write calls forget for that user, so a withdrawal takes effect
 // at once on this server; another API server reuses its answer for at most
 // consentCacheTTL. A version change needs an API restart, which empties it.
+//
+// A check reads the database and then remembers the answer. A withdrawal saved
+// in between must win, so forget raises gen, and remember only stores an answer
+// read under the same gen (see generation).
 type consentCache struct {
-	mu      sync.Mutex
-	entries map[string]consentCacheEntry
-	now     func() time.Time
+	mu        sync.Mutex
+	entries   map[string]consentCacheEntry
+	now       func() time.Time
+	gen       uint64
+	lastSweep time.Time
 }
 
 type consentCacheEntry struct {
@@ -56,12 +64,26 @@ func (c *consentCache) agreed(userID, version string) bool {
 	return entry.version == version
 }
 
-// remember records that userID has agreed to version.
-func (c *consentCache) remember(userID, version string) {
+// generation returns a value to pass to remember. Read it before the database,
+// so remember can tell whether a consent was saved during the read.
+func (c *consentCache) generation() uint64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.gen
+}
+
+// remember records that userID has agreed to version. gen is the value
+// generation returned before the database was read; if any consent was saved
+// since then, the answer may be out of date and is not stored.
+func (c *consentCache) remember(userID, version string, gen uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if gen != c.gen {
+		return
+	}
 	now := c.now()
-	if len(c.entries) >= consentCacheSweepAt {
+	if len(c.entries) >= consentCacheSweepAt && now.Sub(c.lastSweep) >= consentCacheTTL {
+		c.lastSweep = now
 		for id, entry := range c.entries {
 			if !now.Before(entry.expires) {
 				delete(c.entries, id)
@@ -75,6 +97,7 @@ func (c *consentCache) remember(userID, version string) {
 func (c *consentCache) forget(userID string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.gen++
 	delete(c.entries, userID)
 }
 

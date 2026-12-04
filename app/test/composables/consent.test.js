@@ -93,6 +93,26 @@ describe("loadConsentConfig", () => {
     expect(result.enabled).toBe(false);
   });
 
+  it("keeps a loaded config when a call made at the same time fails", async () => {
+    // Two parts of the page load the settings together: the first answer is
+    // good, the second fails a moment later.
+    let call = 0;
+    endpointReply = async () => {
+      call += 1;
+      if (call === 1) {
+        return { status: "success", data: { ...config, version: "1" } };
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      throw new Error("timeout");
+    };
+
+    await Promise.all([loadConsentConfig(), loadConsentConfig()]);
+    expect(useConsentConfig().value).toMatchObject({
+      enabled: true,
+      loaded: true,
+    });
+  });
+
   it("tries again after a failed call", async () => {
     endpointReply = () => {
       throw new Error("down");

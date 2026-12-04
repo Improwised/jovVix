@@ -2,6 +2,7 @@ import {
   CONSENT_REQUIRED,
   handleConsentRequired,
 } from "@/composables/apiError";
+import { forgetConsentAccepted } from "@/composables/consent";
 
 // When the consent flow is on, the API refuses a signed-in user who has not
 // agreed to the current policy version with 403 "consent_required". This
@@ -56,11 +57,61 @@ export const wrapFetchForConsent = (originalFetch, apiUrl, onRefused) => {
   };
 };
 
+// createConsentRefusedHandler returns what the wrapper calls on a
+// consent_required answer.
+// - It always forgets the "already agreed" flag, even on pages that ask for
+//   consent themselves, so the next protected page checks again.
+// - The saved user data can be empty or out of date (a browser that played as
+//   a guest and then signed in), so it asks the API who is signed in before
+//   choosing /consent (registered) or /join (guest). /user/who is always open,
+//   and it uses the original fetch, so it can't trigger the wrapper again.
+// - Several calls can be refused at once: they share one lookup.
+export const createConsentRefusedHandler = ({
+  originalFetch,
+  apiUrl,
+  currentPath,
+  redirect,
+}) => {
+  let pending = null;
+  return () => {
+    forgetConsentAccepted();
+    if (handlesConsentItself(currentPath())) return null;
+    if (pending) return pending;
+    pending = (async () => {
+      let registered; // undefined: let handleConsentRequired decide as before
+      try {
+        const response = await originalFetch(`${apiUrl}/user/who`, {
+          credentials: "include",
+        });
+        if (response.ok) {
+          const body = await response.json();
+          registered = body?.data?.role === "admin-user";
+        }
+      } catch {
+        // Fall back to the saved user data.
+      }
+      try {
+        redirect(registered);
+      } catch (error) {
+        console.log("unable to send the user to agree", error.message);
+      }
+    })().finally(() => {
+      pending = null;
+    });
+    return pending;
+  };
+};
+
 export default defineNuxtPlugin((nuxtApp) => {
   const { apiUrl } = useRuntimeConfig().public;
   const router = useRouter();
-  window.fetch = wrapFetchForConsent(window.fetch.bind(window), apiUrl, () => {
-    if (handlesConsentItself(router.currentRoute.value.path)) return;
-    nuxtApp.runWithContext(() => handleConsentRequired());
+  const originalFetch = window.fetch.bind(window);
+  const onRefused = createConsentRefusedHandler({
+    originalFetch,
+    apiUrl,
+    currentPath: () => router.currentRoute.value.path,
+    redirect: (registered) =>
+      nuxtApp.runWithContext(() => handleConsentRequired(registered)),
   });
+  window.fetch = wrapFetchForConsent(originalFetch, apiUrl, onRefused);
 });

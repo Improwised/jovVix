@@ -8,14 +8,14 @@ jovVix includes an optional consent flow that helps you meet consent requirement
 
 When `CONSENT_FLOW=enable`:
 
-| Where                  | What the user sees                                                                                                                                                                    |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sign-up page           | An unticked box: "I have read and agree to the Terms of Use and the Privacy Policy." The Sign Up button stays disabled until it is ticked.                                            |
-| Join page (guests)     | An unticked box above **Enter Lobby**. The button stays disabled until it is ticked. Registered users do not see it.                                                                  |
-| Host name box (guests) | When a guest picks **Host Live** or **Play solo** on a public quiz, the name box shows the same unticked box. **Start Hosting** (or **Play solo**) stays disabled until it is ticked. |
-| Any app page           | Registered users who have not agreed to the current version are taken to the consent page (`/consent`). From there they can agree, sign out, or delete their account.                 |
-| Profile page           | A **Privacy & consent** section shows the agreed version and has a **Withdraw Consent** button. Withdrawing signs the user out.                                                       |
-| Footer                 | Terms of Use and Privacy Policy links.                                                                                                                                                |
+| Where                  | What the user sees                                                                                                                                                                                                                                                                     |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign-up page           | An unticked box: "I have read and agree to the Terms of Use and the Privacy Policy." The Sign Up button stays disabled until it is ticked.                                                                                                                                             |
+| Join page (guests)     | An unticked box above **Enter Lobby**. The button stays disabled until it is ticked. Registered users do not see it.                                                                                                                                                                   |
+| Host name box (guests) | When a guest picks **Host Live** or **Play solo** on a public quiz, the name box shows the same unticked box. **Start Hosting** (or **Play solo**) stays disabled until it is ticked. A signed-in user who has not agreed to the current version is taken to the consent page instead. |
+| Any app page           | Registered users who have not agreed to the current version are taken to the consent page (`/consent`). From there they can agree, sign out, or delete their account.                                                                                                                  |
+| Profile page           | A **Privacy & consent** section shows the agreed version and has a **Withdraw Consent** button. Withdrawing signs the user out.                                                                                                                                                        |
+| Footer                 | Terms of Use and Privacy Policy links.                                                                                                                                                                                                                                                 |
 
 The server also enforces consent, so the browser alone cannot skip it:
 
