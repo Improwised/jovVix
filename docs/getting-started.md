@@ -80,8 +80,8 @@ The API Compose file starts PostgreSQL, Redis, Ory Kratos, and Mailpit. It does 
 
 ```bash
 cd api
-docker compose -f docker-compose.yaml up -d
-docker compose -f docker-compose.yaml ps
+docker compose up -d
+docker compose ps
 ```
 
 ### 3. Start the API
