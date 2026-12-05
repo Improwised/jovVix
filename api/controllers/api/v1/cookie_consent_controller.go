@@ -1,0 +1,290 @@
+package v1
+
+import (
+	"encoding/json"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/Improwised/jovvix/api/config"
+	"github.com/Improwised/jovvix/api/constants"
+	"github.com/Improwised/jovvix/api/models"
+	"github.com/Improwised/jovvix/api/utils"
+	goqu "github.com/doug-martin/goqu/v9"
+	fiber "github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
+	"go.uber.org/zap"
+)
+
+// CookieConsentCookie is the strictly necessary cookie that holds the visitor's choice.
+const CookieConsentCookie = "jovvix_consent"
+
+// cookieConsentLifetime is how long the choice is kept in the browser (12 months).
+const cookieConsentLifetime = 365 * 24 * time.Hour
+
+// CookieCategories are the optional categories a visitor can allow.
+type CookieCategories struct {
+	Functional bool `json:"functional"`
+	Analytics  bool `json:"analytics"`
+}
+
+// cookieChoice is what the jovvix_consent cookie holds (URL-encoded JSON).
+type cookieChoice struct {
+	ID         string           `json:"id"`
+	Version    string           `json:"v"`
+	Categories CookieCategories `json:"c"`
+	Time       string           `json:"t"`
+}
+
+// CookieConsentController handles the cookie pop-up endpoints.
+type CookieConsentController struct {
+	model         *models.CookieConsentModel
+	logger        *zap.Logger
+	cookieConfig  config.CookieConsentConfig
+	isDevelopment bool
+}
+
+// NewCookieConsentController returns a new CookieConsentController.
+// It fails when the cookie settings are not valid, so the API does not start with bad settings.
+func NewCookieConsentController(goqu *goqu.Database, logger *zap.Logger, cookieConfig config.CookieConsentConfig, isDevelopment bool) (*CookieConsentController, error) {
+	if err := cookieConfig.Validate(isDevelopment); err != nil {
+		return nil, err
+	}
+	return &CookieConsentController{
+		model:         models.InitCookieConsentModel(goqu, logger),
+		logger:        logger,
+		cookieConfig:  cookieConfig,
+		isDevelopment: isDevelopment,
+	}, nil
+}
+
+// GetCookieConsentConfig returns the public cookie pop-up settings.
+// swagger:route GET /v1/cookie-consents/config CookieConsents GetCookieConsentConfig
+//
+// Get cookie pop-up settings.
+//
+//	Schemes: http, https
+//
+//	Responses:
+//	  200: ResponseOkWithMessage
+func (ctrl *CookieConsentController) GetCookieConsentConfig(c *fiber.Ctx) error {
+	if !ctrl.cookieConfig.Enabled() {
+		return utils.JSONSuccess(c, http.StatusOK, map[string]any{
+			"enabled": false,
+		})
+	}
+
+	data := map[string]any{
+		"enabled":     true,
+		"version":     ctrl.cookieConfig.PolicyVersion,
+		"ga_id":       ctrl.cookieConfig.GAID,
+		"privacy_url": ctrl.cookieConfig.PrivacyPolicyURL,
+	}
+	// Send back the visitor's current choice from the jovvix_consent cookie.
+	// When the web app runs on another host than the API, the page cannot read
+	// that cookie itself, so it uses this copy instead.
+	if choice, ok := readCookieChoice(c.Cookies(CookieConsentCookie)); ok {
+		data["choice"] = choice
+	}
+	return utils.JSONSuccess(c, http.StatusOK, data)
+}
+
+// SaveCookieConsent saves the visitor's cookie choice and sets the jovvix_consent cookie.
+// Public: works before sign-in. Only registered when COOKIE_FLOW is enable.
+// swagger:route POST /v1/cookie-consents CookieConsents SaveCookieConsent
+//
+// Save the visitor's cookie choice.
+//
+//	Consumes:
+//	- application/json
+//
+//	Schemes: http, https
+//
+//	Responses:
+//	  200: ResponseOkWithMessage
+//	  400: GenericResFailBadRequest
+//	  500: GenericResError
+func (ctrl *CookieConsentController) SaveCookieConsent(c *fiber.Ctx) error {
+	// Only JSON is accepted. A browser sends JSON from another website only
+	// after a CORS check, which the API allows for WEB_URL alone, so another
+	// site cannot save a choice for a visitor (a plain HTML form cannot send JSON).
+	if !strings.HasPrefix(strings.ToLower(c.Get(fiber.HeaderContentType)), fiber.MIMEApplicationJSON) {
+		return utils.JSONFail(c, http.StatusBadRequest, "the request body must be JSON")
+	}
+
+	var body struct {
+		Functional *bool `json:"functional"`
+		Analytics  *bool `json:"analytics"`
+	}
+	if err := json.Unmarshal(c.Body(), &body); err != nil || body.Functional == nil || body.Analytics == nil {
+		return utils.JSONFail(c, http.StatusBadRequest, "functional and analytics must be true or false")
+	}
+
+	categories := CookieCategories{Functional: *body.Functional, Analytics: *body.Analytics}
+	// Analytics cannot be allowed when no analytics tool is set up.
+	if ctrl.cookieConfig.GAID == "" {
+		categories.Analytics = false
+	}
+
+	// Keep the same anon_id for this browser if it already has a valid choice cookie.
+	anonID := ""
+	if previous, ok := readCookieChoice(c.Cookies(CookieConsentCookie)); ok {
+		anonID = previous.ID
+	} else {
+		anonID = uuid.New().String()
+	}
+
+	version := ctrl.cookieConfig.PolicyVersion
+	latest, err := ctrl.model.LatestByAnon(anonID)
+	if err != nil {
+		ctrl.logger.Error("error reading latest cookie consent", zap.Error(err))
+		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrCookieConsent)
+	}
+
+	// The row stores every category, so the exact change can always be read
+	// from the rows. "withdrawn" means nothing optional is allowed (for example
+	// "Reject all", also on a first visit) or a category the visitor could
+	// choose was turned off; otherwise "given". Analytics only counts when an
+	// analytics tool is set up (it is forced off above when it is not).
+	action := constants.ConsentActionGiven
+	if !categories.Functional && !categories.Analytics {
+		action = constants.ConsentActionWithdrawn
+	}
+	duplicate := false
+	if latest != nil {
+		var before CookieCategories
+		if err := json.Unmarshal([]byte(latest.Categories), &before); err == nil {
+			analyticsOff := ctrl.cookieConfig.GAID != "" && before.Analytics && !categories.Analytics
+			if (before.Functional && !categories.Functional) || analyticsOff {
+				action = constants.ConsentActionWithdrawn
+			}
+			// Same choice for the same version from the same browser: nothing
+			// changed, so do not add another row. (Requests without the cookie
+			// always add a row; flood protection belongs at the ingress.)
+			duplicate = latest.PolicyVersion == version && before == categories
+		}
+	}
+
+	if duplicate {
+		action = latest.Action
+	} else {
+		categoriesJSON, err := json.Marshal(categories)
+		if err != nil {
+			return utils.JSONError(c, http.StatusInternalServerError, constants.ErrCookieConsent)
+		}
+		if _, err := ctrl.model.Insert(anonID, string(categoriesJSON), version, action); err != nil {
+			ctrl.logger.Error("error inserting cookie consent", zap.Error(err))
+			return utils.JSONError(c, http.StatusInternalServerError, constants.ErrCookieConsent)
+		}
+	}
+
+	now := time.Now().UTC()
+	choice := cookieChoice{ID: anonID, Version: version, Categories: categories, Time: now.Format(time.RFC3339)}
+	choiceJSON, err := json.Marshal(choice)
+	if err != nil {
+		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrCookieConsent)
+	}
+
+	// PathEscape writes a space as %20, which the page's decodeURIComponent
+	// reads back correctly (QueryEscape's "+" would not be).
+	c.Cookie(&fiber.Cookie{
+		Name:     CookieConsentCookie,
+		Value:    url.PathEscape(string(choiceJSON)),
+		Path:     "/",
+		Domain:   ctrl.cookieDomain(c),
+		Expires:  now.Add(cookieConsentLifetime),
+		MaxAge:   int(cookieConsentLifetime.Seconds()),
+		Secure:   !ctrl.isDevelopment,
+		SameSite: fiber.CookieSameSiteLaxMode,
+		// Not HttpOnly: the page must read the choice to decide what may load.
+		HTTPOnly: false,
+	})
+
+	return utils.JSONSuccess(c, http.StatusOK, map[string]any{
+		"version":    version,
+		"categories": categories,
+		"action":     action,
+	})
+}
+
+// LinkCookieConsent links this browser's cookie choices to the signed-in user.
+// Runs behind the existing ConsentExempt + Authenticated middlewares.
+// swagger:route POST /v1/cookie-consents/link CookieConsents LinkCookieConsent
+//
+// Link the browser's cookie choices to the signed-in user.
+//
+//	Schemes: http, https
+//
+//	Responses:
+//	  200: ResponseOkWithMessage
+//	  401: GenericResFailConflict
+//	  500: GenericResError
+func (ctrl *CookieConsentController) LinkCookieConsent(c *fiber.Ctx) error {
+	userID, ok := c.Locals(constants.ContextUid).(string)
+	if !ok || userID == "" {
+		return utils.JSONFail(c, http.StatusUnauthorized, constants.Unauthenticated)
+	}
+
+	choice, ok := readCookieChoice(c.Cookies(CookieConsentCookie))
+	if !ok {
+		return utils.JSONSuccess(c, http.StatusOK, map[string]any{"linked": 0})
+	}
+
+	linked, err := ctrl.model.LinkAnonToUser(choice.ID, userID)
+	if err != nil {
+		ctrl.logger.Error("error linking cookie consent to user", zap.Error(err))
+		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrCookieConsent)
+	}
+
+	return utils.JSONSuccess(c, http.StatusOK, map[string]any{"linked": linked})
+}
+
+// cookieDomain returns COOKIE_CONSENT_DOMAIN when the request host belongs to it.
+// Otherwise it returns "" (this host only): a browser silently drops a cookie whose
+// domain does not match the host (e.g. ".jovvix.com" on 127.0.0.1), and the
+// visitor would be asked again on every page load.
+func (ctrl *CookieConsentController) cookieDomain(c *fiber.Ctx) string {
+	domain := ctrl.cookieConfig.Domain
+	if domain == "" {
+		return ""
+	}
+	if hostMatchesDomain(c.Hostname(), domain) {
+		return domain
+	}
+	ctrl.logger.Warn("COOKIE_CONSENT_DOMAIN does not match the request host; setting the cookie for this host only",
+		zap.String("domain", domain), zap.String("host", c.Hostname()))
+	return ""
+}
+
+// hostMatchesDomain reports whether host (with or without a port) is the domain or one of its sub-domains.
+func hostMatchesDomain(host, domain string) bool {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.ToLower(host)
+	domain = strings.ToLower(strings.TrimPrefix(domain, "."))
+	return host == domain || strings.HasSuffix(host, "."+domain)
+}
+
+// readCookieChoice decodes the jovvix_consent cookie. ok is false when it is missing or broken.
+func readCookieChoice(raw string) (cookieChoice, bool) {
+	var choice cookieChoice
+	if raw == "" {
+		return choice, false
+	}
+	decoded, err := url.PathUnescape(raw)
+	if err != nil {
+		return choice, false
+	}
+	if err := json.Unmarshal([]byte(decoded), &choice); err != nil {
+		return choice, false
+	}
+	parsed, err := uuid.Parse(choice.ID)
+	if err != nil {
+		return choice, false
+	}
+	choice.ID = parsed.String()
+	return choice, true
+}

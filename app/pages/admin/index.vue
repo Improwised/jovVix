@@ -263,6 +263,27 @@
           />
         </section>
 
+        <!-- Cookie settings (only when the cookie flow is enabled; independent of the consent flow) -->
+        <section
+          v-if="cookieSettingsEnabled"
+          data-test="profile-cookie-settings"
+          class="jv-border-rough bg-jv-white shadow-brutal-lg p-5 sm:p-7 md:p-8"
+        >
+          <h2 class="font-headings text-[22px] leading-tight text-jv-ink">
+            Cookie settings
+          </h2>
+          <p class="mt-2 text-[15px] font-semibold text-jv-muted">
+            Choose which optional cookies jovVix may use on this device.
+          </p>
+          <div class="mt-5">
+            <NavigationLink
+              url-name="Cookie settings"
+              class="rounded-[999px] bg-jv-white text-jv-ink"
+              @click="useCookieBannerOpen().value = true"
+            />
+          </div>
+        </section>
+
         <section class="jv-border-rough bg-jv-white shadow-brutal-lg">
           <div
             class="flex flex-col gap-4 border-b-2 border-jv-ink p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
@@ -363,6 +384,11 @@ import {
   loadConsentConfig,
   withdrawConsent,
 } from "@/composables/consent";
+import {
+  loadCookieConsentConfig,
+  useCookieConsentConfig,
+  useCookieBannerOpen,
+} from "@/composables/cookieConsent";
 
 definePageMeta({
   layout: "empty",
@@ -523,6 +549,17 @@ const hideCancleButton = () => {
 
 const consentConfig = ref({ enabled: false });
 const consentStatus = ref(null);
+// Shown only after mount, so the server and browser HTML match. It follows the
+// shared settings, so it also appears when a failed load is retried later.
+const cookieConfig = useCookieConsentConfig();
+const pageMounted = ref(false);
+const cookieSettingsEnabled = computed(
+  () => pageMounted.value && Boolean(cookieConfig.value.enabled)
+);
+onMounted(() => {
+  pageMounted.value = true;
+  loadCookieConsentConfig();
+});
 
 const loadConsent = async () => {
   consentConfig.value = await loadConsentConfig();
