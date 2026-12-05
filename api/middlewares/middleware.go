@@ -13,12 +13,14 @@ type Middleware struct {
 	Db                 *goqu.Database
 	userModel          *models.UserModel
 	sharedQuizzesModel *models.SharedQuizzesModel
+	consentModel       *models.ConsentRecordModel
 }
 
 func NewMiddleware(cfg config.AppConfig, logger *zap.Logger, db *goqu.Database) Middleware {
 
 	userModel, _ := models.InitUserModel(db, logger)
 	sharedQuizzesModel := models.InitSharedQuizzesModel(db, logger)
+	consentModel := models.InitConsentRecordModel(db, logger)
 
 	return Middleware{
 		Config:             cfg,
@@ -26,5 +28,6 @@ func NewMiddleware(cfg config.AppConfig, logger *zap.Logger, db *goqu.Database) 
 		Db:                 db,
 		userModel:          &userModel,
 		sharedQuizzesModel: sharedQuizzesModel,
+		consentModel:       consentModel,
 	}
 }

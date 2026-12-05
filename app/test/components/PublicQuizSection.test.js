@@ -7,6 +7,10 @@ import PublicQuizSection from "~/components/landing/PublicQuizSection.vue";
 
 const vue = await vi.hoisted(() => import("vue"));
 
+// Record where the section tries to go instead of really navigating.
+const { navigateToMock } = vi.hoisted(() => ({ navigateToMock: vi.fn() }));
+mockNuxtImport("navigateTo", () => navigateToMock);
+
 const quizzes = [
   {
     id: "1",
@@ -116,6 +120,32 @@ describe("PublicQuizSection launch actions", () => {
       method: "POST",
       handler: startSecondQuiz,
     });
+    // The API refuses a signed-in user who has not agreed to the current
+    // policy version (consent flow on).
+    registerEndpoint(`${apiUrl}/quizzes/3/public_session`, {
+      method: "POST",
+      handler: () =>
+        new Response(
+          JSON.stringify({ status: "error", message: "consent_required" }),
+          { status: 403, headers: { "Content-Type": "application/json" } }
+        ),
+    });
+  });
+
+  it("sends a signed-in user to the consent page when the API asks for consent", async () => {
+    navigateToMock.mockClear();
+    const wrapper = await mountSection();
+    const card = wrapper.findAll("article")[2];
+    await chip(card, "Play solo").trigger("click");
+
+    await vi.waitFor(() =>
+      expect(navigateToMock).toHaveBeenCalledWith({
+        path: "/consent",
+        query: { next: expect.any(String) },
+      })
+    );
+    await vi.waitFor(() => expect(wrapper.text()).not.toContain("Starting..."));
+    wrapper.unmount();
   });
 
   it.each([false, true])(
@@ -125,6 +155,7 @@ describe("PublicQuizSection launch actions", () => {
       launchResponse = launch.promise;
       startFirstQuiz.mockClear();
       startSecondQuiz.mockClear();
+      navigateToMock.mockClear();
       const wrapper = await mountSection({ trending });
 
       const cards = wrapper.findAll("article");
@@ -150,6 +181,8 @@ describe("PublicQuizSection launch actions", () => {
       for (const button of buttons) {
         expect(button.element.disabled).toBe(false);
       }
+      // An ordinary failure only shows a toast; it does not leave the page.
+      expect(navigateToMock).not.toHaveBeenCalled();
       await chip(cards[1], "Host Live").trigger("click");
       await vi.waitFor(() => expect(startSecondQuiz).toHaveBeenCalledOnce());
       await vi.waitFor(() =>

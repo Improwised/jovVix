@@ -36,6 +36,7 @@ type AppConfig struct {
 	Quiz          QuizConfig
 	SMTP          SMTPConfig
 	AI            AIConfig
+	Consent       ConsentConfig
 }
 
 // GetConfig Collects all configs

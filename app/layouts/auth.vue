@@ -50,10 +50,12 @@
 
       <slot />
     </main>
+    <AppFooter />
   </div>
 </template>
 
 <script setup>
 import { Sparkle } from "lucide-vue-next";
 import TopNav from "@/components/common/TopNav.vue";
+import AppFooter from "@/components/common/AppFooter.vue";
 </script>

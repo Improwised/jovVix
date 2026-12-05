@@ -42,10 +42,20 @@ func GetAPICommandDef(cfg config.AppConfig, logger *zap.Logger) cobra.Command {
 
 			promMetrics := pMetrics.InitPrometheusMetrics()
 
+			// Validate consent-flow config (refuses to start on bad config).
+			if err := cfg.Consent.Validate(cfg.IsDevelopment); err != nil {
+				logger.Fatal("consent-flow config validation failed", zap.Error(err))
+			}
+
 			db, err := database.Connect(cfg.DB)
 			if err != nil {
 				return err
 			}
+
+			logger.Info("consent flow",
+				zap.Bool("enabled", cfg.Consent.Enabled()),
+				zap.String("version", cfg.Consent.PolicyVersion),
+			)
 
 			// setup routes
 			err = routes.Setup(app, db, logger, cfg, promMetrics)

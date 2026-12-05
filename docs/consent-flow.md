@@ -1,0 +1,149 @@
+# Consent Flow Guide
+
+jovVix includes an optional consent flow that helps you meet consent requirements such as India's Digital Personal Data Protection (DPDP) Act. When it is on, people must agree to your Terms of Use and Privacy Policy before they use jovVix. The server keeps a dated record of each agreement or withdrawal. The flow is **off by default**, and while it is off jovVix behaves exactly as it did before.
+
+> This feature is a consent mechanism, not legal advice. jovVix ships no policy or terms text. You write, host and approve your own Terms of Use and Privacy Policy.
+
+## What It Does
+
+When `CONSENT_FLOW=enable`:
+
+| Where                  | What the user sees                                                                                                                                                                                                                                                                     |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign-up page           | An unticked box: "I have read and agree to the Terms of Use and the Privacy Policy." The Sign Up button stays disabled until it is ticked.                                                                                                                                             |
+| Join page (guests)     | An unticked box above **Enter Lobby**. The button stays disabled until it is ticked. Registered users do not see it.                                                                                                                                                                   |
+| Host name box (guests) | When a guest picks **Host Live** or **Play solo** on a public quiz, the name box shows the same unticked box. **Start Hosting** (or **Play solo**) stays disabled until it is ticked. A signed-in user who has not agreed to the current version is taken to the consent page instead. |
+| Any app page           | Registered users who have not agreed to the current version are taken to the consent page (`/consent`). From there they can agree, sign out, or delete their account.                                                                                                                  |
+| Profile page           | A **Privacy & consent** section shows the agreed version and has a **Withdraw Consent** button. Withdrawing signs the user out.                                                                                                                                                        |
+| Footer                 | Terms of Use and Privacy Policy links.                                                                                                                                                                                                                                                 |
+
+The server also enforces consent, so the browser alone cannot skip it:
+
+- Protected API routes and quiz WebSocket connections reply `403` with the message `consent_required` until the user agrees.
+- Creating a guest without consent replies `400` `consent_required`.
+- These routes are always open, so users can still agree, sign out, or delete their account:
+  - `/v1/consents/*`
+  - `/v1/user/who`
+  - account deletion
+
+## Settings
+
+All settings live in `api/.env`. The defaults are in `api/.env.example`.
+
+| Key                      | Default   | Meaning                                                                                    |
+| ------------------------ | --------- | ------------------------------------------------------------------------------------------ |
+| `CONSENT_FLOW`           | `disable` | `enable` turns the flow on. Any other value means off.                                     |
+| `PRIVACY_POLICY_URL`     | _empty_   | Link to your Privacy Policy. Required when enabled.                                        |
+| `TERMS_URL`              | _empty_   | Link to your Terms of Use. Required when enabled.                                          |
+| `CONSENT_POLICY_VERSION` | `1`       | The current policy version, at most 50 characters. Users must agree to this exact version. |
+| `CONSENT_SIGNUP_TEXT`    | _empty_   | Optional sentence for the sign-up box. Empty means the built-in sentence.                  |
+| `CONSENT_JOIN_TEXT`      | _empty_   | Optional sentence for the join box. Empty means the built-in sentence.                     |
+
+In the two text settings, write `{terms}` and `{privacy}` where the links should appear. For example:
+
+```
+CONSENT_SIGNUP_TEXT="I agree to the {terms} and the {privacy} of jovVix."
+```
+
+`{terms}` becomes a "Terms of Use" link to `TERMS_URL`, and `{privacy}` becomes a "Privacy Policy" link to `PRIVACY_POLICY_URL`. Both links open in a new tab.
+
+The settings are checked when the API starts:
+
+- Both URLs must start with `http://` or `https://` and have a host.
+- Outside development (`IS_DEVELOPMENT` not `true`), both URLs must use `https://`.
+- If a setting is wrong, the API **refuses to start** and names the bad key.
+
+## Turning It On
+
+These steps are for a local or test setup. On a live server, follow [Releasing to Production](#releasing-to-production) instead, so the new web app is live before the flow is switched on.
+
+Follow these steps in order:
+
+1. **Kratos schema.** `api/pkg/kratos/identity.schema.json` already contains the `consent_version` trait, which carries the sign-up agreement. If Kratos was running before you pulled this change, restart it so it loads the schema:
+   ```bash
+   docker-compose restart kratos
+   ```
+2. **Settings.** In `api/.env`, set `CONSENT_FLOW=enable`, `PRIVACY_POLICY_URL`, `TERMS_URL` and `CONSENT_POLICY_VERSION`.
+3. **Database.** Create the `consent_records` table:
+   ```bash
+   cd api
+   go run app.go migrate up
+   ```
+4. **Check.** Validate the settings:
+   ```bash
+   go run app.go consent-check
+   ```
+   On success it prints the policy version and how many registered accounts have not yet agreed to it. Guests are not counted: they agree again the next time they join. On a bad setting it prints the key and exits with code 1.
+5. **Restart** the API (`go run app.go api`), then the web app.
+
+Existing users are taken to the consent page (`/consent`) the next time they open jovVix.
+
+## Changing the Policy Version
+
+When your Terms of Use or Privacy Policy change in a way users should know about:
+
+1. Publish the new policy at your URLs.
+2. Raise `CONSENT_POLICY_VERSION`, for example from `1` to `2`.
+3. Restart the API.
+
+Every registered user then sees "We have updated our privacy policy" once and must agree again. Guests tick the box every time they join a quiz, so their next join records the new version.
+
+Raise the version only for material changes, because each raise asks every user to agree again. jovVix stores only the version string, so keep a dated copy of each policy version and a short changelog (version, date, what changed) outside the code.
+
+## What Is Stored
+
+Each agreement or withdrawal adds one row to `consent_records`:
+
+| Column           | Example                                 | Meaning                        |
+| ---------------- | --------------------------------------- | ------------------------------ |
+| `user_id`        | `d4b1...`                               | The jovVix user                |
+| `purpose`        | `terms_and_privacy`                     | What the consent covers        |
+| `policy_version` | `2`                                     | The version that was agreed to |
+| `action`         | `given` / `withdrawn`                   | What happened                  |
+| `channel`        | `signup` / `join` / `gate` / `settings` | Where it happened              |
+| `created_at`     | `2026-11-18 10:15:00+05:30`             | When it happened               |
+
+Which screen saves which `channel`:
+
+| Channel    | Saved when                                                                                                                                                                                            |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `signup`   | A user signs up with the box ticked.                                                                                                                                                                  |
+| `join`     | A new guest is created with the box ticked: on the join page, or in the host name box (Host Live / Play solo).                                                                                        |
+| `gate`     | A registered user agrees on the consent page (`/consent`), or a returning guest ticks the box again after a version change (on the join page, or in the host name box with the same name and avatar). |
+| `settings` | A user presses **Withdraw Consent** on the profile page (`withdrawn`).                                                                                                                                |
+
+Rows are only ever added, never edited, so the table is a full history. The newest row for a user decides whether they have consent. No IP address or browser data is stored.
+
+You can view the history with:
+
+```sql
+SELECT user_id, policy_version, action, channel, created_at
+FROM consent_records ORDER BY created_at DESC;
+```
+
+## Turning It Off
+
+1. Set `CONSENT_FLOW=disable`.
+2. Restart the API and the web app.
+
+jovVix then behaves as it did before the flow existed. The `consent_records` table is created by a normal migration, so it always exists. Its rows are kept, which means turning the flow back on later restores everyone's history.
+
+## Releasing to Production
+
+Release in this order. Every part must be live before the flow is switched on:
+
+1. Deploy the Kratos schema with `consent_version`, then restart Kratos.
+2. Deploy the API with `CONSENT_FLOW=disable`, then run `migrate up`.
+3. Set the consent keys and run `consent-check`.
+4. Deploy the web app. While the flow is off it behaves exactly as before.
+5. Switch to `CONSENT_FLOW=enable` at a quiet time (users are asked to agree straight away), then restart the API.
+
+Do not switch the flow on before the new web app is live. The old web app does not send consent, so while the flow is on every guest join and guest host would fail with `consent_required`, and new sign-ups would be saved without a consent record.
+
+## Known Limits
+
+- **No automatic deletion.** Withdrawing consent signs the user out and blocks the app until they agree again. Their account is **not** deleted automatically, and no screen promises a deletion date. Users can delete their account themselves from the consent page or the profile page.
+- **Change the version outside live quizzes.** With the flow on, every signed-in API call checks the user's consent. A "yes" is remembered for 60 seconds, so a classroom answering questions does not query the database on every answer. If `CONSENT_POLICY_VERSION` changes while a quiz is running, players are sent to agree again on their next call, such as sending an answer. So change it at a quiet time.
+- **Withdrawal on several API servers.** A withdrawal takes effect at once on the server that saved it. Another API server can keep its remembered "yes" for up to 60 seconds, but withdrawing also signs the user out.
+- **Repeat clicks can add a second row.** Two "agree" calls at the very same moment (a double click or a retried request) can both save a `given` row. Both rows are true, so the history is still correct.
+- **Rows are kept after an account is deleted.** `consent_records` has no foreign key to `users` on purpose: the record of when consent was given or withdrawn is kept as proof, even after the account is gone.
