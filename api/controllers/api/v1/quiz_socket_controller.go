@@ -1884,10 +1884,6 @@ func (ctrl *quizSocketController) Terminate(c *fiber.Ctx) error {
 		return utils.JSONError(c, http.StatusUnauthorized, constants.ErrUnauthorized)
 	}
 
-	// Notify every connected player in real time before tearing the session down, so
-	// their play screen receives terminate_quiz and routes to the scoreboard/home.
-	publishTerminateToPlayers(ctrl, session.ID.String())
-
 	err = ctrl.activeQuizModel.Deactivate(session.ID)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -1897,6 +1893,11 @@ func (ctrl *quizSocketController) Terminate(c *fiber.Ctx) error {
 		ctrl.logger.Error("error deactivating session", zap.Error(err))
 		return utils.JSONError(c, http.StatusInternalServerError, constants.UnknownError)
 	}
+
+	// Notify every connected player in real time, so their play screen receives
+	// terminate_quiz and routes to the scoreboard/home. This must follow
+	// Deactivate: results are refused while the session is still running.
+	publishTerminateToPlayers(ctrl, session.ID.String())
 
 	if err := ctrl.redis.PubSubModel.Client.Del(ctrl.redis.PubSubModel.Ctx, session.ID.String()).Err(); err != nil {
 		ctrl.logger.Error("error deleting session roster from redis", zap.Error(err))

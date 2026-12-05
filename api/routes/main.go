@@ -284,7 +284,7 @@ func setupQuizController(v1 fiber.Router, db *goqu.Database, logger *zap.Logger,
 
 	report := admin.Group("/reports")
 	report.Get("/list", quizController.ListQuizzesAnalysis)
-	report.Get(fmt.Sprintf("/:%s/analysis", constants.ActiveQuizId), middleware.VerifyReportAccess, quizController.GetQuizAnalysis)
+	report.Get(fmt.Sprintf("/:%s/analysis", constants.ActiveQuizId), middleware.VerifyReportAccess, middleware.VerifySessionEnded, quizController.GetQuizAnalysis)
 	report.Get(fmt.Sprintf("/quizzes/:%s/combined", constants.QuizId), quizController.GetCombinedReport)
 	return nil
 }
@@ -389,8 +389,8 @@ func setUpAnalyticsBoardController(v1 fiber.Router, goqu *goqu.Database, logger 
 	}
 
 	analyticsBoard := v1.Group("/analytics_board")
-	analyticsBoard.Get("/user", analyticsBoardUserController.GetAnalyticsForUser)
-	analyticsBoard.Get("/admin", middlewares.KratosAuthenticated, middlewares.VerifyReportAccess, analyticsBoardAdminController.GetAnalyticsForAdmin)
+	analyticsBoard.Get("/user", middlewares.VerifyResultsAvailable, analyticsBoardUserController.GetAnalyticsForUser)
+	analyticsBoard.Get("/admin", middlewares.KratosAuthenticated, middlewares.VerifyReportAccess, middlewares.VerifySessionEnded, analyticsBoardAdminController.GetAnalyticsForAdmin)
 
 	return nil
 }
@@ -403,7 +403,7 @@ func setupUserPlayedQuizeController(v1 fiber.Router, goqu *goqu.Database, logger
 
 	userRouter := v1.Group("/user_played_quizes")
 	userRouter.Get("/", middlewares.KratosAuthenticated, userPlayedQuizeController.ListUserPlayedQuizes)
-	userRouter.Get(fmt.Sprintf("/:%s", constants.UserPlayedQuizId), userPlayedQuizeController.ListUserPlayedQuizesWithQuestionById)
+	userRouter.Get(fmt.Sprintf("/:%s", constants.UserPlayedQuizId), middlewares.VerifyResultsAvailable, userPlayedQuizeController.ListUserPlayedQuizesWithQuestionById)
 	userRouter.Post(fmt.Sprintf("/:%s", constants.QuizSessionInvitationCode), middlewares.Authenticated, userPlayedQuizeController.PlayedQuizValidation)
 	return nil
 }
