@@ -70,6 +70,9 @@ const isSkip = ref(false);
 const question = computed(() => props?.data?.data ?? {});
 const options = computed(() => question.value?.options ?? {});
 const rankList = computed(() => question.value?.rankList ?? []);
+// Sent only when the server cut a player's list down to the leading rows.
+const leaderboardSize = computed(() => question.value?.leaderboardSize);
+const totalRanked = computed(() => question.value?.totalRanked);
 const duration = computed(() => Number(question.value?.duration) || 0);
 
 const progressPercent = computed(() => {
@@ -365,53 +368,72 @@ onUnmounted(() => {
           v-if="!solo && (!isAdmin || analysisTab === 'ranking')"
           class="mt-5 flex flex-col gap-3 sm:mt-6 sm:gap-3.5"
         >
-          <div
+          <p
+            v-if="totalRanked"
+            class="font-body text-[12px] font-bold text-jv-muted sm:text-[14px]"
+          >
+            Top {{ leaderboardSize }} of {{ totalRanked }} players
+          </p>
+
+          <template
             v-for="(user, index) in rankList"
             :key="user.username || index"
-            :class="[
-              'flex items-center gap-3 border-[2px] border-jv-ink px-3 py-2.5 shadow-brutal-sm sm:gap-4 sm:px-4 sm:py-3',
-              user.username === userName ? 'bg-jv-yellow-soft' : 'bg-jv-white',
-            ]"
           >
-            <span
-              class="min-w-[24px] text-center font-feature text-[18px] font-black text-jv-ink sm:min-w-[32px] sm:text-[22px]"
+            <!-- The row past the cut is the player's own, so ranks may jump -->
+            <p
+              v-if="index === leaderboardSize"
+              class="border-t-[2px] border-dashed border-jv-ink/30 pt-3 font-body text-[12px] font-bold text-jv-muted sm:text-[14px]"
             >
-              {{ user.rank }}
-            </span>
-            <span
+              Your position
+            </p>
+            <div
               :class="[
-                'grid size-10 shrink-0 place-items-center overflow-hidden rounded-[6px] border-[2px] border-jv-ink sm:size-11',
-                avatarBgFor(index),
+                'flex items-center gap-3 border-[2px] border-jv-ink px-3 py-2.5 shadow-brutal-sm sm:gap-4 sm:px-4 sm:py-3',
+                user.username === userName
+                  ? 'bg-jv-yellow-soft'
+                  : 'bg-jv-white',
               ]"
             >
-              <NuxtImg
-                :src="getAvatarUrlByName(user?.img_key)"
-                :alt="`${user.firstname || 'Player'} avatar`"
-                width="48"
-                height="48"
-                loading="lazy"
-                class="size-full object-cover"
-              />
-            </span>
-            <div class="min-w-0 flex-1">
-              <p
-                class="truncate font-body text-[15px] font-black leading-tight text-jv-ink sm:text-[17px]"
+              <span
+                class="min-w-[24px] text-center font-feature text-[18px] font-black text-jv-ink sm:min-w-[32px] sm:text-[22px]"
               >
-                {{ user.firstname }}
-              </p>
+                {{ user.rank }}
+              </span>
+              <span
+                :class="[
+                  'grid size-10 shrink-0 place-items-center overflow-hidden rounded-[6px] border-[2px] border-jv-ink sm:size-11',
+                  avatarBgFor(index),
+                ]"
+              >
+                <NuxtImg
+                  :src="getAvatarUrlByName(user?.img_key)"
+                  :alt="`${user.firstname || 'Player'} avatar`"
+                  width="48"
+                  height="48"
+                  loading="lazy"
+                  class="size-full object-cover"
+                />
+              </span>
+              <div class="min-w-0 flex-1">
+                <p
+                  class="truncate font-body text-[15px] font-black leading-tight text-jv-ink sm:text-[17px]"
+                >
+                  {{ user.firstname }}
+                </p>
+              </div>
+              <span
+                class="font-feature text-[16px] font-black text-jv-ink sm:text-[20px]"
+              >
+                {{ user.score }}
+              </span>
+              <span
+                class="ml-1 inline-flex min-w-[36px] items-center justify-end gap-1 font-feature text-[14px] font-black text-jv-coral sm:ml-2 sm:text-[16px]"
+              >
+                <Flame class="size-4 sm:size-[18px]" :stroke-width="2.4" />
+                {{ user.streak_count }}
+              </span>
             </div>
-            <span
-              class="font-feature text-[16px] font-black text-jv-ink sm:text-[20px]"
-            >
-              {{ user.score }}
-            </span>
-            <span
-              class="ml-1 inline-flex min-w-[36px] items-center justify-end gap-1 font-feature text-[14px] font-black text-jv-coral sm:ml-2 sm:text-[16px]"
-            >
-              <Flame class="size-4 sm:size-[18px]" :stroke-width="2.4" />
-              {{ user.streak_count }}
-            </span>
-          </div>
+          </template>
 
           <div
             v-if="rankList.length === 0"
