@@ -87,6 +87,7 @@ import { computed } from "vue";
 import { CircleHelp } from "lucide-vue-next";
 import NavigationLink from "@/components/common/NavigationLink.vue";
 import QuizCoverImage from "@/components/QuizCoverImage.vue";
+import { decodeQuizTitle } from "~/composables/quizTitle";
 
 const props = defineProps({
   details: {
@@ -108,7 +109,7 @@ const props = defineProps({
 
 const { coverUrl, fallbackUrl, tiltClass: coverTiltClass } = useQuizCover();
 
-const title = computed(() => decodeURI(props.details?.title || ""));
+const title = computed(() => decodeQuizTitle(props.details?.title));
 const description = computed(() => props.details?.description?.String || "");
 const questionCount = computed(() => props.details?.total_questions || 0);
 const image = computed(() => coverUrl(props.details));

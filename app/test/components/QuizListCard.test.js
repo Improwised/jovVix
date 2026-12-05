@@ -57,4 +57,16 @@ describe("QuizListCard test", () => {
   it("displays the correct creation time", () => {
     expect(wrapper.text()).toContain("2 days ago");
   });
+
+  it("renders titles containing literal percent and plus signs without crashing", async () => {
+    await wrapper.setProps({
+      ...props,
+      details: {
+        ...props.details,
+        title: "100% C++ Review",
+      },
+    });
+    await wrapper.vm.$nextTick();
+    expect(wrapper.text()).toContain("100% C++ Review");
+  });
 });

@@ -3,6 +3,7 @@ import { format } from "date-fns";
 import { Layers } from "lucide-vue-next";
 import ScoreBoardTable from "~/components/ScoreBoardTable.vue";
 import { combinedRows, overallAccuracy } from "~~/composables/combined_report";
+import { decodeQuizTitle } from "~/composables/quizTitle";
 
 definePageMeta({ layout: "empty" });
 useSeoMeta({
@@ -123,7 +124,7 @@ const when = (time) => format(new Date(time), "dd-MMM-yyyy HH:mm");
             <h2
               class="mt-3 font-headings text-[28px] leading-tight text-white sm:text-[32px] md:text-[36px]"
             >
-              {{ decodeURI(report.title) }}
+              {{ decodeQuizTitle(report.title) }}
             </h2>
             <p
               class="mt-2 text-[14px] font-semibold text-white/70 sm:text-[15px]"

@@ -2,7 +2,6 @@ package models
 
 import (
 	"database/sql"
-	"net/url"
 
 	"github.com/Improwised/jovvix/api/pkg/structs"
 	"github.com/doug-martin/goqu/v9"
@@ -167,12 +166,7 @@ func (model *SharedQuizzesModel) ListSharedQuizzes(sharedBy, sharedTo string) ([
 			return quizzes, err
 		}
 
-		decodedTitle, err := url.QueryUnescape(quizWithQuestions.Title)
-		if err != nil {
-			return quizzes, err
-		}
-
-		quizWithQuestions.Title = decodedTitle
+		quizWithQuestions.Title = DecodeQuizTitle(quizWithQuestions.Title)
 		quizzes = append(quizzes, quizWithQuestions)
 	}
 	return quizzes, nil
