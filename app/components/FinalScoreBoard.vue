@@ -105,8 +105,12 @@ const getAnalysisDetails = async () => {
     if (error?.statusCode === 401 || error?.response?.status === 401) {
       toast.error(app.$Unauthorized || "Unauthorized");
     } else {
+      // A refused request carries its reason in data.data.
       toast.error(
-        error?.data?.message || error?.message || "Failed to load analysis"
+        error?.data?.data ||
+          error?.data?.message ||
+          error?.message ||
+          "Failed to load analysis"
       );
     }
   } finally {
