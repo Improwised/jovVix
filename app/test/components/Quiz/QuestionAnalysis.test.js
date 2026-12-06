@@ -87,6 +87,25 @@ describe("QuestionDetail.vue", () => {
     expect(wrapper.text()).toContain("100% correct");
   });
 
+  it("labels a multiple answer question", () => {
+    const w = mount(QuestionAnalysis, {
+      props: {
+        ...defaultProps,
+        question: { ...defaultProps.question, type: 3, correct_answer: [1, 2] },
+      },
+      global: {
+        stubs: {
+          NuxtImg: true,
+          NuxtLink: true,
+          DeleteDialog: true,
+          CodeBlockComponent: true,
+        },
+      },
+    });
+    expect(w.text()).toContain("Multiple answer");
+    expect(w.text()).not.toContain("Survey");
+  });
+
   it("renders user response details for non-admin analysis", () => {
     defaultProps.isAdminAnalysis = false;
     defaultProps.question.response_time = 1924;

@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { buildReportPdf, reportPdfFileName } from "~/composables/report_pdf";
+import {
+  buildReportPdf,
+  correctCountFor,
+  groupReportAnswers,
+  incorrectCountFor,
+  reportPdfFileName,
+} from "~/composables/report_pdf";
 
 // Rows as the report page holds them after its transform.
 const questions = [
@@ -9,6 +15,7 @@ const questions = [
     options: { 1: "Paris", 2: "Lyon" },
     correct_answer: [1],
     selected_answers: { 1: ["ann", "bob"], 2: ["cy"] },
+    correctParticipants: 2,
     userParticipants: 4,
     skippedParticipants: 1,
     avg_response_time: 2500,
@@ -20,6 +27,7 @@ const questions = [
     options: { 1: "Red", 2: "Blue" },
     correct_answer: [1, 2],
     selected_answers: { 2: ["ann"] },
+    correctParticipants: 1,
     userParticipants: 1,
     skippedParticipants: 0,
     avg_response_time: 1000,
@@ -188,5 +196,64 @@ describe("report PDF", () => {
     expect(pdf).toContain("/Subtype /Image");
     // Latin text stays real, searchable PDF text.
     expect(doc.internal.pages.flat().join("\n")).toContain("(Paris) Tj");
+  });
+});
+
+// Rows as the analysis API sends them: each player's picks, before grouping.
+const raw = (type, correct, picks) => ({
+  question: "Which of these are programming languages?",
+  type,
+  options: { 1: "Go", 2: "HTML", 3: "Rust", 4: "CSS" },
+  options_media: "text",
+  question_media: "text",
+  correct_answer: correct,
+  selected_answers: picks,
+  avg_response_time: 1000,
+});
+
+describe("report answer counts", () => {
+  it("counts a multiple answer player as correct only for an exact match", () => {
+    const quiz = groupReportAnswers(
+      raw(3, [1, 3], { ann: [1, 3], bob: [1], cy: [2], dee: null })
+    );
+    expect(quiz.selected_answers).toEqual({
+      1: ["ann", "bob"],
+      2: ["cy"],
+      3: ["ann"],
+    });
+    expect(quiz.userParticipants).toBe(4);
+    expect(quiz.skippedParticipants).toBe(1);
+    expect(correctCountFor(quiz)).toBe(1);
+    expect(incorrectCountFor(quiz)).toBe(2);
+    expect(quiz.correctPercentage).toBe(25);
+  });
+
+  it("keeps single answer and survey counts", () => {
+    const single = groupReportAnswers(
+      raw(1, [1], { ann: [1], bob: [1], cy: [2], dee: [] })
+    );
+    expect(single.selected_answers).toEqual({ 1: ["ann", "bob"], 2: ["cy"] });
+    expect(correctCountFor(single)).toBe(2);
+    expect(incorrectCountFor(single)).toBe(1);
+    expect(single.correctPercentage).toBe(50);
+
+    const survey = groupReportAnswers(
+      raw(2, [1, 2, 3, 4], { ann: [2], bob: [4] })
+    );
+    expect(correctCountFor(survey)).toBe(2);
+    expect(survey.correctPercentage).toBe(100);
+  });
+
+  it("prints the same counts in the PDF", async () => {
+    const quiz = groupReportAnswers(
+      raw(3, [1, 3], { ann: [1, 3], bob: [1], cy: [2] })
+    );
+    const doc = await buildReportPdf({ questions: [quiz], participants: [] });
+    const card = doc.internal.pages.flat().join("\n");
+    const after = (label) => card.split(`(${label}) Tj`)[1].split(" Tj")[0];
+    expect(after("CORRECT")).toContain("(1)");
+    expect(after("INCORRECT")).toContain("(2)");
+    expect(card).toContain("(Correct | 2) Tj");
+    expect(card).toContain("(Correct | 1) Tj");
   });
 });
