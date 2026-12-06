@@ -53,6 +53,9 @@ func ValidateQuestionAnswers(questionType int, options map[string]string, answer
 		if _, ok := options[strconv.Itoa(answer)]; !ok {
 			return fmt.Errorf("%s (option %d does not exist)", constants.ErrInvalidCorrectAnswer, answer)
 		}
+		if distinct[answer] {
+			return fmt.Errorf("%s (option %d is repeated)", constants.ErrInvalidCorrectAnswer, answer)
+		}
 		distinct[answer] = true
 	}
 	if len(distinct) < 2 {

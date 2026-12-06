@@ -150,7 +150,9 @@ func ExtractQuestionsFromCSV(questions []Question, questionTimeLimit string) ([]
 					rowIssues = append(rowIssues, constants.ErrSurveyAnswerLength)
 				}
 			case constants.MultipleAnswer:
-				if len(lo.Uniq(answers)) < 2 {
+				if dup := lo.FindDuplicates(answers); len(dup) > 0 {
+					rowIssues = append(rowIssues, fmt.Sprintf("%s (option %d is repeated)", constants.ErrInvalidCorrectAnswer, dup[0]))
+				} else if len(answers) < 2 {
 					rowIssues = append(rowIssues, constants.ErrMultipleAnswerLength)
 				}
 			}
