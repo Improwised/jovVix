@@ -41,9 +41,10 @@ const props = defineProps({
     type: String,
     default: "",
   },
+  // The player's keys: an array, or one number for a single answer.
   selectedAnswer: {
     required: false,
-    type: Number,
+    type: [Number, Array],
     default: 0,
   },
   analysisTab: {
@@ -69,6 +70,14 @@ const isSkip = ref(false);
 
 const question = computed(() => props?.data?.data ?? {});
 const options = computed(() => question.value?.options ?? {});
+const pickedKeys = computed(() =>
+  []
+    .concat(props.selectedAnswer || [])
+    .map(Number)
+    .filter(Boolean)
+);
+const hasPick = computed(() => pickedKeys.value.length > 0);
+const isPicked = (key) => pickedKeys.value.includes(Number(key));
 const rankList = computed(() => question.value?.rankList ?? []);
 const duration = computed(() => Number(question.value?.duration) || 0);
 
@@ -223,21 +232,17 @@ onUnmounted(() => {
               'relative flex w-full items-center gap-3 border-[2px] border-jv-ink px-3 py-3 shadow-brutal-sm sm:gap-4 sm:px-4 sm:py-4',
               answer.isAnswer
                 ? 'bg-jv-mint'
-                : Number(key) === Number(selectedAnswer)
+                : isPicked(key)
                   ? 'bg-jv-salmon/40'
                   : 'bg-jv-white',
-              selectedAnswer && Number(key) === Number(selectedAnswer)
+              isPicked(key)
                 ? 'outline-[3px] outline-offset-[2px] outline-jv-ink'
                 : '',
-              selectedAnswer &&
-              !answer.isAnswer &&
-              Number(key) !== Number(selectedAnswer)
-                ? 'opacity-60'
-                : '',
+              hasPick && !answer.isAnswer && !isPicked(key) ? 'opacity-60' : '',
             ]"
           >
             <span
-              v-if="selectedAnswer && Number(key) === Number(selectedAnswer)"
+              v-if="isPicked(key)"
               class="absolute -top-3 right-3 inline-flex items-center gap-1 rounded-full border-[2px] border-jv-ink bg-jv-yellow px-2 py-0.5 font-body text-[10px] font-black uppercase tracking-wider text-jv-ink shadow-brutal-sm sm:text-[11px]"
             >
               Your pick
@@ -250,9 +255,7 @@ onUnmounted(() => {
               <Check class="size-5" :stroke-width="3" />
             </span>
             <span
-              v-else-if="
-                selectedAnswer && Number(key) === Number(selectedAnswer)
-              "
+              v-else-if="isPicked(key)"
               class="grid size-10 shrink-0 place-items-center rounded-[6px] border-[2px] border-jv-ink bg-jv-white text-jv-coral sm:size-11"
               aria-label="Your incorrect answer"
             >

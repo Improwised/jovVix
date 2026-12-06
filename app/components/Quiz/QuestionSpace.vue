@@ -45,7 +45,8 @@ const props = defineProps({
     required: false,
   },
   hostParticipates: { type: Boolean, default: false },
-  restoredAnswer: { type: Number, default: 0 },
+  // A participating host's sent keys after a reload: an array, or one number.
+  restoredAnswer: { type: [Number, Array], default: 0 },
   quizTitle: {
     default: "",
     type: String,
@@ -171,9 +172,10 @@ function handleEvent(message) {
 
     time.value = 0;
     count.value = null;
-    selectedKey.value = props.restoredAnswer || null;
-    selectedKeys.value = props.restoredAnswer ? [props.restoredAnswer] : [];
-    isSubmitted.value = !!props.restoredAnswer;
+    const restored = [].concat(props.restoredAnswer || []).map(Number);
+    selectedKey.value = restored[0] || null;
+    selectedKeys.value = restored;
+    isSubmitted.value = restored.length > 0;
     clearTimeout(skipCoolTimer);
     skipCooling.value = false;
 
