@@ -309,7 +309,7 @@ func translateKeys(optionOrder map[string]int, answerKeys []int) ([]int, error) 
 
 // shufflesOptions reports whether each player sees the question's options in their own order.
 func shufflesOptions(questionType int) bool {
-	return questionType == constants.SingleAnswer
+	return questionType == constants.SingleAnswer || questionType == constants.MultipleAnswer
 }
 
 func (model *UserQuizResponseModel) SubmitAnswer(userPlayedQuizId uuid.UUID, answerStruct structs.ReqAnswerSubmit, points sql.NullInt16, score, streakCount int) error {
