@@ -254,6 +254,24 @@ describe("QuestionSpace multiple answer question", () => {
     expect(w.emitted("sendAnswer")).toEqual([[[2, 4]]]);
   });
 
+  it("restores every pick of a participating host, locked", () => {
+    w = mountMultiple({
+      isAdmin: true,
+      hostParticipates: true,
+      restoredAnswer: [1, 3],
+    });
+    for (const [text, pressed] of [
+      ["Go", "true"],
+      ["HTML", "false"],
+      ["Rust", "true"],
+      ["CSS", "false"],
+    ]) {
+      expect(option(w, text).attributes("aria-pressed")).toBe(pressed);
+      expect(option(w, text).attributes("disabled")).toBeDefined();
+    }
+    expect(w.text()).toContain("Answer locked");
+  });
+
   it("names the select and submit keys in the tip", () => {
     w = mountMultiple();
     expect(w.text()).toContain("to select, Enter to submit");
