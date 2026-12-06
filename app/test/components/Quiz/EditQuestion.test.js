@@ -1,5 +1,13 @@
-import { mount } from "@vue/test-utils";
-import { describe, it, expect, beforeAll } from "vitest";
+import { mount, flushPromises } from "@vue/test-utils";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  beforeEach,
+  afterEach,
+  vi,
+} from "vitest";
 import EditQuestion from "~/components/Quiz/EditQuestion.vue";
 
 const props = {
@@ -72,5 +80,72 @@ describe("EditQuestion.vue", () => {
     expect(radioButton.exists()).toBe(true);
     await radioButton.setChecked();
     expect(wrapper.vm.picked).toBe("1");
+  });
+});
+
+describe("EditQuestion.vue multiple answer", () => {
+  const multipleProps = () => ({
+    question: {
+      question: "Which of these are programming languages?",
+      question_media: "text",
+      options: { 1: "Go", 2: "HTML", 3: "Rust", 4: "CSS" },
+      correct_answer: "[1,3]",
+      question_id: "q-ma",
+      question_type_id: 3,
+      options_media: "text",
+      points: 10,
+      duration_in_seconds: 30,
+    },
+    quizId: "quiz-123",
+    questionId: "q-ma",
+  });
+  const mountMultiple = () =>
+    mount(EditQuestion, {
+      props: multipleProps(),
+      global: { stubs: { NuxtImg: true, CodeBlockComponent: true } },
+    });
+  const save = async (w) => {
+    await w
+      .findAll("button")
+      .find((b) => b.text().includes("Save Changes"))
+      .trigger("click");
+    await flushPromises();
+  };
+
+  let fetchMock;
+  beforeEach(() => {
+    fetchMock = vi.fn().mockResolvedValue({});
+    vi.stubGlobal("$fetch", fetchMock);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("loads the correct options as ticked checkboxes", () => {
+    const w = mountMultiple();
+    const ticks = w.findAll('input[type="checkbox"]');
+    expect(ticks.map((t) => t.element.checked)).toEqual([
+      true,
+      false,
+      true,
+      false,
+    ]);
+    expect(w.findAll('input[type="radio"]')).toHaveLength(0);
+  });
+
+  it("saves every ticked option", async () => {
+    const w = mountMultiple();
+    await w.findAll('input[type="checkbox"]')[1].setValue(true);
+    await save(w);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = fetchMock.mock.calls[0][1].body;
+    expect(body.type).toBe(3);
+    expect(body.answers).toEqual([1, 2, 3]);
+  });
+
+  it("blocks save with one tick and says why", async () => {
+    const w = mountMultiple();
+    await w.findAll('input[type="checkbox"]')[2].setValue(false);
+    await save(w);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(w.text()).toContain("Tick two or more correct answers.");
   });
 });
