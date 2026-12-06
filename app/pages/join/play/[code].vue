@@ -47,7 +47,7 @@ const firstname = computed(() => play.value.firstname);
 const userPlayedQuiz = computed(() => play.value.userPlayedQuiz);
 const sessionId = computed(() => play.value.sessionId);
 
-const selectedAnswer = ref(0);
+const selectedAnswer = ref([]);
 const quizState = ref(app.$Running);
 
 const quizTitle = computed(() => activeQuizTitle.value || "");
@@ -257,7 +257,7 @@ const handleQuizEvents = async (message) => {
   } else {
     if (message?.component === "Question") {
       quizState.value = app.$Running;
-      selectedAnswer.value = 0;
+      selectedAnswer.value = [];
     }
     data.value = message;
     currentComponent.value = message.component;
@@ -286,7 +286,7 @@ const startQuiz = () => {
 };
 
 const sendAnswer = async (answers) => {
-  selectedAnswer.value = 0;
+  selectedAnswer.value = [];
   try {
     const { error } = await userOperationHandler.value.handleSendAnswer(
       answers,
@@ -299,9 +299,7 @@ const sendAnswer = async (answers) => {
       return;
     }
     toast.success(app.$AnswerSubmitted);
-    if (answers.length > 0) {
-      selectedAnswer.value = answers[0];
-    }
+    selectedAnswer.value = answers;
   } catch {
     toast.error("An error occurred while submitting the answer.");
   }
