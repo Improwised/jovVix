@@ -50,6 +50,7 @@ type Question struct {
 type QuestionForUser struct {
 	ID                uuid.UUID         `json:"id" db:"id"`
 	Question          string            `json:"question" db:"question"`
+	Type              int               `json:"type" db:"type"`
 	RawOptions        []byte            `json:"omitempty" db:"options"`
 	Options           map[string]string `json:"options" db:"omitempty"`
 	DurationInSeconds int               `json:"duration" db:"duration_in_seconds"`
