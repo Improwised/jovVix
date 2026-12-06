@@ -84,7 +84,8 @@ func TestValidateQuestionAnswers(t *testing.T) {
 	}{
 		{"multiple answer with two correct", constants.MultipleAnswer, []int{1, 3}, ""},
 		{"multiple answer with one correct", constants.MultipleAnswer, []int{2}, constants.ErrMultipleAnswerLength},
-		{"multiple answer with a repeated key", constants.MultipleAnswer, []int{1, 1}, constants.ErrMultipleAnswerLength},
+		{"multiple answer with a repeated key", constants.MultipleAnswer, []int{1, 1}, "repeated"},
+		{"multiple answer with a repeat among two keys", constants.MultipleAnswer, []int{1, 1, 3}, "repeated"},
 		{"multiple answer with a missing option", constants.MultipleAnswer, []int{1, 9}, constants.ErrInvalidCorrectAnswer},
 		{"unknown type", 7, []int{1}, constants.ErrQuestionType},
 		{"zero type", 0, []int{1}, constants.ErrQuestionType},

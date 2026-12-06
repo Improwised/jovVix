@@ -373,11 +373,13 @@ func TestExtractQuestionsFromCSVMultipleAnswer(t *testing.T) {
 		}
 	})
 
-	t.Run("a repeated answer counts once", func(t *testing.T) {
-		valid, err := ExtractQuestionsFromCSV([]Question{row("1|1")}, "30")
-		assert.Empty(t, valid)
-		if assert.Error(t, err) {
-			assert.Contains(t, err.Error(), constants.ErrMultipleAnswerLength)
+	t.Run("a repeated answer is rejected", func(t *testing.T) {
+		for _, correct := range []string{"1|1", "1|1|3"} {
+			valid, err := ExtractQuestionsFromCSV([]Question{row(correct)}, "30")
+			assert.Empty(t, valid, correct)
+			if assert.Error(t, err, correct) {
+				assert.Contains(t, err.Error(), "option 1 is repeated", correct)
+			}
 		}
 	})
 
