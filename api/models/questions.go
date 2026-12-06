@@ -471,6 +471,7 @@ func (model *QuestionModel) GetCurrentQuestion(id uuid.UUID) (QuestionForUser, e
 			"order_no",
 			"duration_in_seconds",
 			"question",
+			"type",
 			"options",
 			"points",
 			"question_media",
