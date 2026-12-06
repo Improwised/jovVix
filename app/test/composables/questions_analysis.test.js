@@ -55,6 +55,23 @@ describe("questionsAnalysis", () => {
     expect(result.accuracy).toBe(50);
   });
 
+  it("counts a multiple answer question as correct only for every correct option", () => {
+    const row = (picked) => ({
+      question: "Q",
+      is_attend: true,
+      selected_answer: { String: picked },
+      correct_answer: "[1,3]",
+      question_type: "multiple answer",
+    });
+    const result = questionsAnalysis([
+      row("[1]"),
+      row("[3,1]"),
+      row("[1,2,3]"),
+    ]);
+    expect(result.correctAnwers).toBe(1);
+    expect(result.wrongAnwers).toBe(2);
+  });
+
   it("counts unattempted questions", () => {
     const result = questionsAnalysis([
       { question: "Q1", is_attend: false, question_type: "mcq" },
