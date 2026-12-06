@@ -1,6 +1,10 @@
 // The analysis API sends the question type as a number (Survey = 2).
 export const isReportSurvey = (quiz) => Number(quiz.type) === 2;
 
+// The type names the question editor uses.
+const typeLabels = { 1: "Multiple Choice", 2: "Survey", 3: "Multiple answer" };
+export const reportTypeLabel = (quiz) => typeLabels[Number(quiz.type)] || "";
+
 // A multiple answer (type 3) pick is correct only when it equals the correct
 // options; otherwise any correct pick counts (a survey's are all options).
 export const isReportPickCorrect = (quiz, keys) => {
@@ -505,7 +509,8 @@ export async function buildReportPdf({
     ]);
 
     const questionStyle = { size: 15, weight: "bold" };
-    const questionLabel = (top, suffix = "") =>
+    const type = reportTypeLabel(quiz).toUpperCase();
+    const questionLabel = (top, suffix = type && ` · ${type}`) =>
       text(`QUESTION ${index + 1}${suffix}`, x, top, {
         ...labelStyle,
         size: 9,

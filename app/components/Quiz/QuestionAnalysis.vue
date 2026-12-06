@@ -40,7 +40,6 @@ const props = defineProps({
 const emits = defineEmits(["deleteQuestion", "editQuestion"]);
 
 const showDeleteDialog = ref(false);
-const typeLabels = { 1: "M.C.Q.", 2: "Survey", 3: "Multiple answer" };
 
 const deleteQuestion = (questionId) => emits("deleteQuestion", questionId);
 const editQuestion = (questionId) => emits("editQuestion", questionId);
@@ -185,7 +184,7 @@ const userResultChip = computed(() => {
       <span
         class="inline-flex items-center rounded-full border-[2px] border-jv-ink bg-jv-lavender px-3 py-1 font-feature text-[12px] font-black text-jv-ink shadow-brutal-sm sm:text-[13px]"
       >
-        {{ typeLabels[props.question?.type] || "Survey" }}
+        {{ props.question?.type === 1 ? "M.C.Q." : "Survey" }}
       </span>
       <span
         :class="[

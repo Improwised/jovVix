@@ -222,7 +222,10 @@
                 <p
                   class="text-[12px] font-bold uppercase tracking-[0.14em] text-jv-coral"
                 >
-                  Question {{ index + 1 }}
+                  Question {{ index + 1
+                  }}<template v-if="reportTypeLabel(quiz)">
+                    · {{ reportTypeLabel(quiz) }}</template
+                  >
                 </p>
                 <h3
                   class="mt-1 break-words text-[20px] font-bold leading-snug text-jv-ink sm:text-[22px]"
