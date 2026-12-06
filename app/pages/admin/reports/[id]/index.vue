@@ -431,35 +431,11 @@ const {
   error: quizAnalysisError,
   pending: quizAnalysisPending,
 } = useFetch(`${apiUrl}/admin/reports/${activeQuizId.value}/analysis`, {
+  // groupReportAnswers comes from composables/report_pdf.js, as the PDF counts.
   transform: (quizAnalysis) => {
-    quizAnalysis.data?.map((quiz) => {
-      quiz.userParticipants = Object.keys(quiz.selected_answers).length;
-      quiz.skippedParticipants = 0;
-      const result = {};
-
-      for (const [user, answer] of Object.entries(quiz.selected_answers)) {
-        if (answer == null || (Array.isArray(answer) && !answer.length)) {
-          quiz.skippedParticipants++;
-          continue;
-        }
-        if (!result[answer]) {
-          result[answer] = [];
-        }
-        result[answer].push(user);
-      }
-
-      quiz.selected_answers = result;
-      quiz.correctPercentage =
-        (quiz.correct_answer.reduce(
-          (sum, correct_answer) =>
-            (sum += quiz.selected_answers[correct_answer]?.length || 0),
-          0
-        ) /
-          quiz.userParticipants) *
-        100;
-
-      return quiz;
-    });
+    if (quizAnalysis.data) {
+      quizAnalysis.data = quizAnalysis.data.map(groupReportAnswers);
+    }
     return quizAnalysis;
   },
   credentials: "include",
