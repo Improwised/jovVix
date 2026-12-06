@@ -1,13 +1,7 @@
 import { mount, flushPromises } from "@vue/test-utils";
-import {
-  describe,
-  it,
-  expect,
-  beforeAll,
-  beforeEach,
-  afterEach,
-  vi,
-} from "vitest";
+import { describe, it, expect, beforeAll, beforeEach } from "vitest";
+import { registerEndpoint } from "@nuxt/test-utils/runtime";
+import { readBody } from "h3";
 import EditQuestion from "~/components/Quiz/EditQuestion.vue";
 
 const props = {
@@ -112,12 +106,21 @@ describe("EditQuestion.vue multiple answer", () => {
     await flushPromises();
   };
 
-  let fetchMock;
-  beforeEach(() => {
-    fetchMock = vi.fn().mockResolvedValue({});
-    vi.stubGlobal("$fetch", fetchMock);
+  // The edit page saves with PUT; capture each body the API would receive.
+  const saved = [];
+  beforeAll(() => {
+    const { apiUrl } = useRuntimeConfig().public;
+    registerEndpoint(`${apiUrl}/quizzes/quiz-123/questions/q-ma`, {
+      method: "PUT",
+      handler: async (event) => {
+        saved.push(await readBody(event));
+        return { status: "success" };
+      },
+    });
   });
-  afterEach(() => vi.unstubAllGlobals());
+  beforeEach(() => {
+    saved.length = 0;
+  });
 
   it("loads the correct options as ticked checkboxes", () => {
     const w = mountMultiple();
@@ -135,17 +138,16 @@ describe("EditQuestion.vue multiple answer", () => {
     const w = mountMultiple();
     await w.findAll('input[type="checkbox"]')[1].setValue(true);
     await save(w);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const body = fetchMock.mock.calls[0][1].body;
-    expect(body.type).toBe(3);
-    expect(body.answers).toEqual([1, 2, 3]);
+    expect(saved).toHaveLength(1);
+    expect(saved[0].type).toBe(3);
+    expect(saved[0].answers).toEqual([1, 2, 3]);
   });
 
   it("blocks save with one tick and says why", async () => {
     const w = mountMultiple();
     await w.findAll('input[type="checkbox"]')[2].setValue(false);
     await save(w);
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(saved).toHaveLength(0);
     expect(w.text()).toContain("Tick two or more correct answers.");
   });
 });

@@ -132,7 +132,7 @@ describe("QuestionFormCard multiple answer", () => {
 
   it("switching to Multiple answer keeps the options and clears the correct marks", async () => {
     w = mountForm(sampleQuestion);
-    await w.find("select").setValue(3);
+    await w.find("select").setValue("3");
     expect(ticks(w)).toHaveLength(4);
     expect(ticks(w).some((t) => t.element.checked)).toBe(false);
     expect(w.find('input[placeholder="Option B"]').element.value).toBe("4");
