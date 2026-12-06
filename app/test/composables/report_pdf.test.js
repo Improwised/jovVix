@@ -251,6 +251,7 @@ describe("report answer counts", () => {
     const doc = await buildReportPdf({ questions: [quiz], participants: [] });
     const card = doc.internal.pages.flat().join("\n");
     const after = (label) => card.split(`(${label}) Tj`)[1].split(" Tj")[0];
+    expect(card).toMatch(/\(QUESTION 1 \S{1,6} MULTIPLE ANSWER\) Tj/);
     expect(after("CORRECT")).toContain("(1)");
     expect(after("INCORRECT")).toContain("(2)");
     expect(card).toContain("(Correct | 2) Tj");
