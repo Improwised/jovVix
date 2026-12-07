@@ -252,6 +252,26 @@ func (ctrl *CookieConsentController) LinkCookieConsent(c *fiber.Ctx) error {
 	return utils.JSONSuccess(c, http.StatusOK, map[string]any{"linked": linked})
 }
 
+// linkBrowserCookieChoices links this browser's cookie choices to a user the
+// API has just created (a guest), in the same request. The choice is usually
+// made in the pop-up before the user exists, so its rows have no user_id yet.
+// Only the HttpOnly jovvix_consent_id cookie is used, so a request can link
+// only its own browser's rows. It does nothing when the cookie flow is off or
+// the browser has no ID. An error is only logged: creating the user must not
+// fail because of it, and POST /cookie-consents/link remains as a backup.
+func linkBrowserCookieChoices(c *fiber.Ctx, model *models.CookieConsentModel, logger *zap.Logger, cookieConfig config.CookieConsentConfig, userID string) {
+	if model == nil || !cookieConfig.Enabled() || userID == "" {
+		return
+	}
+	anonID, ok := readAnonID(c.Cookies(CookieConsentIDCookie))
+	if !ok {
+		return
+	}
+	if _, err := model.LinkAnonToUser(anonID, userID); err != nil {
+		logger.Error("error linking cookie consent to new user", zap.Error(err))
+	}
+}
+
 // setCookie sets one of the two consent cookies with the same path, domain,
 // lifetime and security settings.
 func (ctrl *CookieConsentController) setCookie(c *fiber.Ctx, name, value string, httpOnly bool, now time.Time) {

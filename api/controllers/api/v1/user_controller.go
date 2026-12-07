@@ -28,6 +28,8 @@ type UserController struct {
 	userModel *models.UserModel
 	logger    *zap.Logger
 	config    config.AppConfig
+	// cookieConsentModel links the browser's cookie choices to a new guest.
+	cookieConsentModel *models.CookieConsentModel
 }
 
 // NewUserController returns a user
@@ -38,9 +40,10 @@ func NewUserController(goqu *goqu.Database, logger *zap.Logger, config config.Ap
 	}
 
 	return &UserController{
-		userModel: &userModel,
-		logger:    logger,
-		config:    config,
+		userModel:          &userModel,
+		logger:             logger,
+		config:             config,
+		cookieConsentModel: models.InitCookieConsentModel(goqu, logger),
 	}, nil
 }
 
@@ -198,6 +201,9 @@ func (ctrl *UserController) CreateGuestUser(c *fiber.Ctx) error {
 			return utils.JSONError(c, http.StatusInternalServerError, constants.ErrKratosDataInsertion)
 		}
 	}
+
+	// Cookie pop-up: give this browser's cookie choices to the new guest now.
+	linkBrowserCookieChoices(c, ctrl.cookieConsentModel, ctrl.logger, ctrl.config.Cookie, user.ID)
 
 	cookieExpirationTime, err := time.ParseDuration(ctrl.config.Kratos.CookieExpirationTime)
 	if err != nil {

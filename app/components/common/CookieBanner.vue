@@ -181,7 +181,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import { X } from "lucide-vue-next";
 import {
   COOKIE_BANNER_TEXT,
@@ -284,8 +284,16 @@ const save = async (categories) => {
 // loads it after sign-in or sign-up), so this also runs when the user appears.
 // It runs once per user per page load; the API only fills rows that have no user yet.
 let linkedUser = null;
-const userKey = (user) =>
-  user ? `${user.role || ""}|${user.username || user.email || ""}` : null;
+// A registered user is named by their username or email. The join page saves
+// a guest without a username, so two guests would get the same name; each
+// time the page saves a guest, that saved object itself is the key, so every
+// new guest is linked. (The API also links a guest when it creates one.)
+const userKey = (user) => {
+  if (!user) return null;
+  const name = user.username || user.email;
+  if (!name && user.role === "guest-user") return user;
+  return `${user.role || ""}|${name || ""}`;
+};
 
 let linking = false;
 const linkIfSignedIn = async () => {
@@ -310,6 +318,11 @@ const linkIfSignedIn = async () => {
   } finally {
     linking = false;
   }
+  // Another user may have signed in while this call was running (for example
+  // a second guest joining in the same tab): link for them too.
+  if (userKey(usersStore.userData) !== key) {
+    linkIfSignedIn();
+  }
 };
 
 watch(() => usersStore.userData, linkIfSignedIn);
@@ -328,6 +341,11 @@ watch(
     linkIfSignedIn();
   }
 );
+
+// A removed banner stops linking (a call still running must not link again).
+onUnmounted(() => {
+  mounted.value = false;
+});
 
 onMounted(async () => {
   mounted.value = true;

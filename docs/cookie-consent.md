@@ -31,14 +31,14 @@ The browser never stores the choice in localStorage or sessionStorage.
 
 Each real change adds one row to the `cookie_consents` table. Rows are never changed, except that `user_id` is filled in when the visitor signs in.
 
-| Column           | Meaning                                                                                                                          |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `anon_id`        | A random ID for the browser, from the HttpOnly `jovvix_consent_id` cookie.                                                       |
-| `user_id`        | Filled in after the visitor signs in or joins as a guest (if that fails, it is tried again on the next page). Empty before that. |
-| `categories`     | The full choice, for example `{"functional": true, "analytics": false}`.                                                         |
-| `policy_version` | The value of `COOKIE_POLICY_VERSION` when the choice was made.                                                                   |
-| `action`         | `given`, or `withdrawn` when nothing optional is allowed (such as Reject all) or a category is turned off.                       |
-| `created_at`     | When the choice was saved.                                                                                                       |
+| Column           | Meaning                                                                                                                                                                                             |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `anon_id`        | A random ID for the browser, from the HttpOnly `jovvix_consent_id` cookie.                                                                                                                          |
+| `user_id`        | Empty until we know who the visitor is. A guest gets it at once, when the API creates the guest. A registered user gets it right after sign-in (if that fails, it is tried again on the next page). |
+| `categories`     | The full choice, for example `{"functional": true, "analytics": false}`.                                                                                                                            |
+| `policy_version` | The value of `COOKIE_POLICY_VERSION` when the choice was made.                                                                                                                                      |
+| `action`         | `given`, or `withdrawn` when nothing optional is allowed (such as Reject all) or a category is turned off.                                                                                          |
+| `created_at`     | When the choice was saved.                                                                                                                                                                          |
 
 Saving the same choice again from the same browser adds no row; it only refreshes the cookies. This holds while the browser keeps its cookies: after the visitor clears them, the browser gets a new ID, and its next choice adds a new row.
 
@@ -46,7 +46,7 @@ API routes:
 
 - `GET /v1/cookie-consents/config`: the settings and the visitor's current choice (never the browser ID).
 - `POST /v1/cookie-consents`: saves a choice. It accepts only a JSON body.
-- `POST /v1/cookie-consents/link`: links the browser's choices to the signed-in user, using only the HttpOnly ID.
+- `POST /v1/cookie-consents/link`: links the browser's choices to the signed-in user, using only the HttpOnly ID. Creating a guest (`POST /v1/user/{name}`) does the same in that request.
 
 ## Settings
 

@@ -531,3 +531,100 @@ func TestLinkWithoutChoiceCookie(t *testing.T) {
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 	require.EqualValues(t, 0, responseData(t, resp)["linked"])
 }
+
+// ---------- guest creation links the browser's choices ----------
+
+// guestTestApps returns a cookie app and a guest-creation app on one database,
+// with the cookie flow set by cookieFlow.
+func guestTestApps(t *testing.T, cookieFlow string) (*goqu.Database, *fiber.App, *fiber.App) {
+	t.Helper()
+	db := newTestDB(t)
+	_, err := db.Exec(`CREATE TABLE cookie_consents (
+		id             char(20) PRIMARY KEY,
+		anon_id        text NOT NULL,
+		user_id        char(20),
+		categories     text NOT NULL,
+		policy_version text NOT NULL,
+		action         text NOT NULL CHECK (action IN ('given','withdrawn')),
+		created_at     timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+	)`)
+	require.NoError(t, err)
+
+	// The cookie routes always exist here, so a choice can be saved even
+	// when the guest app runs with the flow off.
+	cookieApp := newCookieTestApp(t, db, cookieTestConfig("enable", ""), false)
+
+	cfg := testGuestConfig("disable")
+	cfg.Cookie = cookieTestConfig(cookieFlow, "")
+	ctrl, err := NewUserController(db, zap.NewNop(), cfg)
+	require.NoError(t, err)
+	guestApp := fiber.New()
+	guestApp.Post("/user/:username", ctrl.CreateGuestUser)
+	return db, cookieApp, guestApp
+}
+
+func createGuest(t *testing.T, app *fiber.App, db *goqu.Database, name, cookies string) string {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/user/"+name+"?avatar_name=Jade", nil)
+	if cookies != "" {
+		req.Header.Set("Cookie", cookies)
+	}
+	resp, err := app.Test(req)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, resp.StatusCode, "the guest is always created")
+	var id string
+	found, err := db.From("users").Select("id").Where(goqu.Ex{"username": name}).ScanVal(&id)
+	require.NoError(t, err)
+	require.True(t, found)
+	return id
+}
+
+// The pop-up choice is made before the guest exists. Creating the guest gives
+// that browser's rows the guest's user_id in the same request.
+func TestCreateGuestLinksThisBrowsersCookieChoices(t *testing.T) {
+	db, cookieApp, guestApp := guestTestApps(t, "enable")
+	mine := postChoice(t, cookieApp, `{"functional":true,"analytics":false}`, "")
+	myID := anonIDCookie(t, mine).Value
+	postChoice(t, cookieApp, `{"functional":false,"analytics":false}`, browserCookies(t, mine))
+	// Another browser's row.
+	postChoice(t, cookieApp, `{"functional":true,"analytics":false}`, "")
+
+	guestID := createGuest(t, guestApp, db, "guest1", browserCookies(t, mine))
+
+	linked := 0
+	for _, row := range cookieRows(t, db) {
+		if row.AnonID == myID {
+			require.NotNil(t, row.UserID)
+			require.Equal(t, guestID, strings.TrimSpace(*row.UserID))
+			linked++
+		} else {
+			require.Nil(t, row.UserID, "another browser's row keeps no user")
+		}
+	}
+	require.Equal(t, 2, linked)
+}
+
+// Only the HttpOnly ID counts: an ID written in the page's cookie links nothing.
+func TestCreateGuestIgnoresIDInPageCookie(t *testing.T) {
+	db, cookieApp, guestApp := guestTestApps(t, "enable")
+	victim := postChoice(t, cookieApp, `{"functional":true,"analytics":false}`, "")
+	forged := url.PathEscape(`{"id":"` + anonIDCookie(t, victim).Value + `","v":"2","c":{"functional":true,"analytics":false}}`)
+
+	createGuest(t, guestApp, db, "guest2", CookieConsentCookie+"="+forged)
+	require.Nil(t, cookieRows(t, db)[0].UserID)
+}
+
+func TestCreateGuestWithoutCookieLinksNothing(t *testing.T) {
+	db, cookieApp, guestApp := guestTestApps(t, "enable")
+	postChoice(t, cookieApp, `{"functional":true,"analytics":false}`, "")
+	createGuest(t, guestApp, db, "guest3", "")
+	require.Nil(t, cookieRows(t, db)[0].UserID)
+}
+
+// Flow off = no change: creating a guest touches no cookie rows.
+func TestCreateGuestFlowOffLinksNothing(t *testing.T) {
+	db, cookieApp, guestApp := guestTestApps(t, "disable")
+	saved := postChoice(t, cookieApp, `{"functional":true,"analytics":false}`, "")
+	createGuest(t, guestApp, db, "guest4", browserCookies(t, saved))
+	require.Nil(t, cookieRows(t, db)[0].UserID)
+}

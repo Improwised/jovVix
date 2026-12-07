@@ -377,6 +377,15 @@ describe("CookieBanner", () => {
       expect(linkCalls).toBe(2);
     });
 
+    it("links every new guest from the join page (no username saved)", async () => {
+      await mountBanner({ config: enabledConfig(), choice: savedChoice });
+      useUsersStore().setUserData({ role: "guest-user", avatar: "Jade" });
+      await expectLinkCalls(1);
+      // A second guest joins in the same tab: also linked.
+      useUsersStore().setUserData({ role: "guest-user", avatar: "Ryan" });
+      await expectLinkCalls(2);
+    });
+
     it("links again for a different user after sign-out", async () => {
       await mountBanner({ config: enabledConfig(), choice: savedChoice });
       useUsersStore().setUserData({ role: "admin", username: "vanshi" });
