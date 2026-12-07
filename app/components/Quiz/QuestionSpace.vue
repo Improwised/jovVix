@@ -45,7 +45,8 @@ const props = defineProps({
     required: false,
   },
   hostParticipates: { type: Boolean, default: false },
-  restoredAnswer: { type: Number, default: 0 },
+  // A participating host's sent keys after a reload: an array, or one number.
+  restoredAnswer: { type: [Number, Array], default: 0 },
   quizTitle: {
     default: "",
     type: String,
@@ -81,6 +82,7 @@ const getCorrectedNow = () => {
 // custom refs
 const question = ref();
 const selectedKey = ref(null);
+const selectedKeys = ref([]); // multiple answer: toggled until Submit
 const counter = ref(null);
 const count = ref(0);
 const timer = ref(null);
@@ -122,6 +124,18 @@ const countdownDisplay = computed(() => {
   return "Get Ready";
 });
 
+const MULTIPLE_ANSWER = 3;
+const isMultiple = computed(
+  () => Number(question.value?.question_type_id) === MULTIPLE_ANSWER
+);
+const isSelected = (key) =>
+  isMultiple.value
+    ? selectedKeys.value.includes(Number(key))
+    : selectedKey.value === Number(key);
+// Single answer shows the pick once sent; multiple answer shows ticks while choosing.
+const showsSelected = (key) =>
+  isSelected(key) && (isSubmitted.value || isMultiple.value);
+
 const isCountdownNumber = computed(
   () => typeof count.value === "number" && count.value > 0
 );
@@ -158,8 +172,10 @@ function handleEvent(message) {
 
     time.value = 0;
     count.value = null;
-    selectedKey.value = props.restoredAnswer || null;
-    isSubmitted.value = !!props.restoredAnswer;
+    const restored = [].concat(props.restoredAnswer || []).map(Number);
+    selectedKey.value = restored[0] || null;
+    selectedKeys.value = restored;
+    isSubmitted.value = restored.length > 0;
     clearTimeout(skipCoolTimer);
     skipCooling.value = false;
 
@@ -224,8 +240,25 @@ function handleOptionClick(key) {
     toast.warning(app.$NoAnswerFound);
     return;
   }
+  if (isMultiple.value) {
+    const k = Number(key);
+    selectedKeys.value = selectedKeys.value.includes(k)
+      ? selectedKeys.value.filter((s) => s !== k)
+      : [...selectedKeys.value, k];
+    return;
+  }
   selectedKey.value = Number(key);
   emits("sendAnswer", [Number(key)]);
+  isSubmitted.value = true;
+}
+
+function submitSelection() {
+  if (!answerable.value || isSubmitted.value || !isMultiple.value) return;
+  if (selectedKeys.value.length === 0) return;
+  emits(
+    "sendAnswer",
+    [...selectedKeys.value].sort((a, b) => a - b)
+  );
   isSubmitted.value = true;
 }
 
@@ -248,6 +281,7 @@ useKeyboardShortcuts({
   },
   onEnter: () => {
     if (props.isAdmin) handleSkip();
+    else if (isMultiple.value) submitSelection();
   },
 });
 
@@ -439,6 +473,18 @@ onUnmounted(() => {
           <CodeBlockComponent :code="question.resource" />
         </div>
 
+        <p
+          v-if="isMultiple"
+          class="mt-5 inline-flex items-center gap-2 rounded-full border-[2px] border-jv-ink bg-jv-mint px-4 py-1.5 font-body text-[14px] font-black text-jv-ink sm:text-[15px]"
+        >
+          <Info
+            class="size-4 shrink-0"
+            :stroke-width="2.6"
+            aria-hidden="true"
+          />
+          More than one answer is correct. Select all that apply.
+        </p>
+
         <!-- Options grid -->
         <div class="mt-6 grid gap-3 sm:mt-7 sm:gap-4 md:grid-cols-2 md:gap-5">
           <button
@@ -446,15 +492,16 @@ onUnmounted(() => {
             :key="key"
             type="button"
             :disabled="!answerable || isSubmitted"
+            :aria-pressed="isMultiple ? String(isSelected(key)) : undefined"
             :class="[
               'group flex w-full items-center gap-3 border-[2px] border-jv-ink bg-jv-white px-3 py-3 text-left transition-all sm:gap-4 sm:px-4 sm:py-4',
               answerable && !isSubmitted
                 ? 'cursor-pointer shadow-brutal-sm hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-none'
                 : 'shadow-brutal-sm',
-              isSubmitted && selectedKey === Number(key)
+              showsSelected(key)
                 ? 'bg-jv-yellow outline-[3px] outline-offset-[2px] outline-jv-ink'
                 : '',
-              isSubmitted && selectedKey !== Number(key) ? 'opacity-50' : '',
+              isSubmitted && !isSelected(key) ? 'opacity-50' : '',
               !answerable ? 'cursor-default' : '',
             ]"
             @click="handleOptionClick(key)"
@@ -487,10 +534,24 @@ onUnmounted(() => {
               </span>
             </div>
             <Check
-              v-if="isSubmitted && selectedKey === Number(key)"
+              v-if="showsSelected(key)"
               class="size-5 shrink-0 text-jv-ink"
               :stroke-width="3"
             />
+          </button>
+        </div>
+
+        <div
+          v-if="isMultiple && answerable && !isSubmitted"
+          class="mt-5 flex justify-center"
+        >
+          <button
+            type="button"
+            class="inline-flex h-11 items-center justify-center gap-2 rounded-full border-[2px] border-jv-ink bg-jv-coral px-8 font-body text-[15px] font-black text-white shadow-brutal-sm transition-transform active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:cursor-not-allowed disabled:opacity-50"
+            :disabled="selectedKeys.length === 0"
+            @click="submitSelection"
+          >
+            Submit
           </button>
         </div>
 
@@ -499,7 +560,10 @@ onUnmounted(() => {
           class="mt-4 hidden text-center font-body text-[12px] font-bold text-jv-muted md:block"
         >
           Tip: press 1–{{ Math.min(9, Object.keys(question.options).length) }}
-          to answer (1 = A, 2 = B…)
+          <template v-if="isMultiple">
+            to select{{ isAdmin ? "" : ", Enter to submit" }}
+          </template>
+          <template v-else>to answer (1 = A, 2 = B…)</template>
         </p>
 
         <!-- Admin footer: waiting status + skip -->

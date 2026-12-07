@@ -155,3 +155,138 @@ describe("QuestionSpace test", () => {
     expect(wrapper.text()).toContain("Finish Quiz");
   });
 });
+
+describe("QuestionSpace multiple answer question", () => {
+  const multipleProps = (overrides = {}) => ({
+    data: {
+      status: "success",
+      event: "send_question",
+      data: {
+        duration: 30,
+        id: "2",
+        no: 1,
+        totalQuestions: 2,
+        question: "Which of these are programming languages?",
+        question_type_id: 3,
+        options: { 1: "Go", 2: "HTML", 3: "Rust", 4: "CSS" },
+        options_media: "text",
+        question_media: "text",
+        resource: "",
+        start_time: new Date().toISOString(),
+      },
+    },
+    ...overrides,
+  });
+  const mountMultiple = (overrides) =>
+    mount(QuestionSpace, {
+      props: multipleProps(overrides),
+      attachTo: document.body,
+      global: {
+        stubs: {
+          NuxtImg: true,
+          Popover: true,
+          PopoverContent: true,
+          PopoverTrigger: true,
+          CodeBlockComponent: true,
+        },
+      },
+    });
+  const option = (w, text) =>
+    w.findAll("button").find((b) => b.text().includes(text));
+  const submit = (w) =>
+    w.findAll("button").find((b) => b.text().trim() === "Submit");
+  const press = async (w, key) => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key }));
+    await w.vm.$nextTick();
+  };
+
+  let w;
+  afterEach(() => w?.unmount());
+
+  it("tells the player that more than one answer is correct", () => {
+    w = mountMultiple();
+    expect(w.text()).toContain(
+      "More than one answer is correct. Select all that apply."
+    );
+  });
+
+  it("shows the hint on the host screen too", () => {
+    w = mountMultiple({ isAdmin: true });
+    expect(w.text()).toContain("Select all that apply");
+  });
+
+  it("toggles options without sending, then submits the selected keys once", async () => {
+    w = mountMultiple();
+    await option(w, "Go").trigger("click");
+    await option(w, "Rust").trigger("click");
+    expect(w.emitted("sendAnswer")).toBeUndefined();
+    expect(option(w, "Go").attributes("aria-pressed")).toBe("true");
+    expect(option(w, "Rust").attributes("aria-pressed")).toBe("true");
+
+    await option(w, "Rust").trigger("click");
+    expect(option(w, "Rust").attributes("aria-pressed")).toBe("false");
+    await option(w, "Rust").trigger("click");
+
+    await submit(w).trigger("click");
+    expect(w.emitted("sendAnswer")).toEqual([[[1, 3]]]);
+
+    await option(w, "HTML").trigger("click");
+    expect(w.emitted("sendAnswer")).toHaveLength(1);
+    expect(w.text()).toContain("Answer locked");
+  });
+
+  it("keeps Submit disabled until an option is selected", async () => {
+    w = mountMultiple();
+    expect(submit(w).attributes("disabled")).toBeDefined();
+    await option(w, "CSS").trigger("click");
+    expect(submit(w).attributes("disabled")).toBeUndefined();
+    await option(w, "CSS").trigger("click");
+    expect(submit(w).attributes("disabled")).toBeDefined();
+  });
+
+  it("toggles options with number keys and submits with Enter", async () => {
+    w = mountMultiple();
+    await press(w, "2");
+    await press(w, "4");
+    expect(w.emitted("sendAnswer")).toBeUndefined();
+    expect(option(w, "HTML").attributes("aria-pressed")).toBe("true");
+    await press(w, "Enter");
+    expect(w.emitted("sendAnswer")).toEqual([[[2, 4]]]);
+  });
+
+  it("restores every pick of a participating host, locked", () => {
+    w = mountMultiple({
+      isAdmin: true,
+      hostParticipates: true,
+      restoredAnswer: [1, 3],
+    });
+    for (const [text, pressed] of [
+      ["Go", "true"],
+      ["HTML", "false"],
+      ["Rust", "true"],
+      ["CSS", "false"],
+    ]) {
+      expect(option(w, text).attributes("aria-pressed")).toBe(pressed);
+      expect(option(w, text).attributes("disabled")).toBeDefined();
+    }
+    expect(w.text()).toContain("Answer locked");
+  });
+
+  it("names the select and submit keys in the tip", () => {
+    w = mountMultiple();
+    expect(w.text()).toContain("to select, Enter to submit");
+  });
+
+  it("keeps one-tap answering for a single answer question", async () => {
+    const single = multipleProps();
+    single.data.data.question_type_id = 1;
+    w = mount(QuestionSpace, {
+      props: single,
+      global: { stubs: { NuxtImg: true, CodeBlockComponent: true } },
+    });
+    await option(w, "Go").trigger("click");
+    expect(w.emitted("sendAnswer")).toEqual([[[1]]]);
+    expect(submit(w)).toBeUndefined();
+    expect(w.text()).not.toContain("Select all that apply");
+  });
+});

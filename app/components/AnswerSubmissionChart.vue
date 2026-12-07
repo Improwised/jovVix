@@ -54,12 +54,14 @@ const chartData = computed(() => {
         // Increment "Not Attempted" count if the answer is invalid or empty
         acc["Not Attempted"]++;
       } else {
-        // Parse the answer (assuming the answer is in the format "[n]")
-        const answerValue = parseInt(answer.replace(/\[|\]/g, ""), 10);
-        if (acc[answerValue] !== undefined) {
-          // Increment the count for the valid answer
-          acc[answerValue]++;
-        }
+        // The answer is a list of keys, "[2]" or "[1,3]": count each one.
+        answer
+          .replace(/\[|\]/g, "")
+          .split(",")
+          .map((key) => parseInt(key, 10))
+          .forEach((key) => {
+            if (acc[key] !== undefined) acc[key]++;
+          });
       }
 
       return acc;
