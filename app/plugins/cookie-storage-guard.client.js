@@ -1,57 +1,15 @@
-// Cookie pop-up (COOKIE_FLOW): blocks the optional "Functional" browser storage
-// (music-store, ai-settings-store) until the visitor says yes to Functional.
-// Every other key is saved exactly as before. With the flow off nothing changes.
+// Cookie pop-up (COOKIE_FLOW): connects the "Preferences" storage guard
+// (composables/cookieStorage.js) to the cookie settings and the visitor's
+// choice. Only the music and AI stores save through that guard; the page's
+// localStorage is not changed. With the flow off nothing changes.
 import { watch } from "vue";
-import { FUNCTIONAL_STORAGE_KEYS } from "@/config/cookieNotice";
 import {
   clearOptional,
-  isAllowed,
   loadCookieConsentConfig,
   useCookieChoice,
   useCookieConsentConfig,
 } from "@/composables/cookieConsent";
-
-const GUARD_FLAG = "__jovvixCookieStorageGuard";
-
-// shouldBlockWrite is the guard rule, kept pure so it is easy to test.
-export const shouldBlockWrite = (key, config, choice) =>
-  Boolean(config?.enabled) &&
-  FUNCTIONAL_STORAGE_KEYS.includes(key) &&
-  !isAllowed(config, choice, "functional");
-
-// createGuardedSetItem wraps localStorage.setItem.
-// Until the settings have loaded, writes to the functional keys are held
-// (last value per key). settle() then saves them if they are allowed (always
-// when the flow is off) or drops them. After that the guard rule applies.
-export const createGuardedSetItem = (originalSetItem, getConfig, getChoice) => {
-  const held = new Map();
-  let settled = false;
-
-  const setItem = function (key, value) {
-    if (this === window.localStorage) {
-      if (!settled && FUNCTIONAL_STORAGE_KEYS.includes(key)) {
-        held.set(key, String(value));
-        return;
-      }
-      if (shouldBlockWrite(key, getConfig(), getChoice())) {
-        return;
-      }
-    }
-    return originalSetItem.call(this, key, value);
-  };
-
-  const settle = () => {
-    settled = true;
-    held.forEach((value, key) => {
-      if (!shouldBlockWrite(key, getConfig(), getChoice())) {
-        originalSetItem.call(window.localStorage, key, value);
-      }
-    });
-    held.clear();
-  };
-
-  return { setItem, settle };
-};
+import { functionalStorageGuard } from "@/composables/cookieStorage";
 
 // createSettleWhenLoaded returns a function that releases the held writes
 // once, and only after the settings really loaded (config.loaded). A failed
@@ -72,24 +30,13 @@ export const createSettleWhenLoaded = (getConfig, settle, clear) => {
 };
 
 export default defineNuxtPlugin(() => {
-  // Unit tests use the helpers above directly; the running plugin would
-  // call the real API and change localStorage for every other test.
+  // Unit tests use the helpers directly; the running plugin would call the
+  // real API.
   if (import.meta.test) {
     return;
   }
   const config = useCookieConsentConfig();
   const choice = useCookieChoice();
-
-  if (Storage.prototype[GUARD_FLAG]) {
-    return;
-  }
-  const guard = createGuardedSetItem(
-    Storage.prototype.setItem,
-    () => config.value,
-    () => choice.value
-  );
-  Storage.prototype.setItem = guard.setItem;
-  Storage.prototype[GUARD_FLAG] = true;
 
   // Do not make the app wait for the settings: load them in the background.
   // Held writes are released only after the settings really loaded. If the
@@ -98,9 +45,15 @@ export default defineNuxtPlugin(() => {
   // visitor has not allowed.
   const settleWhenLoaded = createSettleWhenLoaded(
     () => config.value,
-    guard.settle,
+    () =>
+      functionalStorageGuard.settle(
+        () => config.value,
+        () => choice.value
+      ),
     clearOptional
   );
   watch(config, settleWhenLoaded, { deep: true });
+  // A yes to Preferences saves the settings changed before it.
+  watch(choice, () => functionalStorageGuard.flush(), { deep: true });
   loadCookieConsentConfig().then(settleWhenLoaded);
 });

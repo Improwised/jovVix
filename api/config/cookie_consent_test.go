@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kelseyhightower/envconfig"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -79,25 +80,37 @@ func TestCookieConsentConfig_Validate(t *testing.T) {
 	}
 }
 
-func TestLoadCookieConsentConfig_Defaults(t *testing.T) {
+// loadAppConfig reads the consent and cookie settings the way GetConfig does
+// (other parts of AppConfig need keys these tests do not set).
+func loadAppConfig(t *testing.T) AppConfig {
+	t.Helper()
+	var c AppConfig
+	assert.NoError(t, envconfig.Process("APP_PORT", &c.Consent))
+	assert.NoError(t, envconfig.Process("APP_PORT", &c.Cookie))
+	c.shareSettings()
+	return c
+}
+
+func TestCookieConfig_Defaults(t *testing.T) {
 	t.Setenv("COOKIE_FLOW", "")
 	t.Setenv("COOKIE_POLICY_VERSION", "")
-	c, err := LoadCookieConsentConfig()
-	assert.NoError(t, err)
+	c := loadAppConfig(t).Cookie
 	assert.False(t, c.Enabled())
 }
 
-func TestLoadCookieConsentConfig_FromEnv(t *testing.T) {
+func TestCookieConfig_FromEnv(t *testing.T) {
 	t.Setenv("COOKIE_FLOW", "enable")
 	t.Setenv("COOKIE_POLICY_VERSION", "3")
 	t.Setenv("COOKIE_CONSENT_DOMAIN", ".jovvix.com")
 	t.Setenv("COOKIE_GA_ID", "G-TEST1234")
 	t.Setenv("PRIVACY_POLICY_URL", "https://example.com/privacy")
-	c, err := LoadCookieConsentConfig()
-	assert.NoError(t, err)
+	app := loadAppConfig(t)
+	c := app.Cookie
 	assert.True(t, c.Enabled())
 	assert.Equal(t, "3", c.PolicyVersion)
 	assert.Equal(t, ".jovvix.com", c.Domain)
 	assert.Equal(t, "G-TEST1234", c.GAID)
-	assert.Equal(t, "https://example.com/privacy", c.PrivacyPolicyURL)
+	// Read once, by the consent settings, and shared with the cookie pop-up.
+	assert.Equal(t, "https://example.com/privacy", app.Consent.PrivacyPolicyURL)
+	assert.Equal(t, app.Consent.PrivacyPolicyURL, c.PrivacyPolicyURL)
 }

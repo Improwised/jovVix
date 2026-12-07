@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -28,6 +29,11 @@ const CookieConsentCookie = "jovvix_consent"
 // change it, so a visitor cannot put another browser's ID in it and link that
 // browser's choices to their account.
 const CookieConsentIDCookie = "jovvix_consent_id"
+
+// cookieConfigOffMaxAge is how long a browser may reuse the "pop-up is off"
+// reply, so a page load makes no extra request while the flow is off. After
+// COOKIE_FLOW is turned on, visitors see the pop-up within this time.
+const cookieConfigOffMaxAge = 5 * time.Minute
 
 // cookieConsentLifetime is how long the choice is kept in the browser (12 months).
 const cookieConsentLifetime = 365 * 24 * time.Hour
@@ -79,11 +85,15 @@ func NewCookieConsentController(goqu *goqu.Database, logger *zap.Logger, cookieC
 //	  200: ResponseOkWithMessage
 func (ctrl *CookieConsentController) GetCookieConsentConfig(c *fiber.Ctx) error {
 	if !ctrl.cookieConfig.Enabled() {
+		// The same for every visitor, so the browser may reuse it.
+		c.Set(fiber.HeaderCacheControl, "public, max-age="+strconv.Itoa(int(cookieConfigOffMaxAge.Seconds())))
 		return utils.JSONSuccess(c, http.StatusOK, map[string]any{
 			"enabled": false,
 		})
 	}
 
+	// The reply holds this visitor's choice: never store or reuse it.
+	c.Set(fiber.HeaderCacheControl, "private, no-store")
 	data := map[string]any{
 		"enabled":     true,
 		"version":     ctrl.cookieConfig.PolicyVersion,

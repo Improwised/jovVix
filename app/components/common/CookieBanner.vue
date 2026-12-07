@@ -314,16 +314,18 @@ const linkIfSignedIn = async () => {
 
 watch(() => usersStore.userData, linkIfSignedIn);
 
-// If the settings could not load (API down or slow), try again when the
-// visitor opens another page, so the pop-up comes back without a reload.
-// Once loaded, loadCookieConsentConfig returns at once without a request.
+// When the visitor opens another page:
+// - if the settings could not load (API down or slow), try again, so the
+//   pop-up comes back without a reload (once loaded this makes no request);
+// - if linking the choice to the signed-in user failed, try it again. It does
+//   nothing when it already worked for this user.
 watch(
   () => route.path,
   async () => {
     if (!config.value.loaded) {
       await loadCookieConsentConfig();
-      linkIfSignedIn();
     }
+    linkIfSignedIn();
   }
 );
 

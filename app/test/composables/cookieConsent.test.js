@@ -12,11 +12,11 @@ import {
   useCookieChoice,
   useCookieConsentConfig,
 } from "../../composables/cookieConsent";
+import { createSettleWhenLoaded } from "../../plugins/cookie-storage-guard.client";
 import {
-  createGuardedSetItem,
-  createSettleWhenLoaded,
+  createGuardedStorage,
   shouldBlockWrite,
-} from "../../plugins/cookie-storage-guard.client";
+} from "../../composables/cookieStorage";
 import {
   applyAnalyticsChoice,
   GA_READY_FLAG,
@@ -309,60 +309,82 @@ describe("storage guard rule", () => {
   });
 });
 
-describe("storage guard before the settings arrive", () => {
-  // A fake localStorage write: records what really reaches storage.
-  const setup = (config, choice) => {
+describe("Preferences storage guard (music and AI stores)", () => {
+  // A fake localStorage: records what really reaches storage.
+  const setup = () => {
     const written = [];
-    const original = function (key, value) {
-      written.push([key, value]);
+    const fake = {
+      getItem: () => null,
+      setItem: (key, value) => written.push([key, value]),
     };
-    const guard = createGuardedSetItem(
-      original,
-      () => config,
-      () => choice
-    );
-    const write = (key, value) =>
-      guard.setItem.call(window.localStorage, key, value);
-    return { guard, write, written };
+    const guard = createGuardedStorage(() => fake);
+    let config = { enabled: false };
+    let choice = null;
+    const connect = (nextConfig, nextChoice) => {
+      config = nextConfig;
+      choice = nextChoice;
+      guard.settle(
+        () => config,
+        () => choice
+      );
+    };
+    const changeChoice = (nextChoice) => {
+      choice = nextChoice;
+      guard.flush();
+    };
+    return { guard, written, connect, changeChoice };
   };
 
-  it("holds functional writes, then saves them when the flow is off", () => {
-    const { guard, write, written } = setup({ enabled: false }, null);
-    write("music-store", "a");
-    write("music-store", "b");
-    write("users-store", "u");
-    // Necessary keys are never held.
-    expect(written).toEqual([["users-store", "u"]]);
+  it("holds writes until the settings load, then saves them when the flow is off", () => {
+    const { guard, written, connect } = setup();
+    guard.storage.setItem("music-store", "a");
+    guard.storage.setItem("music-store", "b");
+    expect(written).toEqual([]);
 
-    guard.settle();
+    connect({ enabled: false }, null);
     // Flow off = same result as before: the last music value is saved.
+    expect(written).toEqual([["music-store", "b"]]);
+    guard.storage.setItem("music-store", "c");
     expect(written).toEqual([
-      ["users-store", "u"],
       ["music-store", "b"],
+      ["music-store", "c"],
     ]);
   });
 
-  it("drops held functional writes when the flow is on without a yes", () => {
-    const { guard, write, written } = setup(
-      enabledConfig,
-      choiceOf(false, false)
-    );
-    write("ai-settings-store", "x");
-    guard.settle();
-    expect(written).toEqual([]);
-    // After settling, the normal guard rule applies.
-    write("ai-settings-store", "y");
+  it("saves nothing with the flow on and no yes to Preferences", () => {
+    const { guard, written, connect } = setup();
+    guard.storage.setItem("ai-settings-store", "x");
+    connect(enabledConfig, choiceOf(false, false));
+    guard.storage.setItem("ai-settings-store", "y");
     expect(written).toEqual([]);
   });
 
-  it("saves held functional writes after a functional yes", () => {
-    const { guard, write, written } = setup(
-      enabledConfig,
-      choiceOf(true, false)
-    );
-    write("music-store", "on");
-    guard.settle();
+  it("saves a setting changed before Accept once Preferences is allowed", () => {
+    const { guard, written, connect, changeChoice } = setup();
+    connect(enabledConfig, null);
+    // The visitor turns music off before answering the pop-up.
+    guard.storage.setItem("music-store", '{"music":false}');
+    expect(written).toEqual([]);
+
+    changeChoice(choiceOf(true, false));
+    expect(written).toEqual([["music-store", '{"music":false}']]);
+    // Not written twice.
+    changeChoice(choiceOf(true, true));
+    expect(written).toHaveLength(1);
+  });
+
+  it("saves held writes at once after an earlier yes", () => {
+    const { guard, written, connect } = setup();
+    guard.storage.setItem("music-store", "on");
+    connect(enabledConfig, choiceOf(true, false));
     expect(written).toEqual([["music-store", "on"]]);
+  });
+
+  it("reads straight from storage", () => {
+    const guard = createGuardedStorage(() => ({
+      getItem: (key) => `value of ${key}`,
+    }));
+    expect(guard.storage.getItem("music-store")).toBe("value of music-store");
   });
 });
 

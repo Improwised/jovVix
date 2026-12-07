@@ -359,6 +359,24 @@ describe("CookieBanner", () => {
       expect(linkCalls).toBe(2);
     });
 
+    it("tries a failed link again on the next page", async () => {
+      linkFails = true;
+      useUsersStore().setUserData({ role: "admin", username: "vanshi" });
+      await mountBanner({ config: enabledConfig(), choice: savedChoice });
+      await expectLinkCalls(1);
+      await flushPromises();
+
+      // The visitor opens another page: the link is tried again.
+      linkFails = false;
+      await useRouter().push("/quizzes");
+      await expectLinkCalls(2);
+
+      // Linked now: more pages make no more link calls.
+      await useRouter().push("/");
+      await flushPromises();
+      expect(linkCalls).toBe(2);
+    });
+
     it("links again for a different user after sign-out", async () => {
       await mountBanner({ config: enabledConfig(), choice: savedChoice });
       useUsersStore().setUserData({ role: "admin", username: "vanshi" });

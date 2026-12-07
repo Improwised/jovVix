@@ -164,12 +164,16 @@ func TestCookieConfigFlowOff(t *testing.T) {
 	data := responseData(t, resp)
 	require.Equal(t, false, data["enabled"])
 	require.Len(t, data, 1, "nothing else is shared when the flow is off")
+	require.Equal(t, "public, max-age=300", resp.Header.Get("Cache-Control"),
+		"the browser reuses the off answer instead of asking on every page load")
 }
 
 func TestCookieConfigFlowOn(t *testing.T) {
 	app := newCookieTestApp(t, newCookieTestDB(t), cookieTestConfig("enable", "G-ABC1234"), false)
 	resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/cookie-consents/config", nil))
 	require.NoError(t, err)
+	require.Equal(t, "private, no-store", resp.Header.Get("Cache-Control"),
+		"the reply holds the visitor's choice, so it is never reused")
 	data := responseData(t, resp)
 	require.Equal(t, true, data["enabled"])
 	require.Equal(t, "2", data["version"])

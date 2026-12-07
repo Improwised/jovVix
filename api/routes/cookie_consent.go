@@ -9,15 +9,12 @@ import (
 	"go.uber.org/zap"
 )
 
-// setupCookieConsentController registers the cookie pop-up routes.
-// The settings are loaded here (COOKIE_FLOW, COOKIE_POLICY_VERSION, COOKIE_CONSENT_DOMAIN,
-// COOKIE_GA_ID), so the existing AppConfig is not changed.
+// setupCookieConsentController registers the cookie pop-up routes. The
+// settings come from AppConfig.Cookie (COOKIE_FLOW, COOKIE_POLICY_VERSION,
+// COOKIE_CONSENT_DOMAIN, COOKIE_GA_ID, and PRIVACY_POLICY_URL shared with the
+// consent flow).
 func setupCookieConsentController(v1 fiber.Router, goqu *goqu.Database, logger *zap.Logger, middleware middlewares.Middleware, appConfig config.AppConfig) error {
-	cookieConfig, err := config.LoadCookieConsentConfig()
-	if err != nil {
-		return err
-	}
-
+	cookieConfig := appConfig.Cookie
 	cookieConsentController, err := controller.NewCookieConsentController(goqu, logger, cookieConfig, appConfig.IsDevelopment)
 	if err != nil {
 		return err
