@@ -1,7 +1,6 @@
 import { mount, flushPromises } from "@vue/test-utils";
 import { describe, it, expect, beforeAll, beforeEach } from "vitest";
 import { registerEndpoint } from "@nuxt/test-utils/runtime";
-import { readBody } from "h3";
 import EditQuestion from "~/components/Quiz/EditQuestion.vue";
 
 const props = {
@@ -113,7 +112,7 @@ describe("EditQuestion.vue multiple answer", () => {
     registerEndpoint(`${apiUrl}/quizzes/quiz-123/questions/q-ma`, {
       method: "PUT",
       handler: async (event) => {
-        saved.push(await readBody(event));
+        saved.push(await event.web.request.json());
         return { status: "success" };
       },
     });
