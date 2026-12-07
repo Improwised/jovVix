@@ -219,7 +219,7 @@ func (qc *quizSocketController) Join(c *websocket.Conn) {
 	publishUserOnJoin(qc, response, playerName, userId, user.ImageKey, session.ID.String())
 	response.Action = constants.QuizQuestionStatus
 	onConnectHandleUser(c, qc, &response, session, userPlayedQuizId, &JoinMu)
-	handleQuestion(c, qc, session, response, userPlayedQuizId, isUserConnected, &JoinMu)
+	handleQuestion(c, qc, session, response, userPlayedQuizId, user.Username, isUserConnected, &JoinMu)
 }
 
 func publishUserOnJoin(qc *quizSocketController, quizResponse QuizSendResponse, userName string, userId string, avatar string, sessionId string) {
@@ -285,7 +285,7 @@ func publishUserOnJoin(qc *quizSocketController, quizResponse QuizSendResponse, 
 	}
 }
 
-func handleQuestion(c *websocket.Conn, qc *quizSocketController, session models.ActiveQuiz, response QuizSendResponse, userPlayedQuizId uuid.UUID, isUserConnected chan bool, joinMu *sync.Mutex) {
+func handleQuestion(c *websocket.Conn, qc *quizSocketController, session models.ActiveQuiz, response QuizSendResponse, userPlayedQuizId uuid.UUID, username string, isUserConnected chan bool, joinMu *sync.Mutex) {
 	pubsub := qc.redis.PubSubModel.Client.Subscribe(qc.redis.PubSubModel.Ctx, session.ID.String())
 	defer func() {
 		if pubsub != nil {
@@ -313,6 +313,9 @@ func handleQuestion(c *websocket.Conn, qc *quizSocketController, session models.
 			}
 
 			event := quizUtilsHelper.GetString(message["event"])
+			if event == constants.EventShowScore {
+				trimLeaderboardForPlayer(message, username)
+			}
 			if userPlayedQuizId != uuid.Nil {
 				switch event {
 				case constants.EventSendQuestion:
