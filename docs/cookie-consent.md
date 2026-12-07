@@ -17,7 +17,7 @@ When `COOKIE_FLOW=enable`:
 The categories control the following:
 
 - **Necessary:** sign-in, session and quiz data. Always on.
-- **Preferences:** the music and AI settings saved in the browser (`music-store`, `ai-settings-store`). They are saved only if Preferences is allowed.
+- **Preferences:** the music and AI settings saved in the browser (`music-store`, `ai-settings-store`). They are saved only if Preferences is allowed. When the pop-up is turned on, these settings, already saved in each visitor's browser, are deleted until the visitor allows Preferences. **Reject all**, or turning Preferences off later, deletes them again.
 - **Analytics:** Google Analytics. It is added to the page only when `COOKIE_GA_ID` is set **and** the visitor says yes. If the visitor turns it off later, the script is removed and the `_ga*` cookies are deleted.
 
 The API sets two cookies, both kept for 12 months:
@@ -29,7 +29,7 @@ The browser never stores the choice in localStorage or sessionStorage.
 
 ## What Is Stored
 
-Each real change adds one row to the `cookie_consents` table. Old rows are never changed.
+Each real change adds one row to the `cookie_consents` table. Rows are never changed, except that `user_id` is filled in when the visitor signs in.
 
 | Column           | Meaning                                                                                                    |
 | ---------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -40,7 +40,7 @@ Each real change adds one row to the `cookie_consents` table. Old rows are never
 | `action`         | `given`, or `withdrawn` when nothing optional is allowed (such as Reject all) or a category is turned off. |
 | `created_at`     | When the choice was saved.                                                                                 |
 
-Saving the same choice again adds no row; it only refreshes the cookie.
+Saving the same choice again from the same browser adds no row; it only refreshes the cookies. This holds while the browser keeps its cookies: after the visitor clears them, the browser gets a new ID, and its next choice adds a new row.
 
 API routes:
 
@@ -74,6 +74,8 @@ All pop-up text is in one file, `app/config/cookieNotice.js`.
    go run app.go migrate up
    ```
 3. **Restart** the API (`go run app.go api`), then the web app.
+
+> **Deploy the API before the web app.** The web app asks the API for the cookie settings on every page load. If the new web app goes live first, that call fails, and no music or AI settings are saved for anyone, even with the pop-up off.
 
 Every visitor sees the pop-up on their next visit.
 
