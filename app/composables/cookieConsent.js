@@ -10,7 +10,8 @@ export const COOKIE_CONSENT_COOKIE = "jovvix_consent";
 export const useCookieConsentConfig = () =>
   useState("cookie-consent-config", () => ({ enabled: false, loaded: false }));
 
-// The choice read from the cookie: { id, v, c: { functional, analytics }, t } or null.
+// The choice read from the cookie: { v, c: { functional, analytics }, t } or null.
+// The browser's ID is in a separate HttpOnly cookie the page never sees.
 export const useCookieChoice = () =>
   useState("cookie-consent-choice", () => null);
 

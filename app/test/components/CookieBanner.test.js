@@ -313,7 +313,7 @@ describe("CookieBanner", () => {
   });
 
   describe("links the choice to the user after sign-in", () => {
-    const savedChoice = { id: "a", v: "2", c: { functional: false } };
+    const savedChoice = { v: "2", c: { functional: false } };
 
     // The link call goes through the mock server, so wait for the count.
     const expectLinkCalls = async (count) => {

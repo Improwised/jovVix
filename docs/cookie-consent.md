@@ -20,7 +20,12 @@ The categories control the following:
 - **Preferences:** the music and AI settings saved in the browser (`music-store`, `ai-settings-store`). They are saved only if Preferences is allowed.
 - **Analytics:** Google Analytics. It is added to the page only when `COOKIE_GA_ID` is set **and** the visitor says yes. If the visitor turns it off later, the script is removed and the `_ga*` cookies are deleted.
 
-The choice is kept in the `jovvix_consent` cookie for 12 months. The API sets this cookie; the browser never stores the choice in localStorage or sessionStorage.
+The API sets two cookies, both kept for 12 months:
+
+- `jovvix_consent`: the choice (version and categories). The page reads it to decide what may load.
+- `jovvix_consent_id`: a random ID for the browser. It is **HttpOnly**, so the page can neither read nor change it. Linking choices to an account uses only this ID, so nobody can claim another browser's choices.
+
+The browser never stores the choice in localStorage or sessionStorage.
 
 ## What Is Stored
 
@@ -28,7 +33,7 @@ Each real change adds one row to the `cookie_consents` table. Old rows are never
 
 | Column           | Meaning                                                                                                    |
 | ---------------- | ---------------------------------------------------------------------------------------------------------- |
-| `anon_id`        | A random ID for the browser, from the `jovvix_consent` cookie.                                             |
+| `anon_id`        | A random ID for the browser, from the HttpOnly `jovvix_consent_id` cookie.                                 |
 | `user_id`        | Filled in after the visitor signs in or joins as a guest. Empty before that.                               |
 | `categories`     | The full choice, for example `{"functional": true, "analytics": false}`.                                   |
 | `policy_version` | The value of `COOKIE_POLICY_VERSION` when the choice was made.                                             |
@@ -39,9 +44,9 @@ Saving the same choice again adds no row; it only refreshes the cookie.
 
 API routes:
 
-- `GET /v1/cookie-consents/config`: the settings and the visitor's current choice.
+- `GET /v1/cookie-consents/config`: the settings and the visitor's current choice (never the browser ID).
 - `POST /v1/cookie-consents`: saves a choice. It accepts only a JSON body.
-- `POST /v1/cookie-consents/link`: links the browser's choices to the signed-in user.
+- `POST /v1/cookie-consents/link`: links the browser's choices to the signed-in user, using only the HttpOnly ID.
 
 ## Settings
 

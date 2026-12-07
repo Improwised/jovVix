@@ -18,8 +18,16 @@ import (
 	"go.uber.org/zap"
 )
 
-// CookieConsentCookie is the strictly necessary cookie that holds the visitor's choice.
+// CookieConsentCookie is the strictly necessary cookie that holds the visitor's
+// choice. The page reads it to decide what may load, so it is not HttpOnly and
+// must not hold anything the API trusts.
 const CookieConsentCookie = "jovvix_consent"
+
+// CookieConsentIDCookie holds the browser's random ID (anon_id), which groups
+// its rows in cookie_consents. It is HttpOnly: the page can neither read nor
+// change it, so a visitor cannot put another browser's ID in it and link that
+// browser's choices to their account.
+const CookieConsentIDCookie = "jovvix_consent_id"
 
 // cookieConsentLifetime is how long the choice is kept in the browser (12 months).
 const cookieConsentLifetime = 365 * 24 * time.Hour
@@ -31,8 +39,8 @@ type CookieCategories struct {
 }
 
 // cookieChoice is what the jovvix_consent cookie holds (URL-encoded JSON).
+// It has no browser ID: that is in the HttpOnly jovvix_consent_id cookie.
 type cookieChoice struct {
-	ID         string           `json:"id"`
 	Version    string           `json:"v"`
 	Categories CookieCategories `json:"c"`
 	Time       string           `json:"t"`
@@ -128,11 +136,10 @@ func (ctrl *CookieConsentController) SaveCookieConsent(c *fiber.Ctx) error {
 		categories.Analytics = false
 	}
 
-	// Keep the same anon_id for this browser if it already has a valid choice cookie.
-	anonID := ""
-	if previous, ok := readCookieChoice(c.Cookies(CookieConsentCookie)); ok {
-		anonID = previous.ID
-	} else {
+	// Keep this browser's anon_id when it has one. It is read only from the
+	// HttpOnly cookie, never from jovvix_consent, which the page can change.
+	anonID, ok := readAnonID(c.Cookies(CookieConsentIDCookie))
+	if !ok {
 		anonID = uuid.New().String()
 	}
 
@@ -181,26 +188,18 @@ func (ctrl *CookieConsentController) SaveCookieConsent(c *fiber.Ctx) error {
 	}
 
 	now := time.Now().UTC()
-	choice := cookieChoice{ID: anonID, Version: version, Categories: categories, Time: now.Format(time.RFC3339)}
+	choice := cookieChoice{Version: version, Categories: categories, Time: now.Format(time.RFC3339)}
 	choiceJSON, err := json.Marshal(choice)
 	if err != nil {
 		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrCookieConsent)
 	}
 
+	// Both cookies are set on every save, so they always expire together.
 	// PathEscape writes a space as %20, which the page's decodeURIComponent
 	// reads back correctly (QueryEscape's "+" would not be).
-	c.Cookie(&fiber.Cookie{
-		Name:     CookieConsentCookie,
-		Value:    url.PathEscape(string(choiceJSON)),
-		Path:     "/",
-		Domain:   ctrl.cookieDomain(c),
-		Expires:  now.Add(cookieConsentLifetime),
-		MaxAge:   int(cookieConsentLifetime.Seconds()),
-		Secure:   !ctrl.isDevelopment,
-		SameSite: fiber.CookieSameSiteLaxMode,
-		// Not HttpOnly: the page must read the choice to decide what may load.
-		HTTPOnly: false,
-	})
+	// Not HttpOnly: the page must read the choice to decide what may load.
+	ctrl.setCookie(c, CookieConsentCookie, url.PathEscape(string(choiceJSON)), false, now)
+	ctrl.setCookie(c, CookieConsentIDCookie, anonID, true, now)
 
 	return utils.JSONSuccess(c, http.StatusOK, map[string]any{
 		"version":    version,
@@ -227,18 +226,36 @@ func (ctrl *CookieConsentController) LinkCookieConsent(c *fiber.Ctx) error {
 		return utils.JSONFail(c, http.StatusUnauthorized, constants.Unauthenticated)
 	}
 
-	choice, ok := readCookieChoice(c.Cookies(CookieConsentCookie))
+	// Only the HttpOnly ID is trusted: the page cannot change it, so a user can
+	// link only the choices made in their own browser.
+	anonID, ok := readAnonID(c.Cookies(CookieConsentIDCookie))
 	if !ok {
 		return utils.JSONSuccess(c, http.StatusOK, map[string]any{"linked": 0})
 	}
 
-	linked, err := ctrl.model.LinkAnonToUser(choice.ID, userID)
+	linked, err := ctrl.model.LinkAnonToUser(anonID, userID)
 	if err != nil {
 		ctrl.logger.Error("error linking cookie consent to user", zap.Error(err))
 		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrCookieConsent)
 	}
 
 	return utils.JSONSuccess(c, http.StatusOK, map[string]any{"linked": linked})
+}
+
+// setCookie sets one of the two consent cookies with the same path, domain,
+// lifetime and security settings.
+func (ctrl *CookieConsentController) setCookie(c *fiber.Ctx, name, value string, httpOnly bool, now time.Time) {
+	c.Cookie(&fiber.Cookie{
+		Name:     name,
+		Value:    value,
+		Path:     "/",
+		Domain:   ctrl.cookieDomain(c),
+		Expires:  now.Add(cookieConsentLifetime),
+		MaxAge:   int(cookieConsentLifetime.Seconds()),
+		Secure:   !ctrl.isDevelopment,
+		SameSite: fiber.CookieSameSiteLaxMode,
+		HTTPOnly: httpOnly,
+	})
 }
 
 // cookieDomain returns COOKIE_CONSENT_DOMAIN when the request host belongs to it.
@@ -278,13 +295,18 @@ func readCookieChoice(raw string) (cookieChoice, bool) {
 	if err != nil {
 		return choice, false
 	}
-	if err := json.Unmarshal([]byte(decoded), &choice); err != nil {
-		return choice, false
+	if err := json.Unmarshal([]byte(decoded), &choice); err != nil || choice.Version == "" {
+		return cookieChoice{}, false
 	}
-	parsed, err := uuid.Parse(choice.ID)
-	if err != nil {
-		return choice, false
-	}
-	choice.ID = parsed.String()
 	return choice, true
+}
+
+// readAnonID reads the jovvix_consent_id cookie. ok is false when it is
+// missing or not a UUID.
+func readAnonID(raw string) (string, bool) {
+	parsed, err := uuid.Parse(raw)
+	if err != nil {
+		return "", false
+	}
+	return parsed.String(), true
 }

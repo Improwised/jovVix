@@ -44,7 +44,6 @@ const enabledConfig = {
 };
 
 const choiceOf = (functional, analytics, v = "2") => ({
-  id: "6f1c1f8e-7d8f-4a39-9a3e-0b7f3c7f2a11",
   v,
   c: { functional, analytics },
   t: "2026-11-25T10:00:00Z",
@@ -461,7 +460,7 @@ describe("createSettleWhenLoaded (no optional data before the settings load)", (
 describe("parseCookieChoice reads the cookie the API writes", () => {
   it("decodes %20 back to a space", () => {
     const raw = encodeURIComponent(
-      JSON.stringify({ id: "a", v: "v 2", c: { functional: true } })
+      JSON.stringify({ v: "v 2", c: { functional: true } })
     );
     expect(parseCookieChoice(raw).v).toBe("v 2");
   });
