@@ -79,6 +79,7 @@ const (
 	ErrFetchAuthorizedUsersError   = "Error fetching authorized users for the selected quiz."
 	ErrCheckQuizCreatorExists      = "error while checking quiz creator exists or not"
 	ErrGetQuizPermission           = "error while getting quiz pemrmission for user"
+	ErrQuestionNotInQuiz           = "Question not found in this quiz."
 	ErrUpdateUserPermissionForQuiz = "error while updating user permission for particular quiz"
 	ErrDeleteUserPermissionForQuiz = "error while deleting user permission for particular quiz"
 	ErrGetStreakCount              = "error while getting streaks count"
