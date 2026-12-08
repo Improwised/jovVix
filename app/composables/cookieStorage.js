@@ -7,6 +7,9 @@
 // - With the flow on, a write is saved only after a yes to Preferences.
 //   A blocked write is kept in memory only (never in browser storage), so a
 //   setting changed before the visitor chooses is saved once they say yes.
+// - A setting already saved before the pop-up was turned on is copied into
+//   memory (holdSaved) just before it is deleted, so a yes on that same page
+//   visit saves it again.
 import { FUNCTIONAL_STORAGE_KEYS } from "@/config/cookieNotice";
 import { isAllowed } from "@/composables/cookieConsent";
 
@@ -36,6 +39,22 @@ export const createGuardedStorage = (getStorage) => {
     });
   };
 
+  // holdSaved copies the values already in storage into memory, for the keys
+  // that are blocked and not already held (a newer held value wins). Called
+  // just before those keys are deleted, so a yes on this page visit saves
+  // them again through flush.
+  const holdSaved = (keys) => {
+    keys.forEach((key) => {
+      if (held.has(key) || !blocked(key)) {
+        return;
+      }
+      const value = getStorage().getItem(key);
+      if (value !== null && value !== undefined) {
+        held.set(key, String(value));
+      }
+    });
+  };
+
   return {
     storage: {
       getItem: (key) => getStorage().getItem(key),
@@ -56,6 +75,7 @@ export const createGuardedStorage = (getStorage) => {
       flush();
     },
     flush,
+    holdSaved,
   };
 };
 

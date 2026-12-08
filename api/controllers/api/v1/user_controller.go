@@ -202,9 +202,6 @@ func (ctrl *UserController) CreateGuestUser(c *fiber.Ctx) error {
 		}
 	}
 
-	// Cookie pop-up: give this browser's cookie choices to the new guest now.
-	linkBrowserCookieChoices(c, ctrl.cookieConsentModel, ctrl.logger, ctrl.config.Cookie, user.ID)
-
 	cookieExpirationTime, err := time.ParseDuration(ctrl.config.Kratos.CookieExpirationTime)
 	if err != nil {
 		ctrl.logger.Debug("unable to parse the duration for the cookie expiration", zap.Error(err))
@@ -226,6 +223,10 @@ func (ctrl *UserController) CreateGuestUser(c *fiber.Ctx) error {
 	}
 
 	c.Cookie(userCookie)
+
+	// Cookie pop-up: give this browser's cookie choices to the new guest, only
+	// once the guest really has a session (after the token is created).
+	linkBrowserCookieChoices(c, ctrl.cookieConsentModel, ctrl.logger, ctrl.config.Cookie, user.ID)
 
 	return utils.JSONSuccess(c, http.StatusOK, user)
 }

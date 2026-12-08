@@ -10,6 +10,7 @@ import {
   useCookieConsentConfig,
 } from "@/composables/cookieConsent";
 import { functionalStorageGuard } from "@/composables/cookieStorage";
+import { FUNCTIONAL_STORAGE_KEYS } from "@/config/cookieNotice";
 
 // createSettleWhenLoaded returns a function that releases the held writes
 // once, and only after the settings really loaded (config.loaded). A failed
@@ -50,7 +51,14 @@ export default defineNuxtPlugin(() => {
         () => config.value,
         () => choice.value
       ),
-    clearOptional
+    () => {
+      // Keep a copy of the saved music and AI settings in memory before they
+      // are deleted, so Accept on this page visit saves them again. Reject
+      // all and later changes call clearOptional directly: a "no" deletes
+      // them for good.
+      functionalStorageGuard.holdSaved(FUNCTIONAL_STORAGE_KEYS);
+      clearOptional();
+    }
   );
   watch(config, settleWhenLoaded, { deep: true });
   // A yes to Preferences saves the settings changed before it.

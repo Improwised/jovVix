@@ -380,6 +380,80 @@ describe("Preferences storage guard (music and AI stores)", () => {
     expect(written).toEqual([["music-store", "on"]]);
   });
 
+  // A fake localStorage that keeps values, for settings saved before the
+  // pop-up was turned on.
+  const setupSaved = (saved) => {
+    const store = new Map(Object.entries(saved));
+    const guard = createGuardedStorage(() => ({
+      getItem: (key) => (store.has(key) ? store.get(key) : null),
+      setItem: (key, value) => store.set(key, value),
+    }));
+    let choice = null;
+    guard.settle(
+      () => enabledConfig,
+      () => choice
+    );
+    const removeAll = () => store.clear();
+    const changeChoice = (nextChoice) => {
+      choice = nextChoice;
+      guard.flush();
+    };
+    return { guard, store, removeAll, changeChoice };
+  };
+
+  it("saves a setting saved before the pop-up again after Accept", () => {
+    const { guard, store, removeAll, changeChoice } = setupSaved({
+      "music-store": '{"music":true}',
+    });
+    guard.holdSaved(["music-store", "ai-settings-store"]);
+    removeAll(); // clearOptional deletes it from the browser.
+    expect(store.has("music-store")).toBe(false);
+
+    changeChoice(choiceOf(true, false));
+    expect(store.get("music-store")).toBe('{"music":true}');
+    // Nothing was saved for a key that had no value.
+    expect(store.has("ai-settings-store")).toBe(false);
+  });
+
+  it("keeps a newer change over the copied value", () => {
+    const { guard, store, removeAll, changeChoice } = setupSaved({
+      "music-store": '{"music":true}',
+    });
+    guard.holdSaved(["music-store"]);
+    removeAll();
+    guard.storage.setItem("music-store", '{"music":false}');
+
+    changeChoice(choiceOf(true, false));
+    expect(store.get("music-store")).toBe('{"music":false}');
+  });
+
+  it("does not save the copied value after a no", () => {
+    const { guard, store, removeAll, changeChoice } = setupSaved({
+      "music-store": '{"music":true}',
+    });
+    guard.holdSaved(["music-store"]);
+    removeAll();
+
+    changeChoice(choiceOf(false, false));
+    expect(store.has("music-store")).toBe(false);
+  });
+
+  it("copies nothing when Preferences is already allowed", () => {
+    const store = new Map([["music-store", "on"]]);
+    const setItem = vi.fn();
+    const guard = createGuardedStorage(() => ({
+      getItem: (key) => store.get(key) ?? null,
+      setItem,
+    }));
+    guard.settle(
+      () => enabledConfig,
+      () => choiceOf(true, false)
+    );
+    guard.holdSaved(["music-store"]);
+    guard.flush();
+    expect(setItem).not.toHaveBeenCalled();
+  });
+
   it("reads straight from storage", () => {
     const guard = createGuardedStorage(() => ({
       getItem: (key) => `value of ${key}`,

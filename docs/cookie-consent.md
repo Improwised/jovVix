@@ -17,7 +17,7 @@ When `COOKIE_FLOW=enable`:
 The categories control the following:
 
 - **Necessary:** sign-in, session and quiz data. Always on.
-- **Preferences:** the music and AI settings saved in the browser (`music-store`, `ai-settings-store`). They are saved only if Preferences is allowed. A setting changed before the visitor chooses (for example turning music off) is kept in the open page only, and saved as soon as they allow Preferences. When the pop-up is turned on, these settings, already saved in each visitor's browser, are deleted until the visitor allows Preferences. **Reject all**, or turning Preferences off later, deletes them again.
+- **Preferences:** the music and AI settings saved in the browser (`music-store`, `ai-settings-store`). They are saved only if Preferences is allowed. A setting changed before the visitor chooses (for example turning music off) is kept in the open page only, and saved as soon as they allow Preferences. When the pop-up is turned on, these settings, already saved in each visitor's browser, are removed from the browser until the visitor chooses. A copy is kept in the open page only: if the visitor allows Preferences on that same visit, the settings are saved again. If they leave without choosing, the settings go back to their defaults. **Reject all**, or turning Preferences off later, deletes them again.
 - **Analytics:** Google Analytics. It is added to the page only when `COOKIE_GA_ID` is set **and** the visitor says yes. If the visitor turns it off later, the script is removed and the `_ga*` cookies are deleted.
 
 The API sets two cookies, both kept for 12 months:
