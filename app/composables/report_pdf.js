@@ -1,11 +1,50 @@
 // The analysis API sends the question type as a number (Survey = 2).
 export const isReportSurvey = (quiz) => Number(quiz.type) === 2;
 
-export const correctCountFor = (quiz) =>
-  quiz.correct_answer.reduce(
-    (sum, idx) => sum + (quiz.selected_answers[idx]?.length || 0),
-    0
-  );
+// The type names the question editor uses.
+const typeLabels = { 1: "Multiple Choice", 2: "Survey", 3: "Multiple answer" };
+export const reportTypeLabel = (quiz) => typeLabels[Number(quiz.type)] || "";
+
+// A multiple answer (type 3) pick is correct only when it equals the correct
+// options; otherwise any correct pick counts (a survey's are all options).
+export const isReportPickCorrect = (quiz, keys) => {
+  const correct = new Set(quiz.correct_answer.map(Number));
+  return Number(quiz.type) === 3
+    ? keys.length === correct.size && keys.every((k) => correct.has(k))
+    : keys.some((k) => correct.has(k));
+};
+
+// Turn the API's { player: [keys] } into { key: [players] }, so a player is
+// listed under every option they picked. answersByPlayer keeps each player's
+// picks for the question detail.
+export const groupReportAnswers = (quiz) => {
+  const byOption = {};
+  const answersByPlayer = {};
+  let skipped = 0;
+  let right = 0;
+  const players = Object.entries(quiz.selected_answers || {});
+  for (const [player, answer] of players) {
+    const keys = [...new Set([].concat(answer ?? []).map(Number))];
+    if (!keys.length) {
+      skipped++;
+      continue;
+    }
+    answersByPlayer[player] = keys;
+    keys.forEach((key) => (byOption[key] ||= []).push(player));
+    if (isReportPickCorrect(quiz, keys)) right++;
+  }
+  return {
+    ...quiz,
+    selected_answers: byOption,
+    answersByPlayer,
+    userParticipants: players.length,
+    skippedParticipants: skipped,
+    correctParticipants: right,
+    correctPercentage: (right / players.length) * 100,
+  };
+};
+
+export const correctCountFor = (quiz) => quiz.correctParticipants || 0;
 
 export const incorrectCountFor = (quiz) =>
   Math.max(
@@ -470,7 +509,8 @@ export async function buildReportPdf({
     ]);
 
     const questionStyle = { size: 15, weight: "bold" };
-    const questionLabel = (top, suffix = "") =>
+    const type = reportTypeLabel(quiz).toUpperCase();
+    const questionLabel = (top, suffix = type && ` · ${type}`) =>
       text(`QUESTION ${index + 1}${suffix}`, x, top, {
         ...labelStyle,
         size: 9,

@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"database/sql"
 	"math"
 	"testing"
 
@@ -141,4 +142,33 @@ func TestCalculateStreakScore(t *testing.T) {
 		assert.Equal(t, expectedFinalScore, finalScore)
 		assert.Equal(t, 11, newStreak)
 	})
+}
+
+func TestCalculatePointsAndScoreMultipleAnswer(t *testing.T) {
+	correct := []int{1, 3}
+	answerPoints := int16(10)
+	duration := 30
+	submit := func(keys []int) (sql.NullInt16, int) {
+		return CalculatePointsAndScore(structs.ReqAnswerSubmit{AnswerKeys: keys, ResponseTime: 5000}, correct, answerPoints, duration, constants.MultipleAnswer)
+	}
+	// A single answer question answered right at the same time sets the expected score.
+	_, singleScore := CalculatePointsAndScore(structs.ReqAnswerSubmit{AnswerKeys: []int{1}, ResponseTime: 5000}, []int{1}, answerPoints, duration, constants.SingleAnswer)
+
+	for _, keys := range [][]int{{1, 3}, {3, 1}} {
+		points, score := submit(keys)
+		assert.True(t, points.Valid, "%v", keys)
+		assert.Equal(t, answerPoints, points.Int16, "%v", keys)
+		assert.Equal(t, singleScore, score, "%v", keys)
+	}
+
+	for _, keys := range [][]int{{1}, {1, 2, 3}, {2}, {1, 2}, {1, 1}} {
+		points, score := submit(keys)
+		assert.True(t, points.Valid, "%v counts as attempted", keys)
+		assert.Equal(t, int16(0), points.Int16, "%v", keys)
+		assert.Equal(t, 0, score, "%v", keys)
+	}
+
+	points, score := submit([]int{})
+	assert.False(t, points.Valid, "no keys is not attempted")
+	assert.Equal(t, 0, score)
 }

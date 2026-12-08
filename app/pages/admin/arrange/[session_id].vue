@@ -66,7 +66,7 @@ const analysisTab = ref("ranking");
 const session_id = route.params.session_id;
 const runningQuizJoinUser = ref(0);
 const isPauseQuiz = ref(false);
-const selectedAnswer = ref(0);
+const selectedAnswer = ref([]);
 const hostParticipates = ref(false);
 const hostPlayedQuiz = ref("");
 const hostName = ref("");
@@ -78,7 +78,7 @@ const isPublicQuiz = ref(false);
 let soloStarting = false;
 const hostNameError = ref("");
 const hostNameSuggestions = ref([]);
-const restoredAnswer = ref(0);
+const restoredAnswer = ref([]);
 const questionRenderKey = ref(0);
 const restoredSubmissions = ref([]);
 const restoredQuestionId = ref("");
@@ -99,7 +99,7 @@ const loadParticipation = async () => {
   hostName.value = participation.name || "Host";
   hostUserId.value = participation.user_id || "";
   hostUsername.value = participation.username || "";
-  restoredAnswer.value = participation.answer?.[0] || 0;
+  restoredAnswer.value = participation.answer || [];
   restoredSubmissions.value = participation.submitted || [];
   restoredQuestionId.value = participation.question_id || "";
   selectedAnswer.value = restoredAnswer.value;
@@ -160,7 +160,7 @@ const sendHostAnswer = async (answers) => {
         },
       }
     );
-    selectedAnswer.value = answers[0] || 0;
+    selectedAnswer.value = answers;
   } catch (error) {
     questionRenderKey.value += 1;
     toast.error(error?.data?.data || "Failed to submit answer");
@@ -410,7 +410,7 @@ const handleQuizEvents = async (message) => {
         message.event === app.$GetQuestion &&
         message.data?.id !== restoredQuestionId.value
       ) {
-        restoredAnswer.value = 0;
+        restoredAnswer.value = [];
         restoredSubmissions.value = [];
       }
       if (
@@ -423,8 +423,8 @@ const handleQuizEvents = async (message) => {
         restoredSubmissions.value = [];
       }
       if (message.event === app.$Counter) {
-        selectedAnswer.value = 0;
-        restoredAnswer.value = 0;
+        selectedAnswer.value = [];
+        restoredAnswer.value = [];
         restoredSubmissions.value = [];
         restoredQuestionId.value = "";
       }
