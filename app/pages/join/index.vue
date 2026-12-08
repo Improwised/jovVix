@@ -86,6 +86,7 @@
                 {{ sessionNotice.message }}
               </p>
               <NuxtLink
+                v-if="sessionNotice.showHome !== false"
                 to="/"
                 class="mt-3 inline-flex h-9 items-center justify-center gap-1.5 rounded-full border-[2px] border-jv-ink bg-jv-coral px-4 font-body text-[12px] font-black text-white shadow-brutal-sm transition-transform hover:-rotate-[1deg] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none sm:text-[13px]"
                 aria-label="Return to home"
@@ -359,6 +360,7 @@ import {
 import {
   handleConsentRequired,
   isConsentRequired,
+  useConsentNote,
 } from "@/composables/apiError";
 
 definePageMeta({
@@ -423,6 +425,19 @@ const dismissNotice = () => {
 };
 onMounted(() => {
   clearPlaySession();
+
+  // Sent here because the privacy policy was updated (consent flow on): say
+  // why, once. The guest stays here to agree, so no "Back to Home" button.
+  const consentNote = useConsentNote();
+  if (consentNote.value) {
+    sessionNotice.value = {
+      title: "Please agree again",
+      message: consentNote.value,
+      showHome: false,
+    };
+    consentNote.value = "";
+    return;
+  }
 
   const err = String(route.query.error || "")
     .trim()

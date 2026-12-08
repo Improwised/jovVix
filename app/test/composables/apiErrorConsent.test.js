@@ -4,7 +4,9 @@ import {
   CONSENT_REQUIRED,
   handleConsentRequired,
   isConsentRequired,
+  POLICY_UPDATED_NOTE,
   readApiError,
+  useConsentNote,
 } from "../../composables/apiError";
 import {
   isConsentAccepted,
@@ -18,6 +20,7 @@ mockNuxtImport("navigateTo", () => navigateToMock);
 const currentRoute = vi.hoisted(() => ({
   path: "/admin/quiz",
   fullPath: "/admin/quiz",
+  params: {},
 }));
 mockNuxtImport("useRoute", () => () => currentRoute);
 
@@ -27,7 +30,9 @@ beforeEach(() => {
   navigateToMock.mockClear();
   currentRoute.path = "/admin/quiz";
   currentRoute.fullPath = "/admin/quiz";
+  currentRoute.params = {};
   useUsersStore().setUserData(null);
+  useConsentNote().value = "";
 });
 
 describe("isConsentRequired", () => {
@@ -57,6 +62,25 @@ describe("handleConsentRequired", () => {
     useUsersStore().setUserData({ role: "guest-user" });
     handleConsentRequired();
     expect(navigateToMock).toHaveBeenCalledWith("/join");
+  });
+
+  it("tells the guest why, and keeps the quiz code when sent from a quiz", () => {
+    useUsersStore().setUserData({ role: "guest-user" });
+    currentRoute.path = "/join/play/123456";
+    currentRoute.fullPath = "/join/play/123456";
+    currentRoute.params = { code: "123456" };
+    handleConsentRequired();
+    expect(navigateToMock).toHaveBeenCalledWith({
+      path: "/join",
+      query: { code: "123456" },
+    });
+    expect(useConsentNote().value).toBe(POLICY_UPDATED_NOTE);
+  });
+
+  it("leaves no note for a registered user", () => {
+    useUsersStore().setUserData({ role: "admin-user" });
+    handleConsentRequired();
+    expect(useConsentNote().value).toBe("");
   });
 
   it("sends an unknown user to the join page", () => {

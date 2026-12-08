@@ -3,6 +3,13 @@ import { forgetConsentAccepted } from "@/composables/consent";
 
 export const CONSENT_REQUIRED = "consent_required";
 
+// A one-time note for the join page, set when a guest is sent there because
+// they must agree again. Page state only (never localStorage or
+// sessionStorage); the join page clears it.
+export const POLICY_UPDATED_NOTE =
+  "The privacy policy was updated. Please agree to continue.";
+export const useConsentNote = () => useState("consent-note", () => "");
+
 export const isConsentRequired = (error) =>
   error?.data?.message === CONSENT_REQUIRED;
 
@@ -27,7 +34,11 @@ export const handleConsentRequired = (isRegistered) => {
     });
   } else {
     if (route.path === "/join") return;
-    navigateTo("/join");
+    useConsentNote().value = POLICY_UPDATED_NOTE;
+    // From a quiz (/join/play/<code>), keep the code so the guest only has
+    // to agree and join again.
+    const code = route.params?.code;
+    navigateTo(code ? { path: "/join", query: { code } } : "/join");
   }
 };
 

@@ -7,6 +7,10 @@ import {
 import { flushPromises } from "@vue/test-utils";
 import JoinPage from "~/pages/join/index.vue";
 import { useConsentConfig } from "../../composables/consent";
+import {
+  POLICY_UPDATED_NOTE,
+  useConsentNote,
+} from "../../composables/apiError";
 
 // Point the API at a relative path so registerEndpoint can answer the calls.
 mockNuxtImport("useRuntimeConfig", (original) => {
@@ -140,5 +144,24 @@ describe("join page consent", () => {
     const wrapper = await mountJoin();
     expect(consentBox(wrapper).exists()).toBe(false);
     expect(submitButton(wrapper).attributes("disabled")).toBeUndefined();
+  });
+
+  it("tells a guest sent back from a quiz why, once, and keeps the code", async () => {
+    useConsentNote().value = POLICY_UPDATED_NOTE;
+    const wrapper = await mountJoin();
+    expect(wrapper.text()).toContain(POLICY_UPDATED_NOTE);
+    // The guest stays to agree: no "Back to Home" button in this note.
+    expect(wrapper.find("[aria-label='Return to home']").exists()).toBe(false);
+    expect(wrapper.find("#code").element.value.replace(/\s/g, "")).toBe(
+      "123456"
+    );
+    expect(consentBox(wrapper).exists()).toBe(true);
+    // Shown once: the note is cleared.
+    expect(useConsentNote().value).toBe("");
+  });
+
+  it("shows no note on a normal visit", async () => {
+    const wrapper = await mountJoin();
+    expect(wrapper.text()).not.toContain(POLICY_UPDATED_NOTE);
   });
 });

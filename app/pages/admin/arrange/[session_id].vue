@@ -20,6 +20,7 @@ import {
   readApiError,
 } from "@/composables/apiError";
 import { giveConsent } from "@/composables/consent";
+import { redirectIfConsentMissing } from "@/composables/consentConnection";
 const sessionStore = useSessionStore();
 const {
   setSession,
@@ -515,7 +516,10 @@ const continueAdmin = () => {
   adminOperationHandler.value.continueAdmin();
 };
 
-function handleNetworkEvent(message) {
+async function handleNetworkEvent(message) {
+  // A policy update also closes the connection: send the host to agree
+  // instead of showing a connection error.
+  if (await redirectIfConsentMissing()) return;
   toast.warning(message + ", please reload the page");
 }
 
