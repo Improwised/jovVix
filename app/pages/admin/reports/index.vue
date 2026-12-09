@@ -214,11 +214,13 @@
                 class="font-headings text-[20px] lg:text-[24px] leading-tight text-jv-ink font-bold truncate"
               >
                 <a
-                  :href="`/admin/reports/${quiz.id}?title=${encodeURIComponent(decodeURI(quiz.title || ''))}`"
+                  :href="`/admin/reports/${quiz.id}?title=${encodeURIComponent(decodeQuizTitle(quiz.title))}`"
                   class="flex min-w-0 items-center gap-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-jv-ink"
                   @click.stop.prevent="viewReport(quiz.id, quiz.title)"
                 >
-                  <span class="truncate">{{ decodeURI(quiz.title) }}</span>
+                  <span class="truncate">{{
+                    decodeQuizTitle(quiz.title)
+                  }}</span>
                 </a>
               </h3>
               <p
@@ -360,6 +362,7 @@ import {
   ChevronRight,
 } from "lucide-vue-next";
 import Pagination from "~/components/Pagination.vue";
+import { decodeQuizTitle } from "~/composables/quizTitle";
 
 definePageMeta({
   layout: "empty",
@@ -455,7 +458,7 @@ const quizEmptyState = computed(() => {
 const viewReport = (activeQuizId, title) => {
   navigateTo({
     path: `/admin/reports/${activeQuizId}`,
-    query: { title: decodeURI(title || "") },
+    query: { title: decodeQuizTitle(title) },
   });
 };
 

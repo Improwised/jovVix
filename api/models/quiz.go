@@ -84,6 +84,17 @@ type QuizWithQuestions struct {
 
 var hasCoverImageExpr = goqu.L("(quizzes.cover_image IS NOT NULL)")
 
+// DecodeQuizTitle decodes legacy URL-path-encoded quiz titles (for example
+// "Maps%20and%20Rivers" from older CSV uploads) while preserving "+" and
+// returning raw titles containing literal "%" unchanged instead of failing.
+func DecodeQuizTitle(title string) string {
+	decoded, err := url.PathUnescape(title)
+	if err != nil {
+		return title
+	}
+	return decoded
+}
+
 // GetQuizzesByAdmin returns the quizzes an admin can manage. When includePublic
 // is true (public-quiz admins), it also includes every public quiz regardless of
 // creator, so they can manage quizzes made by other admins or orphaned ones.
@@ -131,13 +142,7 @@ func (model *QuizModel) GetQuizzesByAdmin(creator_id string, includePublic bool)
 			return quizzes, err
 		}
 
-		decodedTitle, err := url.QueryUnescape(quizWithQuestions.Title)
-
-		if err != nil {
-			return quizzes, err
-		}
-
-		quizWithQuestions.Title = decodedTitle
+		quizWithQuestions.Title = DecodeQuizTitle(quizWithQuestions.Title)
 		quizzes = append(quizzes, quizWithQuestions)
 	}
 	return quizzes, nil
@@ -254,11 +259,7 @@ func (model *QuizModel) GetPublicQuizzes(trending bool) ([]QuizWithQuestions, er
 		if err := rows.Scan(&q.ID, &q.Title, &q.Description, &q.CreatorID, &q.IsPublic, &q.CategoryName, &q.HasCoverImage, &q.CreatedAt, &q.UpdatedAt, &q.TotalQuestions); err != nil {
 			return quizzes, err
 		}
-		decodedTitle, err := url.QueryUnescape(q.Title)
-		if err != nil {
-			return quizzes, err
-		}
-		q.Title = decodedTitle
+		q.Title = DecodeQuizTitle(q.Title)
 		quizzes = append(quizzes, q)
 	}
 	return quizzes, rows.Err()
@@ -334,11 +335,7 @@ func (model *QuizModel) GetQuizById(quizId string) (QuizWithQuestions, error) {
 		return quiz, sql.ErrNoRows
 	}
 
-	decodedTitle, err := url.QueryUnescape(quiz.Title)
-	if err != nil {
-		return quiz, err
-	}
-	quiz.Title = decodedTitle
+	quiz.Title = DecodeQuizTitle(quiz.Title)
 
 	return quiz, nil
 }
@@ -392,6 +389,7 @@ func (model *QuizModel) GetSharedQuestions(invitationCode int) ([]Question, sql.
 			order_no,
 			question_delivery_time,
 			question,
+			type,
 			options,
 			answers,
 			points,
@@ -433,7 +431,7 @@ func (model *QuizModel) GetSharedQuestions(invitationCode int) ([]Question, sql.
 		question := Question{}
 		var options []byte
 		var answers []byte
-		err := rows.Scan(&question.ID, &question.QuizId, &question.OrderNumber, &QuestionDeliveryTime, &question.Question, &options, &answers, &question.Points, &question.DurationInSeconds, &question.QuestionMedia, &question.OptionsMedia, &question.Resource, &question.CreatedAt, &question.UpdatedAt)
+		err := rows.Scan(&question.ID, &question.QuizId, &question.OrderNumber, &QuestionDeliveryTime, &question.Question, &question.Type, &options, &answers, &question.Points, &question.DurationInSeconds, &question.QuestionMedia, &question.OptionsMedia, &question.Resource, &question.CreatedAt, &question.UpdatedAt)
 		if err != nil {
 
 			return nil, QuestionDeliveryTime, err

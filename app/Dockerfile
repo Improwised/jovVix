@@ -1,4 +1,4 @@
-FROM improwised/docker-nodejs-base:24.22.2-7cc20c7-1795675279
+FROM docker.io/improwised/docker-nodejs-base:24.22.2-7cc20c7-1795675279
 WORKDIR /app
 COPY ./package*.json ./
 RUN npm install

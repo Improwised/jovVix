@@ -1,6 +1,8 @@
 <template>
-  <div
+  <main
+    id="main-content"
     class="min-h-screen bg-jv-canvas relative flex items-center justify-center px-4 sm:px-6 py-6 sm:py-8 overflow-hidden"
+    tabindex="-1"
   >
     <!-- Decorative background grid -->
     <div
@@ -327,7 +329,7 @@
       <!-- Terms and Privacy links (only when the consent flow is enabled) -->
       <AppFooter class="mt-4" />
     </div>
-  </div>
+  </main>
 </template>
 
 <script setup>

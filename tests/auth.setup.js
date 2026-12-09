@@ -19,7 +19,7 @@ async function waitForService(request, url, timeout = 60000) {
   throw new Error(`Service at ${url} did not become ready in ${timeout}ms`);
 }
 
-setup('authenticate', async () => {
+setup('authenticate', async ({ browser }) => {
   setup.setTimeout(120000);
 
   const kratosUrl = process.env.KRATOS_PUBLIC_URL || 'http://127.0.0.1:4433';
@@ -39,50 +39,47 @@ setup('authenticate', async () => {
   // console.log('Global Setup: Waiting for Kratos readiness...');
   await waitForService(apiContext, '/self-service/login/browser'); // Wait for root endpoint
 
-  try {
-    // 1. Initialize Login Flow
-    const initResponse = await apiContext.get('/self-service/login/browser?refresh=true', {
+  // Start a Kratos browser flow ('login' or 'registration') and submit it as JSON.
+  const submitFlow = async (flow, data) => {
+    const initResponse = await apiContext.get(`/self-service/${flow}/browser?refresh=true`, {
       headers: { 'Accept': 'application/json' }
     });
-    
     if (!initResponse.ok()) {
-      const text = await initResponse.text();
-      // console.log('Init response text:', text);
-      throw new Error(`Failed to initialize login flow: ${initResponse.status()}`);
+      throw new Error(`Failed to initialize ${flow} flow: ${initResponse.status()}`);
     }
 
     const flowData = await initResponse.json();
-    const actionUrl = flowData.ui.action; // The URL to POST credentials to
-    
-    // Extract CSRF Token from UI nodes
     const csrfNode = flowData.ui.nodes.find(n => n.attributes.name === 'csrf_token');
     if (!csrfNode) {
       throw new Error('CSRF token not found in Kratos response');
     }
     const csrfToken = csrfNode.attributes.value;
-    
-    // Extract CSRF Cookie explicitly (like auth.js)
-    let state = await apiContext.storageState();
+    const state = await apiContext.storageState();
     const csrfCookie = state.cookies.find(c => c.name.startsWith('csrf_token_'));
-    // console.log('CSRF Cookie found:', csrfCookie ? csrfCookie.name : 'NONE');
 
-    // console.log(`Global Setup: Flow initialized. Submitting credentials via JSON...`);
-
-    // 2. Submit Login
-    const loginResponse = await apiContext.post(actionUrl, {
+    return apiContext.post(flowData.ui.action, {
       headers: {
         'Accept': 'application/json',
         'Content-Type': 'application/json',
         'X-CSRF-Token': csrfToken,
         'Cookie': `${csrfCookie.name}=${csrfCookie.value}`
       },
-      data: {
-        password_identifier: process.env.TEST_USERNAME || 'xasoj88044@daikoa.com',
-        password: process.env.TEST_PASSWORD || 'p;iuli3#%c(',
-        method: 'password',
-        csrf_token: csrfToken
-      }
+      data: { ...data, method: 'password', csrf_token: csrfToken }
     });
+  };
+
+  try {
+    const email = process.env.TEST_USERNAME || 'xasoj88044@daikoa.com';
+    const password = process.env.TEST_PASSWORD || 'p;iuli3#%c(';
+
+    // 1. Log in. On a fresh stack the account doesn't exist yet (400), so register it.
+    let loginResponse = await submitFlow('login', { password_identifier: email, password });
+    if (loginResponse.status() === 400) {
+      loginResponse = await submitFlow('registration', {
+        password,
+        traits: { email, name: { first: 'E2E', last: 'Admin' } }
+      });
+    }
 
     if (!loginResponse.ok()) {
       const errorText = await loginResponse.text();
@@ -91,10 +88,9 @@ setup('authenticate', async () => {
     }
 
     const loginResult = await loginResponse.json();
-    // console.log('Login successful.');
 
-    // 3. Capture Cookies
-    state = await apiContext.storageState();
+    // 2. Capture Cookies
+    const state = await apiContext.storageState();
     
     // Verify we captured the session cookie
     const sessionCookie = state.cookies.find(c => c.name.includes('ory_kratos_session'));
@@ -148,6 +144,10 @@ setup('authenticate', async () => {
       baseURL: apiUrl
     });
 
+    // The API creates its user row here; the browser calls it after login or registration.
+    const authRes = await adminApiContext.get('/api/v1/kratos/auth', { maxRedirects: 0 });
+    if (authRes.status() >= 400) throw new Error(`API session failed: ${authRes.status()}`);
+
     // Create Quiz
     const quizTitle = `TestQuiz_${Date.now()}`;
     const csvContent = `Question Text,Question Type,Points,Option 1,Option 2,Option 3,Option 4,Option 5,Correct Answer,Question Media,Options Media,Resource
@@ -180,29 +180,19 @@ setup('authenticate', async () => {
     const sessionData = await sessionRes.json();
     const sessionId = sessionData.data;
 
-    // Activate Session (navigate to page)
-    const { chromium } = await import('playwright');
-    const browser = await chromium.launch();
-    const page = await browser.newPage({
+    // Activate the session by opening its lobby, then read the invitation code it shows.
+    const hostContext = await browser.newContext({
       storageState: path.join(authDir, 'admin.json')
     });
+    const page = await hostContext.newPage();
 
     const frontendUrl = process.env.FRONTEND_URL || 'http://127.0.0.1:5000';
     await page.goto(`${frontendUrl}/admin/arrange/${sessionId}`);
 
-    // Wait for activation (minimal)
-    await page.waitForTimeout(500);
-
-    // Query Code from DB
-    const { execSync } = await import('child_process');
-    const query = `SELECT invitation_code FROM active_quizzes WHERE id = '${sessionId}' AND is_active = true`;
-    const output = execSync(`docker exec jovvix-db psql -U jovvix -d jovvix -t -c "${query}"`).toString().trim();
-
-    if (!output || output.includes('row')) {
-      throw new Error('Failed to retrieve invitation code from DB');
+    const code = (await page.locator('h3.code').textContent({ timeout: 30000 })).replace(/\D/g, '');
+    if (code.length !== 6) {
+      throw new Error(`Failed to read the invitation code from the lobby: "${code}"`);
     }
-
-    const code = output;
 
     // Save Test Data
     const testDataDir = 'tests/.test-data';
@@ -213,7 +203,7 @@ setup('authenticate', async () => {
     fs.writeFileSync(path.join(testDataDir, 'shared.json'), JSON.stringify(testData, null, 2));
     // console.log('Global Setup: Test data saved to tests/.test-data/shared.json');
 
-    await browser.close();
+    await hostContext.close();
     await adminApiContext.dispose();
 
   } catch (error) {

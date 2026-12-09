@@ -344,6 +344,10 @@ func (model *UserPlayedQuizModel) GetRank(sessionId uuid.UUID, questionId uuid.U
 		goqu.L("COALESCE(participant.player_name, u.first_name)").As("first_name"),
 		goqu.I("u.img_key"),
 		goqu.I("gqi.streak_count"),
+	).Order(
+		// Players receive only the leading rows, so the order must not be left to the planner.
+		goqu.I("gs.calculated_total_score").Desc(),
+		goqu.I("u.username").Asc(),
 	)
 
 	// Define the main query to filter by rank

@@ -1,15 +1,20 @@
 import { mount } from "@vue/test-utils";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeAll } from "vitest";
 import HeroSection from "~/components/landing/HeroSection.vue";
 
 describe("landing hero", () => {
-  const wrapper = mount(HeroSection, {
-    global: {
-      stubs: {
-        NuxtImg: true,
-        NuxtLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
+  // Mount in a hook: the describe body runs before the Nuxt test app exists,
+  // and NuxtLink then throws NUXT_E1001.
+  let wrapper;
+  beforeAll(() => {
+    wrapper = mount(HeroSection, {
+      global: {
+        stubs: {
+          NuxtImg: true,
+          NuxtLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
+        },
       },
-    },
+    });
   });
 
   it("names gatherings in the headline", () => {
