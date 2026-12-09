@@ -85,6 +85,7 @@ const selectedKey = ref(null);
 const selectedKeys = ref([]); // multiple answer: toggled until Submit
 const counter = ref(null);
 const count = ref(0);
+const liveAnnouncement = ref("");
 const timer = ref(null);
 const time = ref(0);
 const questionStartTime = ref(null);
@@ -140,6 +141,20 @@ const isCountdownNumber = computed(
   () => typeof count.value === "number" && count.value > 0
 );
 
+// Screen reader countdown announcements
+watch(count, (newCount, oldCount) => {
+  if (typeof newCount === "number" && newCount > 0) {
+    const isInitialCountdown =
+      oldCount === null || oldCount === 0 || typeof oldCount === "string";
+
+    liveAnnouncement.value = isInitialCountdown
+      ? `Get ready. ${newCount}`
+      : String(newCount);
+  } else if (typeof newCount === "string") {
+    liveAnnouncement.value = "Go!";
+  }
+});
+
 // watchers
 watch(
   () => props.data,
@@ -167,6 +182,12 @@ function handleEvent(message) {
 
   if (message.event == app.$GetQuestion) {
     question.value = message.data;
+
+    // Announce the new question to screen readers
+    liveAnnouncement.value =
+      `Question ${message.data.no} of ${message.data.totalQuestions}. ` +
+      message.data.question;
+
     questionStartTime.value = new Date(message.data.start_time);
     questionDuration.value = Number(message.data.duration);
 
@@ -298,6 +319,11 @@ onUnmounted(() => {
 </script>
 
 <template>
+  <!-- Screen reader announcements -->
+  <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">
+    {{ liveAnnouncement }}
+  </div>
+
   <!-- Countdown view -->
   <main
     v-if="question == null"
