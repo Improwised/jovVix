@@ -13,8 +13,14 @@ const PROJECTORS = [
   { width: 1280, height: 720 },
 ];
 const PHONE = { width: 390, height: 844 };
+const SMALL_LAPTOP = { width: 1024, height: 768 };
 const PLAYERS = ['Asha', 'Bilal', 'Chen'];
 const blank = { cookies: [], origins: [] };
+// Only an allowlisted email can make a quiz public. Run the API with
+// PUBLIC_QUIZ_ADMIN_EMAILS set to this address for the public-lobby test.
+const PUBLIC_ADMIN = process.env.PUBLIC_QUIZ_ADMIN_EMAIL || '';
+const CSV = `Question Text,Question Type,Points,Option 1,Option 2,Option 3,Option 4,Option 5,Correct Answer,Question Media,Options Media,Resource
+"Which planet is the largest?",single answer,10,Jupiter,Saturn,Mars,Venus,,1,text,text,`;
 
 const fitsViewport = async (page, locator) => {
   const box = await locator.boundingBox();
@@ -39,17 +45,31 @@ const noSideScroll = async (page) => {
   expect(overflow, 'horizontal overflow in px').toBeLessThanOrEqual(0);
 };
 
-test('lobby and score page fit a projector without scrolling', async ({ browser }) => {
-  test.setTimeout(180000);
+// Start Quiz spans the same columns as the code card above it, within 2 px.
+const startLinesUpWithCode = async (page) => {
+  const card = await page.locator('form .code').locator('xpath=ancestor::div[contains(@class,"jv-border-rough")][1]').boundingBox();
+  const start = await page.locator('button[type="submit"]', { hasText: 'Start Quiz' }).boundingBox();
+  expect(Math.abs(start.x - card.x), 'Start left edge vs code card').toBeLessThanOrEqual(2);
+  expect(
+    Math.abs(start.x + start.width - (card.x + card.width)),
+    'Start right edge vs code card'
+  ).toBeLessThanOrEqual(2);
+};
+
+// Both lobby cards, the join form and the participant list, end on the first screen.
+const lobbyCardsFit = async (page) => {
+  await fitsViewport(page, page.locator('main form'));
+  await fitsViewport(page, page.locator('main aside'));
+};
+
+const signUp = async (browser, email) => {
   const host = await (
     await browser.newContext({ storageState: blank, baseURL: WEB, viewport: PROJECTORS[0] })
   ).newPage();
-
-  // Sign up a host.
   await host.goto('/account/register');
   await host.fill('input[name="traits.name.first"]', 'Meera');
   await host.fill('input[name="traits.name.last"]', 'Host');
-  await host.fill('input[name="traits.email"]', `projector${Date.now()}@example.test`);
+  await host.fill('input[name="traits.email"]', email);
   await host.fill('input[name="password"]', 'Quiz#Night2026!x');
   await host.click('button[type="submit"]');
   // Kratos signs the host in and sends them back to the app's home page.
@@ -57,47 +77,52 @@ test('lobby and score page fit a projector without scrolling', async ({ browser 
     (url) => url.origin === new URL(WEB).origin && !url.pathname.startsWith('/account'),
     { timeout: 30000 }
   );
+  return host;
+};
 
-  // Upload a one-question quiz and open its lobby. The calls run in the page,
-  // as the app makes them: Kratos marks its cookies Secure, which the browser
-  // sends to http://127.0.0.1 but Playwright's request client does not.
-  const csv = `Question Text,Question Type,Points,Option 1,Option 2,Option 3,Option 4,Option 5,Correct Answer,Question Media,Options Media,Resource
-"Which planet is the largest?",single answer,10,Jupiter,Saturn,Mars,Venus,,1,text,text,`;
-  const sessionId = await host.evaluate(
-    async ({ api, csv, title }) => {
+// The calls run in the page, as the app makes them: Kratos marks its cookies
+// Secure, which the browser sends to http://127.0.0.1 but Playwright's request
+// client does not.
+const apiCall = (page, path, body, json) =>
+  page.evaluate(
+    async ({ api, path, body, json }) => {
+      const res = await fetch(`${api}/api/v1/${path}`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: json ? { 'Content-Type': 'application/json' } : {},
+        body: json ? JSON.stringify(body) : undefined,
+      });
+      if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`);
+      return (await res.json()).data;
+    },
+    { api: API, path, body, json }
+  );
+
+const uploadCsv = (page, path) =>
+  page.evaluate(
+    async ({ api, path, csv }) => {
       const form = new FormData();
       form.append('description', 'Projector fit check');
       form.append('attachment', new Blob([csv], { type: 'text/csv' }), 'quiz.csv');
-      const call = async (path, body) => {
-        const res = await fetch(`${api}/api/v1/${path}`, {
-          method: 'POST',
-          credentials: 'include',
-          body,
-        });
-        if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`);
-        return (await res.json()).data;
-      };
-      const quizId = await call(`quizzes/${title}/upload`, form);
-      return call(`quizzes/${quizId}/demo_session`);
+      const res = await fetch(`${api}/api/v1/${path}`, {
+        method: 'POST',
+        credentials: 'include',
+        body: form,
+      });
+      if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`);
+      return (await res.json()).data;
     },
-    { api: API, csv, title: `Projector_${Date.now()}` }
+    { api: API, path, csv: CSV }
   );
-  await host.goto(`/admin/arrange/${sessionId}`);
+
+const openLobby = async (host, path) => {
+  await host.goto(path);
   const codeText = host.locator('.code').first();
   await expect(codeText).toHaveText(/\d{6}/, { timeout: 30000 });
-  const code = (await codeText.innerText()).replace(/\D/g, '');
+  return (await codeText.innerText()).replace(/\D/g, '');
+};
 
-  // (a) Lobby while the host is alone, as the room first sees it: the whole
-  // QR code and Start Quiz are on the first screen.
-  const qr = host.locator('.qr-card');
-  const start = host.locator('button[type="submit"]', { hasText: 'Start Quiz' });
-  for (const size of PROJECTORS) {
-    await atTop(host, size);
-    await fitsViewport(host, qr);
-    await fitsViewport(host, start);
-  }
-
-  // Players join from phones.
+const joinPlayers = async (browser, host, code) => {
   const players = [];
   for (const name of PLAYERS) {
     const player = await (
@@ -112,12 +137,41 @@ test('lobby and score page fit a projector without scrolling', async ({ browser 
   for (const name of PLAYERS) {
     await expect(host.getByText(name, { exact: true })).toBeVisible({ timeout: 30000 });
   }
+  return players;
+};
 
-  // (a) Lobby with players: the QR code and Start Quiz still fit.
+test('lobby and score page fit a projector without scrolling', async ({ browser }) => {
+  test.setTimeout(180000);
+  const host = await signUp(browser, `projector${Date.now()}@example.test`);
+
+  // Upload a one-question quiz and open its lobby.
+  const quizId = await uploadCsv(host, `quizzes/Projector_${Date.now()}/upload`);
+  const sessionId = await apiCall(host, `quizzes/${quizId}/demo_session`);
+  const code = await openLobby(host, `/admin/arrange/${sessionId}`);
+
+  // (a) Lobby while the host is alone, as the room first sees it: the whole
+  // QR code and Start Quiz are on the first screen, and so are both cards.
+  const qr = host.locator('.qr-card');
+  const start = host.locator('button[type="submit"]', { hasText: 'Start Quiz' });
   for (const size of PROJECTORS) {
     await atTop(host, size);
     await fitsViewport(host, qr);
     await fitsViewport(host, start);
+    await lobbyCardsFit(host);
+    await startLinesUpWithCode(host);
+  }
+  // A small laptop stacks the cards, but the whole QR code still shows.
+  await atTop(host, SMALL_LAPTOP);
+  await fitsViewport(host, qr);
+
+  const players = await joinPlayers(browser, host, code);
+
+  // (a) Lobby with players: the QR code, Start Quiz and both cards still fit.
+  for (const size of PROJECTORS) {
+    await atTop(host, size);
+    await fitsViewport(host, qr);
+    await fitsViewport(host, start);
+    await lobbyCardsFit(host);
   }
   // (c) Lobby on a phone: no sideways scroll.
   await atTop(host, PHONE);
@@ -146,4 +200,37 @@ test('lobby and score page fit a projector without scrolling', async ({ browser 
   await atTop(host, PHONE);
   await noSideScroll(host);
   await noSideScroll(players[0]);
+});
+
+test('public quiz lobby keeps "I want to play too" on a projector screen', async ({ browser }) => {
+  test.skip(!PUBLIC_ADMIN, 'set PUBLIC_QUIZ_ADMIN_EMAIL to an address in the API PUBLIC_QUIZ_ADMIN_EMAILS');
+  test.setTimeout(120000);
+  const host = await signUp(browser, PUBLIC_ADMIN);
+
+  // A public quiz lets the host play too, so its lobby has one more control.
+  const quizId = await apiCall(
+    host,
+    'quizzes',
+    { title: `Public_${Date.now()}`, description: 'Projector fit check', is_public: true },
+    true
+  );
+  await uploadCsv(host, `quizzes/${quizId}/questions/upload`);
+  const sessionId = await apiCall(host, `quizzes/${quizId}/public_session`);
+  const code = await openLobby(host, `/admin/arrange/${sessionId}?public=1`);
+  const playToo = host.locator('label', { hasText: 'I want to play too' });
+  await expect(playToo).toBeVisible({ timeout: 30000 });
+
+  const check = async () => {
+    for (const size of PROJECTORS) {
+      await atTop(host, size);
+      await fitsViewport(host, host.locator('.qr-card'));
+      await fitsViewport(host, host.locator('button[type="submit"]', { hasText: 'Start Quiz' }));
+      await fitsViewport(host, playToo);
+      await lobbyCardsFit(host);
+      await startLinesUpWithCode(host);
+    }
+  };
+  await check();
+  await joinPlayers(browser, host, code);
+  await check();
 });
