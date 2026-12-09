@@ -72,12 +72,14 @@ const (
 	ErrRegisterQuiz                = "error while creating quiz"
 	ErrCreatingDemoQuiz            = "error while creating demo quiz"
 	ErrQuizNotPublic               = "this quiz is not public"
+	ErrResultsNotAvailable         = "Results are available after the quiz ends."
 	ErrGetTotalJoinUser            = "error while getting count of user joined in quiz"
 	ErrShareQuiz                   = "error while sharing quiz"
 	ErrListShareQuiz               = "error while getting list of shared quizzes"
 	ErrFetchAuthorizedUsersError   = "Error fetching authorized users for the selected quiz."
 	ErrCheckQuizCreatorExists      = "error while checking quiz creator exists or not"
 	ErrGetQuizPermission           = "error while getting quiz pemrmission for user"
+	ErrQuestionNotInQuiz           = "Question not found in this quiz."
 	ErrUpdateUserPermissionForQuiz = "error while updating user permission for particular quiz"
 	ErrDeleteUserPermissionForQuiz = "error while deleting user permission for particular quiz"
 	ErrGetStreakCount              = "error while getting streaks count"
@@ -135,6 +137,7 @@ const (
 	ErrRowsReachesToMaxCount    = "rows limit exceed"
 	ErrSurveyAnswerLength       = "in survey correct answer should contain all the options as correct"
 	ErrSingleAnswerLength       = "in single answer there should be only one correct answer"
+	ErrMultipleAnswerLength     = "a multiple answer question needs two or more correct answers"
 	ErrQuestionType             = "please provide a proper question type"
 	ErrQuestionId               = "question type id not exists"
 	ErrEmptyFile                = "The uploaded file is empty. Please choose a file with content."
@@ -363,11 +366,13 @@ const (
 
 // Question Types
 const (
-	SingleAnswerString = "single answer"
-	SurveyString       = "survey"
+	SingleAnswerString   = "single answer"
+	SurveyString         = "survey"
+	MultipleAnswerString = "multiple answer"
 
-	SingleAnswer = 1
-	Survey       = 2
+	SingleAnswer   = 1
+	Survey         = 2
+	MultipleAnswer = 3
 )
 
 // Media Types

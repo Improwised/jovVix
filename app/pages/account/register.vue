@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from "vue";
+import { ref, onMounted } from "vue";
 import {
   User,
   Mail,
@@ -12,6 +12,7 @@ import {
 import { usePush } from "notivue";
 import { useUsersStore } from "~~/store/users";
 import { useUserPasswordRules } from "@/composables/user_password_rules";
+import { markNewSignup, takeNewSignup } from "@/composables/first_quiz_welcome";
 import NavigationLink from "@/components/common/NavigationLink.vue";
 
 definePageMeta({
@@ -56,11 +57,14 @@ const errors = ref({
 });
 const registerURLWithFlowQuery = ref("");
 const { passwordErrors } = useUserPasswordRules(password, firstname, lastname);
-const FIRSTNAME_MAX_LENGTH = 12;
+const FIRSTNAME_MAX_LENGTH = 32;
 const firstnameLengthError = computed(() =>
-  firstname.value && firstname.value.trim().length > FIRSTNAME_MAX_LENGTH
+  Array.from(firstname.value ?? "").length > FIRSTNAME_MAX_LENGTH
     ? `First name must be ${FIRSTNAME_MAX_LENGTH} characters or fewer`
     : ""
+);
+const firstnameError = computed(
+  () => firstnameLengthError.value || errors.value.firstname
 );
 const returnTo = ref(route.query.returnTo || "");
 const signInLink = computed(() =>
@@ -69,12 +73,17 @@ const signInLink = computed(() =>
     : "/account/login"
 );
 
+// Kratos sends a refused sign-up back to this page, so clear the flag that
+// onSubmit set. A sign-up that succeeds leaves for another page.
+onMounted(takeNewSignup);
+
 console.log(); // required so async IIFE below doesn't trigger Nuxt 5xx
 function onSubmit(event) {
   submitted.value = true;
   if (passwordErrors.value.length > 0 || firstnameLengthError.value) {
     return;
   }
+  markNewSignup();
   event.target.submit();
 }
 
@@ -264,7 +273,7 @@ async function setFlowIDAndCSRFToken() {
               First Name
             </label>
             <div
-              class="flex items-center gap-2.5 bg-jv-white border-2 border-jv-ink jv-card shadow-brutal-sm focus-within:translate-x-[1px] focus-within:translate-y-[1px] focus-within:shadow-none transition-all px-3 py-2.5"
+              class="jv-focus-within flex items-center gap-2.5 bg-jv-white border-2 border-jv-ink jv-card shadow-brutal-sm focus-within:translate-x-[1px] focus-within:translate-y-[1px] focus-within:shadow-none transition-all px-3 py-2.5"
             >
               <User
                 class="size-[18px] text-jv-ink/70 shrink-0"
@@ -275,17 +284,22 @@ async function setFlowIDAndCSRFToken() {
                 v-model="firstname"
                 type="text"
                 name="traits.name.first"
+                :aria-invalid="Boolean(firstnameError)"
+                :aria-describedby="
+                  firstnameError ? 'firstname-error' : undefined
+                "
                 class="flex-1 min-w-0 bg-transparent border-0 outline-none font-body text-jv-ink placeholder:text-jv-ink/40 text-sm sm:text-base"
                 placeholder="John"
                 required
               />
             </div>
             <p
-              v-if="firstnameLengthError || errors.firstname"
+              v-if="firstnameError"
+              id="firstname-error"
               class="font-body text-jv-accent-red text-xs px-0.5 m-0 flex items-center gap-1"
             >
               <AlertCircle class="size-3.5 shrink-0" :stroke-width="2.2" />
-              {{ firstnameLengthError || errors.firstname }}
+              {{ firstnameError }}
             </p>
           </div>
 
@@ -298,7 +312,7 @@ async function setFlowIDAndCSRFToken() {
               Last Name
             </label>
             <div
-              class="flex items-center gap-2.5 bg-jv-white border-2 border-jv-ink jv-card shadow-brutal-sm focus-within:translate-x-[1px] focus-within:translate-y-[1px] focus-within:shadow-none transition-all px-3 py-2.5"
+              class="jv-focus-within flex items-center gap-2.5 bg-jv-white border-2 border-jv-ink jv-card shadow-brutal-sm focus-within:translate-x-[1px] focus-within:translate-y-[1px] focus-within:shadow-none transition-all px-3 py-2.5"
             >
               <User
                 class="size-[18px] text-jv-ink/70 shrink-0"
@@ -332,7 +346,7 @@ async function setFlowIDAndCSRFToken() {
               Email Address
             </label>
             <div
-              class="flex items-center gap-2.5 bg-jv-white border-2 border-jv-ink jv-card shadow-brutal-sm focus-within:translate-x-[1px] focus-within:translate-y-[1px] focus-within:shadow-none transition-all px-3 py-2.5"
+              class="jv-focus-within flex items-center gap-2.5 bg-jv-white border-2 border-jv-ink jv-card shadow-brutal-sm focus-within:translate-x-[1px] focus-within:translate-y-[1px] focus-within:shadow-none transition-all px-3 py-2.5"
             >
               <Mail
                 class="size-[18px] text-jv-ink/70 shrink-0"
@@ -366,7 +380,7 @@ async function setFlowIDAndCSRFToken() {
               Password
             </label>
             <div
-              class="flex items-center gap-2.5 bg-jv-white border-2 border-jv-ink jv-card shadow-brutal-sm focus-within:translate-x-[1px] focus-within:translate-y-[1px] focus-within:shadow-none transition-all px-3 py-2.5"
+              class="jv-focus-within flex items-center gap-2.5 bg-jv-white border-2 border-jv-ink jv-card shadow-brutal-sm focus-within:translate-x-[1px] focus-within:translate-y-[1px] focus-within:shadow-none transition-all px-3 py-2.5"
             >
               <Lock
                 class="size-[18px] text-jv-ink/70 shrink-0"

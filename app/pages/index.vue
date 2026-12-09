@@ -1,13 +1,17 @@
 <template>
-  <main class="flex flex-col gap-6 sm:gap-8 px-4 sm:px-6 md:px-8 py-4 md:py-5">
-    <LandingTopActions />
-    <HeroSection />
+  <main
+    class="relative flex flex-col gap-6 px-4 py-4 sm:gap-8 sm:px-6 md:px-8 md:py-5"
+  >
+    <LandingTopActions v-if="!showWelcome" />
+    <FirstQuizWelcome @visibility-change="showWelcome = $event" />
+    <HeroSection :compact="showWelcome" />
     <JoinLiveQuiz />
-    <PublicQuizSection />
+    <PublicQuizSection trending />
   </main>
 </template>
 
 <script setup>
+import FirstQuizWelcome from "@/components/landing/FirstQuizWelcome.vue";
 import HeroSection from "@/components/landing/HeroSection.vue";
 import JoinLiveQuiz from "@/components/Quiz/JoinLiveQuiz.vue";
 import LandingTopActions from "@/components/landing/LandingTopActions.vue";
@@ -17,6 +21,7 @@ definePageMeta({
   layout: "empty",
 });
 
+const showWelcome = ref(false);
 const route = useRoute();
 const { baseUrl } = useRuntimeConfig().public;
 const canonicalUrl = new URL(route.path, baseUrl).href;

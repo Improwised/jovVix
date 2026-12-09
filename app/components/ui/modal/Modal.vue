@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { onBeforeUnmount, watch } from "vue";
+import { onBeforeUnmount, ref, useId, watch } from "vue";
 import { X } from "lucide-vue-next";
 import type { HTMLAttributes } from "vue";
 import { cn } from "@/lib/utils";
+import { useDialogFocus } from "@/composables/useDialogFocus";
 
 interface Props {
   modelValue: boolean;
@@ -24,6 +25,10 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 const emit = defineEmits<{ "update:modelValue": [value: boolean] }>();
+
+const card = ref<HTMLElement | null>(null);
+const titleId = useId();
+useDialogFocus(card, () => props.modelValue);
 
 const widthClass = {
   sm: "max-w-[420px]",
@@ -73,15 +78,18 @@ onBeforeUnmount(() => {
         class="fixed inset-0 z-[1000] flex items-center justify-center px-4 py-6"
         role="dialog"
         aria-modal="true"
+        :aria-labelledby="props.title ? titleId : undefined"
       >
         <button
           type="button"
+          tabindex="-1"
           class="absolute inset-0 cursor-default bg-jv-ink/60"
           aria-label="Close"
           @click="onBackdropClick"
         ></button>
 
         <div
+          ref="card"
           :class="
             cn(
               'jv-modal-card relative z-10 w-full jv-border-rough bg-jv-white p-5 shadow-brutal-lg sm:p-7',
@@ -98,6 +106,7 @@ onBeforeUnmount(() => {
           <button
             v-if="!props.hideClose"
             type="button"
+            data-dialog-close
             class="absolute right-3 top-3 grid size-9 place-items-center rounded-[8px] border-[2px] border-jv-ink bg-jv-white text-jv-ink shadow-brutal-sm transition-transform hover:rotate-[2deg] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none sm:right-4 sm:top-4"
             aria-label="Close"
             @click="close"
@@ -108,6 +117,7 @@ onBeforeUnmount(() => {
           <header v-if="props.title || $slots.header" class="pr-10 sm:pr-12">
             <slot name="header">
               <h2
+                :id="titleId"
                 class="font-headings text-[22px] leading-tight text-jv-ink sm:text-[28px]"
               >
                 {{ props.title }}

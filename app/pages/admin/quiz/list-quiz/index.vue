@@ -10,6 +10,8 @@ import {
   X,
 } from "lucide-vue-next";
 import { usePush } from "notivue";
+import { useDialogFocus } from "@/composables/useDialogFocus";
+import { useMenuKeyboard } from "@/composables/useMenuKeyboard";
 import AdminQuizListCard from "@/components/quiz-list/AdminQuizListCard.vue";
 import ShareQuizModal from "@/components/Quiz/ShareQuizModal.vue";
 import GenerateWithAiModal from "@/components/Quiz/GenerateWithAiModal.vue";
@@ -17,6 +19,7 @@ import { useListUserstore } from "~/store/userlist";
 import { useSessionStore } from "~~/store/session";
 import { useUsersStore } from "~~/store/users";
 import NavigationLink from "@/components/common/NavigationLink.vue";
+import { Skeleton } from "@/components/ui/skeleton";
 
 definePageMeta({
   layout: "empty",
@@ -72,6 +75,8 @@ const shareQuizId = ref("");
 const deleteModalOpen = ref(false);
 const quizPendingDelete = ref(null);
 const createQuizOpen = ref(false);
+const createQuizPanel = ref(null);
+useDialogFocus(createQuizPanel, createQuizOpen);
 const generateAiOpen = ref(false);
 const createQuizPending = ref(false);
 const coverImageName = ref("");
@@ -96,6 +101,15 @@ const visibilityFilter = ref("Private");
 const visibilityOptions = ["Private", "Public"];
 
 const { coverUrl, fallbackUrl, tiltClass } = useQuizCover();
+const quizGridClass =
+  "grid items-start justify-items-center gap-7 sm:grid-cols-2 sm:gap-8 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 xl:gap-7";
+const loadingCardVisibility = [
+  "flex",
+  "hidden sm:flex",
+  "hidden lg:flex",
+  "hidden xl:flex",
+  "hidden 2xl:flex",
+];
 
 const emptyState = computed(() => {
   if (selectedFilter.value === "My Quizzes") {
@@ -166,6 +180,12 @@ const quizPending = computed(
 
 const quizError = computed(
   () => ownError.value || sharedByMeError.value || sharedWithMeError.value
+);
+
+const hasAnyQuiz = computed(() =>
+  [ownQuizList, sharedByMeList, sharedWithMeList].some(
+    (list) => list.value?.data?.length > 0
+  )
 );
 
 const refresh = () =>
@@ -381,6 +401,7 @@ const closeFilter = () => {
 };
 
 onClickOutside(filterMenuRef, closeFilter);
+const filterMenuKeys = useMenuKeyboard(filterMenuRef, filterOpen);
 
 const closeCreateQuizModal = () => {
   createQuizOpen.value = false;
@@ -481,7 +502,9 @@ const handleCreateQuiz = async () => {
         ></div>
       </div>
       <div class="flex w-full flex-col gap-3 sm:w-fit sm:flex-row md:mt-1">
+        <!-- A host with no quizzes is new; AI needs a provider key first. -->
         <NavigationLink
+          v-if="hasAnyQuiz"
           url-name="Generate with AI"
           class="w-full bg-jv-yellow py-2 font-[500] sm:w-fit"
           @click="setGenerateAiOpen(true)"
@@ -500,7 +523,12 @@ const handleCreateQuiz = async () => {
       class="grid gap-3 sm:gap-4 md:grid-cols-[minmax(0,1fr)_minmax(280px,448px)] md:items-center md:justify-between"
     >
       <div class="flex flex-wrap items-center gap-3">
-        <div ref="filterMenuRef" class="relative w-full sm:w-fit">
+        <div
+          ref="filterMenuRef"
+          class="relative w-full sm:w-fit"
+          @keydown="filterMenuKeys.onKeydown"
+          @focusout="filterMenuKeys.onFocusout"
+        >
           <button
             type="button"
             class="inline-flex h-11 w-full rotate-[-1deg] items-center justify-between gap-2 jv-border-rough bg-jv-white px-3 text-[16px] font-semibold text-jv-ink shadow-brutal-sm sm:h-12 sm:w-fit sm:justify-start sm:px-4 sm:text-[18px]"
@@ -563,19 +591,61 @@ const handleCreateQuiz = async () => {
       </div>
 
       <label
-        class="flex h-11 min-w-0 rotate-[1deg] items-center gap-2.5 jv-border-rough bg-jv-white px-3 shadow-brutal-sm sm:h-12 sm:gap-3 sm:px-4"
+        class="jv-focus-within flex h-11 min-w-0 rotate-[1deg] items-center gap-2.5 jv-border-rough bg-jv-white px-3 shadow-brutal-sm sm:h-12 sm:gap-3 sm:px-4"
       >
         <Search class="size-5 shrink-0 text-jv-ink/40" :stroke-width="2.4" />
         <input
           v-model="searchQuery"
           type="search"
+          aria-label="Search quizzes"
           class="h-full min-w-0 flex-1 bg-transparent text-[15px] text-jv-ink outline-none placeholder:text-jv-ink/45 sm:text-[17px]"
           placeholder="Search by name or keyword..."
         />
       </label>
     </div>
 
-    <UtilsQuizListWaiting v-if="quizPending" />
+    <section v-if="quizPending">
+      <p class="sr-only" role="status">Loading quizzes…</p>
+      <div :class="quizGridClass" aria-hidden="true">
+        <div
+          v-for="visibility in loadingCardVisibility"
+          :key="visibility"
+          class="jv-border-rough min-h-[360px] w-full max-w-[260px] flex-col bg-jv-white p-3.5 shadow-brutal-sm"
+          :class="visibility"
+        >
+          <div class="border border-jv-ink/20 bg-jv-slate p-1.5">
+            <Skeleton
+              class="aspect-[5/4] w-full rounded-none bg-jv-ink/10 motion-reduce:animate-none"
+            />
+          </div>
+          <div class="mt-3.5 flex min-h-11 items-start justify-between gap-3">
+            <Skeleton
+              class="h-5 w-2/3 bg-jv-ink/10 motion-reduce:animate-none"
+            />
+            <Skeleton
+              class="size-7 rounded-none bg-jv-ink/10 motion-reduce:animate-none"
+            />
+          </div>
+          <div
+            class="mt-3 flex justify-between gap-2 border-y border-dashed border-jv-ink/20 py-2.5"
+          >
+            <Skeleton
+              class="h-3 w-1/3 bg-jv-ink/10 motion-reduce:animate-none"
+            />
+            <Skeleton
+              class="h-3 w-1/3 bg-jv-ink/10 motion-reduce:animate-none"
+            />
+          </div>
+          <div class="mt-auto grid grid-cols-2 gap-1.5 pt-3.5">
+            <Skeleton
+              v-for="action in 2"
+              :key="action"
+              class="h-8 rounded-full bg-jv-ink/10 motion-reduce:animate-none"
+            />
+          </div>
+        </div>
+      </div>
+    </section>
 
     <div
       v-else-if="quizError"
@@ -607,12 +677,10 @@ const handleCreateQuiz = async () => {
             @click="createQuizOpen = true"
           />
           <NavigationLink
-            url-name="Generate with AI"
+            url="/quizzes"
+            url-name="Host a ready-made quiz"
             class="bg-jv-yellow font-[500] py-2"
-            @click="setGenerateAiOpen(true)"
-          >
-            <Sparkles class="size-[18px]" :stroke-width="2.4" />
-          </NavigationLink>
+          />
         </div>
       </div>
     </section>
@@ -624,10 +692,7 @@ const handleCreateQuiz = async () => {
       {{ noResultsMessage }}
     </section>
 
-    <section
-      v-else
-      class="grid items-start justify-items-center gap-7 sm:grid-cols-2 sm:gap-8 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 xl:gap-7"
-    >
+    <section v-else :class="quizGridClass">
       <AdminQuizListCard
         v-for="quiz in filteredQuizzes"
         :key="quiz.id"
@@ -649,9 +714,14 @@ const handleCreateQuiz = async () => {
       <div
         v-if="createQuizOpen"
         class="fixed inset-0 z-50 grid place-items-center bg-jv-ink/35 px-4 py-6 backdrop-blur-[2px]"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="create-quiz-title"
         @click.self="closeCreateQuizModal"
+        @keydown.esc="closeCreateQuizModal"
       >
         <form
+          ref="createQuizPanel"
           class="w-full max-w-[680px] rotate-[-0.4deg] border-[4px] border-jv-ink bg-jv-white shadow-brutal-lg"
           @submit.prevent="handleCreateQuiz"
         >
@@ -659,12 +729,14 @@ const handleCreateQuiz = async () => {
             class="flex items-center justify-between gap-4 border-b-[3px] border-jv-ink bg-jv-ink px-5 py-4 text-jv-white sm:px-6"
           >
             <h2
+              id="create-quiz-title"
               class="font-body text-[24px] font-black leading-none text-jv-white sm:text-[28px]"
             >
               Create New Quiz
             </h2>
             <button
               type="button"
+              data-dialog-close
               class="grid size-9 place-items-center text-jv-white transition-transform hover:rotate-[6deg]"
               aria-label="Close create quiz modal"
               @click="closeCreateQuizModal"
@@ -683,7 +755,7 @@ const handleCreateQuiz = async () => {
               <input
                 v-model.trim="createQuizForm.title"
                 type="text"
-                class="h-14 border-[3px] border-jv-ink bg-jv-canvas px-4 text-[17px] font-semibold text-jv-ink outline-none transition-shadow focus:shadow-brutal-sm"
+                class="h-14 border-[3px] border-jv-ink bg-jv-canvas px-4 text-[17px] font-semibold text-jv-ink transition-shadow focus:shadow-brutal-sm"
               />
             </label>
 
@@ -697,7 +769,7 @@ const handleCreateQuiz = async () => {
                 v-model.trim="createQuizForm.description"
                 maxlength="150"
                 rows="5"
-                class="resize-none border-[3px] border-jv-ink bg-jv-canvas px-4 py-3 text-[17px] font-semibold text-jv-ink outline-none transition-shadow focus:shadow-brutal-sm"
+                class="resize-none border-[3px] border-jv-ink bg-jv-canvas px-4 py-3 text-[17px] font-semibold text-jv-ink transition-shadow focus:shadow-brutal-sm"
               ></textarea>
             </label>
 
@@ -717,8 +789,8 @@ const handleCreateQuiz = async () => {
                   Make this quiz public
                 </span>
                 <span class="text-[14px] font-medium text-jv-muted">
-                  Public quizzes appear under "Explore Public Quizzes" on the
-                  homepage. Anyone can discover them.
+                  Public quizzes appear on the public quizzes page. Anyone can
+                  discover them.
                 </span>
               </span>
             </label>
@@ -735,7 +807,7 @@ const handleCreateQuiz = async () => {
                 </span>
                 <select
                   v-model="createQuizForm.category_id"
-                  class="h-14 border-[3px] border-jv-ink bg-jv-canvas px-4 text-[16px] font-semibold text-jv-ink outline-none transition-shadow focus:shadow-brutal-sm"
+                  class="h-14 border-[3px] border-jv-ink bg-jv-canvas px-4 text-[16px] font-semibold text-jv-ink transition-shadow focus:shadow-brutal-sm"
                 >
                   <option value="">No category (shows under "Other")</option>
                   <option
@@ -756,7 +828,7 @@ const handleCreateQuiz = async () => {
                 </span>
                 <label
                   v-if="!createQuizForm.cover_image"
-                  class="flex h-14 cursor-pointer items-center justify-center gap-2 border-[3px] border-dashed border-jv-ink/40 bg-jv-canvas px-4 text-[15px] font-semibold text-jv-muted transition-colors hover:bg-jv-yellow/20"
+                  class="jv-focus-within flex h-14 cursor-pointer items-center justify-center gap-2 border-[3px] border-dashed border-jv-ink/40 bg-jv-canvas px-4 text-[15px] font-semibold text-jv-muted transition-colors hover:bg-jv-yellow/20"
                 >
                   <ImageIcon class="size-4 shrink-0" :stroke-width="2.3" />
                   <span class="truncate">{{
@@ -764,7 +836,7 @@ const handleCreateQuiz = async () => {
                   }}</span>
                   <input
                     type="file"
-                    class="hidden"
+                    class="sr-only"
                     accept="image/*"
                     :disabled="processingCover"
                     @change="handleCoverImage"
@@ -806,6 +878,7 @@ const handleCreateQuiz = async () => {
               @click="closeCreateQuizModal"
             />
             <NavigationLink
+              type="submit"
               url-name="Create Quiz"
               class="bg-jv-mint font-[500]"
             />

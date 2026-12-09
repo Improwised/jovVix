@@ -84,6 +84,17 @@ type QuizWithQuestions struct {
 
 var hasCoverImageExpr = goqu.L("(quizzes.cover_image IS NOT NULL)")
 
+// DecodeQuizTitle decodes legacy URL-path-encoded quiz titles (for example
+// "Maps%20and%20Rivers" from older CSV uploads) while preserving "+" and
+// returning raw titles containing literal "%" unchanged instead of failing.
+func DecodeQuizTitle(title string) string {
+	decoded, err := url.PathUnescape(title)
+	if err != nil {
+		return title
+	}
+	return decoded
+}
+
 // GetQuizzesByAdmin returns the quizzes an admin can manage. When includePublic
 // is true (public-quiz admins), it also includes every public quiz regardless of
 // creator, so they can manage quizzes made by other admins or orphaned ones.
@@ -131,13 +142,7 @@ func (model *QuizModel) GetQuizzesByAdmin(creator_id string, includePublic bool)
 			return quizzes, err
 		}
 
-		decodedTitle, err := url.QueryUnescape(quizWithQuestions.Title)
-
-		if err != nil {
-			return quizzes, err
-		}
-
-		quizWithQuestions.Title = decodedTitle
+		quizWithQuestions.Title = DecodeQuizTitle(quizWithQuestions.Title)
 		quizzes = append(quizzes, quizWithQuestions)
 	}
 	return quizzes, nil
@@ -199,13 +204,13 @@ func (model *QuizModel) UpdateQuizPublicMeta(transaction *goqu.TxDatabase, quizI
 }
 
 // GetPublicQuizzes returns quizzes whose creator has marked them public,
-// most recent first, with their question counts and category names attached.
-func (model *QuizModel) GetPublicQuizzes() ([]QuizWithQuestions, error) {
+// with question counts and categories. Trending mode ranks recent player activity.
+func (model *QuizModel) GetPublicQuizzes(trending bool) ([]QuizWithQuestions, error) {
 	questionsCountSubquery := model.db.From("quiz_questions").
 		Select(goqu.COUNT("question_id")).
 		Where(goqu.C("quiz_id").Eq(goqu.I("quizzes.id")))
 
-	rows, err := model.db.From("quizzes").
+	query := model.db.From("quizzes").
 		Select(
 			goqu.I("quizzes.id"),
 			goqu.I("quizzes.title"),
@@ -220,8 +225,28 @@ func (model *QuizModel) GetPublicQuizzes() ([]QuizWithQuestions, error) {
 		).
 		LeftJoin(goqu.T(QuizCategoriesTable), goqu.On(goqu.Ex{"quiz_categories.id": goqu.I("quizzes.category_id")})).
 		Where(goqu.I("quizzes.is_public").Eq(true)).
-		Order(goqu.I("quizzes.created_at").Desc()).
-		Executor().Query()
+		Order(goqu.I("quizzes.created_at").Desc())
+
+	if trending {
+		// Count plays from the session rows, not the answer rows: one row per
+		// player instead of one per answered question keeps this cheap on the
+		// landing page, which every visitor hits.
+		recentPlays := model.db.From(goqu.T(UserPlayedQuizTable).As("player")).
+			Join(goqu.T(ActiveQuizzesTable).As("session"), goqu.On(goqu.I("session.id").Eq(goqu.I("player.active_quiz_id")))).
+			Select(goqu.I("session.quiz_id"), goqu.L("COUNT(?)", goqu.I("player.id")).As("play_count")).
+			Where(
+				goqu.I("player.is_host").IsFalse(),
+				goqu.I("player.created_at").Gte(goqu.L("CURRENT_TIMESTAMP - INTERVAL '30 days'")),
+			).
+			GroupBy(goqu.I("session.quiz_id"))
+
+		// LEFT JOIN so quizzes without plays in the window still fill the row.
+		query = query.LeftJoin(recentPlays.As("plays"), goqu.On(goqu.I("plays.quiz_id").Eq(goqu.I("quizzes.id")))).
+			Order(goqu.I("plays.play_count").Desc().NullsLast(), goqu.I("quizzes.created_at").Desc(), goqu.I("quizzes.id").Asc()).
+			Limit(6)
+	}
+
+	rows, err := query.Executor().Query()
 
 	if err != nil {
 		return nil, err
@@ -234,14 +259,10 @@ func (model *QuizModel) GetPublicQuizzes() ([]QuizWithQuestions, error) {
 		if err := rows.Scan(&q.ID, &q.Title, &q.Description, &q.CreatorID, &q.IsPublic, &q.CategoryName, &q.HasCoverImage, &q.CreatedAt, &q.UpdatedAt, &q.TotalQuestions); err != nil {
 			return quizzes, err
 		}
-		decodedTitle, err := url.QueryUnescape(q.Title)
-		if err != nil {
-			return quizzes, err
-		}
-		q.Title = decodedTitle
+		q.Title = DecodeQuizTitle(q.Title)
 		quizzes = append(quizzes, q)
 	}
-	return quizzes, nil
+	return quizzes, rows.Err()
 }
 
 type QuizCoverMeta struct {
@@ -314,11 +335,7 @@ func (model *QuizModel) GetQuizById(quizId string) (QuizWithQuestions, error) {
 		return quiz, sql.ErrNoRows
 	}
 
-	decodedTitle, err := url.QueryUnescape(quiz.Title)
-	if err != nil {
-		return quiz, err
-	}
-	quiz.Title = decodedTitle
+	quiz.Title = DecodeQuizTitle(quiz.Title)
 
 	return quiz, nil
 }
@@ -372,6 +389,7 @@ func (model *QuizModel) GetSharedQuestions(invitationCode int) ([]Question, sql.
 			order_no,
 			question_delivery_time,
 			question,
+			type,
 			options,
 			answers,
 			points,
@@ -413,7 +431,7 @@ func (model *QuizModel) GetSharedQuestions(invitationCode int) ([]Question, sql.
 		question := Question{}
 		var options []byte
 		var answers []byte
-		err := rows.Scan(&question.ID, &question.QuizId, &question.OrderNumber, &QuestionDeliveryTime, &question.Question, &options, &answers, &question.Points, &question.DurationInSeconds, &question.QuestionMedia, &question.OptionsMedia, &question.Resource, &question.CreatedAt, &question.UpdatedAt)
+		err := rows.Scan(&question.ID, &question.QuizId, &question.OrderNumber, &QuestionDeliveryTime, &question.Question, &question.Type, &options, &answers, &question.Points, &question.DurationInSeconds, &question.QuestionMedia, &question.OptionsMedia, &question.Resource, &question.CreatedAt, &question.UpdatedAt)
 		if err != nil {
 
 			return nil, QuestionDeliveryTime, err
@@ -581,98 +599,103 @@ func (model *QuizModel) GetQuizAnalysis(activeQuizId string) ([]QuizAnalysis, er
 }
 
 func (model *QuizModel) ListQuizzesAnalysis(name, order, orderBy, date, userId string, page int) ([]QuizzesAnalysis, int64, error) {
-
-	var quizzesAnalysis []QuizzesAnalysis
-
-	// Match the combined report's selectable sessions, including only sessions
-	// hosted by the current user with at least one player response.
-	combinedSessions := model.db.From(goqu.T(ActiveQuizzesTable).As("combined_aq")).
-		InnerJoin(goqu.T(UserPlayedQuizTable).As("combined_upq"), goqu.On(goqu.Ex{"combined_upq.active_quiz_id": goqu.I("combined_aq.id"), "combined_upq.is_host": false})).
-		InnerJoin(goqu.T(UserQuizResponsesTable).As("combined_uqr"), goqu.On(goqu.Ex{"combined_uqr.user_played_quiz_id": goqu.I("combined_upq.id")})).
-		Where(goqu.Ex{"combined_aq.quiz_id": goqu.I("aq.quiz_id"), "combined_aq.admin_id": userId, "combined_aq.activated_to": goqu.Op{"isNot": nil}}).
-		Select(goqu.COUNT(goqu.DISTINCT(goqu.I("combined_aq.id"))))
-
-	quizzesAnalysisInfo := model.db.From(goqu.T(ActiveQuizzesTable).As("aq")).
-		InnerJoin(goqu.T(ActiveQuizQuestionsTable).As("qq"), goqu.On(goqu.Ex{"aq.id": goqu.I("qq.active_quiz_id")})).
-		InnerJoin(goqu.T(UserPlayedQuizTable).As("upq"), goqu.On(goqu.Ex{"upq.active_quiz_id": goqu.I("aq.id")})).
-		InnerJoin(goqu.T(UserQuizResponsesTable).As("uqr"), goqu.On(goqu.Ex{"uqr.question_id": goqu.I("qq.question_id"), "uqr.user_played_quiz_id": goqu.I("upq.id")})).
-		LeftJoin(goqu.T(QuizzesTable).As("q"), goqu.On(goqu.Ex{"q.id": goqu.I("aq.quiz_id")})).
-		Where(
-			ReportVisibleTo(userId),
-			goqu.Ex{"aq.activated_to": goqu.Op{"isNot": nil}, "upq.is_host": false},
-		).
-		GroupBy(
-			"aq.id",
-			"aq.activated_from",
-			"aq.activated_to",
-			"aq.quiz_id").
-		Select(
-			"aq.id",
-			"aq.quiz_id",
-			"aq.activated_from",
-			"aq.activated_to",
-			goqu.COUNT(goqu.DISTINCT("qq.question_id")).As("questions"),
-			goqu.COUNT(goqu.DISTINCT("uqr.user_played_quiz_id")).As("participants"),
-			combinedSessions.As("sessions"),
-			goqu.SUM(goqu.Case().
-				When(goqu.I("uqr.calculated_score").Gt(0), 1).
-				When(goqu.I("uqr.calculated_score").Lte(0), 0)).
-				As("correct_answers"))
-
-	query := model.db.From(goqu.T(QuizzesTable).As("q")).
-		With("quiz_analysis_info", quizzesAnalysisInfo).
-		InnerJoin(goqu.T("quiz_analysis_info").As("qi"), goqu.On(goqu.Ex{"qi.quiz_id": goqu.I("q.id")})).
-		Select(
-			"qi.questions",
-			"qi.participants",
-			"qi.correct_answers",
-			"qi.id",
-			"qi.quiz_id",
-			"qi.sessions",
-			"qi.activated_from",
-			"qi.activated_to",
-			"q.title",
-			"q.description")
-
-	if name != "" {
-		query = query.Where(goqu.Func("LOWER", goqu.I("title")).Like("%" + strings.ToLower(name) + "%"))
-	}
-
-	if date != "" {
-		query = query.Where(goqu.C("activated_from").Gte(date))
-	}
-
-	count, err := query.Count()
-
-	if err != nil {
-		return quizzesAnalysis, 0, err
-	}
-
+	var reports []QuizzesAnalysis
 	if orderBy == "" {
 		orderBy = "activated_to"
 	}
-
-	if order == "desc" {
-		query = query.Order(goqu.I(orderBy).Desc())
-	} else {
-		query = query.Order(goqu.I(orderBy).Asc())
+	// Keep pagination stable when sessions have the same title, time or totals.
+	sort := func(column, id string) []exp.OrderedExpression {
+		if order == "desc" {
+			return []exp.OrderedExpression{goqu.I(column).Desc(), goqu.I(id).Desc()}
+		}
+		return []exp.OrderedExpression{goqu.I(column).Asc(), goqu.I(id).Asc()}
+	}
+	paginate := func(query *goqu.SelectDataset) *goqu.SelectDataset {
+		if page > 1 {
+			query = query.Offset(uint(page-1) * constants.DefaultPageSize)
+		}
+		return query.Limit(constants.DefaultPageSize)
 	}
 
-	offset := (page - 1) * constants.DefaultPageSize
-	if offset >= 0 {
-		query = query.Offset(uint(offset))
+	visible := model.db.From(goqu.T(ActiveQuizzesTable).As("aq")).
+		InnerJoin(goqu.T(QuizzesTable).As("q"), goqu.On(goqu.Ex{"q.id": goqu.I("aq.quiz_id")})).
+		Where(ReportVisibleTo(userId), goqu.I("aq.activated_to").IsNotNull())
+	if name != "" {
+		visible = visible.Where(goqu.Func("LOWER", goqu.I("q.title")).Like("%" + strings.ToLower(name) + "%"))
+	}
+	if date != "" {
+		visible = visible.Where(goqu.I("aq.activated_from").Gte(date))
 	}
 
-	query = query.Limit(uint(constants.DefaultPageSize))
-
-	sql, args, err := query.ToSQL()
-	if err != nil {
-		return quizzesAnalysis, 0, err
+	answered := model.db.From(goqu.T(UserPlayedQuizTable).As("p")).
+		Join(goqu.T(UserQuizResponsesTable).As("r"), goqu.On(goqu.Ex{"r.user_played_quiz_id": goqu.I("p.id")})).
+		Join(goqu.T(ActiveQuizQuestionsTable).As("qq"), goqu.On(goqu.Ex{
+			"qq.active_quiz_id": goqu.I("p.active_quiz_id"), "qq.question_id": goqu.I("r.question_id"),
+		})).
+		Where(goqu.Ex{"p.active_quiz_id": goqu.I("aq.id"), "p.is_host": false}).
+		Select(goqu.L("1"))
+	eligible := visible.Where(goqu.L("EXISTS ?", answered))
+	count, err := eligible.Count()
+	if err != nil || count == 0 {
+		return reports, count, err
+	}
+	if page > 1 && int64(page-1) > (count-1)/constants.DefaultPageSize {
+		return reports, count, nil
 	}
 
-	err = model.db.ScanStructs(&quizzesAnalysis, sql, args...)
+	// Metadata sorts can page first. Sorts on report totals must compute those
+	// totals for every matching session before selecting the requested page.
+	candidates := visible
+	metadataSort := map[string]string{
+		"title": "q.title", "activated_from": "aq.activated_from", "activated_to": "aq.activated_to",
+	}
+	column, pageFirst := metadataSort[orderBy]
+	if pageFirst {
+		candidates = paginate(eligible.Order(sort(column, "aq.id")...))
+	}
+	candidates = candidates.Select("aq.id", "aq.quiz_id", "aq.activated_from", "aq.activated_to", "q.title", "q.description")
 
-	return quizzesAnalysis, count, err
+	// Only answers by players to questions in this session contribute to the totals.
+	stats := model.db.From(candidates.As("c")).
+		Join(goqu.T(UserPlayedQuizTable).As("p"), goqu.On(goqu.Ex{
+			"p.active_quiz_id": goqu.I("c.id"), "p.is_host": false,
+		})).
+		Join(goqu.T(UserQuizResponsesTable).As("r"), goqu.On(goqu.Ex{"r.user_played_quiz_id": goqu.I("p.id")})).
+		Join(goqu.T(ActiveQuizQuestionsTable).As("qq"), goqu.On(goqu.Ex{
+			"qq.active_quiz_id": goqu.I("c.id"), "qq.question_id": goqu.I("r.question_id"),
+		})).
+		Select("c.id", "c.quiz_id", "c.activated_from", "c.activated_to", "c.title", "c.description",
+			goqu.COUNT(goqu.DISTINCT("qq.question_id")).As("questions"),
+			goqu.COUNT(goqu.DISTINCT("r.user_played_quiz_id")).As("participants"),
+			goqu.SUM(goqu.Case().When(goqu.I("r.calculated_score").Gt(0), 1).
+				When(goqu.I("r.calculated_score").Lte(0), 0)).As("correct_answers")).
+		GroupBy("c.id", "c.quiz_id", "c.activated_from", "c.activated_to", "c.title", "c.description")
+
+	if !pageFirst && orderBy != "sessions" {
+		stats = paginate(stats.Order(sort(orderBy, "c.id")...))
+	}
+	// Combine counts the current host's ended sessions once per listed quiz.
+	// Unlike the list, any player response makes a session eligible for Combine.
+	reportQuizzes := model.db.From("report_rows").Select("quiz_id")
+	played := model.db.From(goqu.T(UserPlayedQuizTable).As("p")).
+		Join(goqu.T(UserQuizResponsesTable).As("r"), goqu.On(goqu.Ex{"r.user_played_quiz_id": goqu.I("p.id")})).
+		Where(goqu.Ex{"p.active_quiz_id": goqu.I("a.id"), "p.is_host": false}).Select(goqu.L("1"))
+	combined := model.db.From(goqu.T(ActiveQuizzesTable).As("a")).
+		Where(goqu.I("a.quiz_id").In(reportQuizzes), goqu.I("a.admin_id").Eq(userId),
+			goqu.I("a.activated_to").IsNotNull(), goqu.L("EXISTS ?", played)).
+		GroupBy("a.quiz_id").Select("a.quiz_id", goqu.COUNT(goqu.Star()).As("sessions"))
+
+	query := model.db.From(goqu.T("report_rows").As("s")).With("report_rows", stats).
+		LeftJoin(combined.As("counts"), goqu.On(goqu.Ex{"counts.quiz_id": goqu.I("s.quiz_id")})).
+		Select(goqu.I("s.*"), goqu.COALESCE(goqu.I("counts.sessions"), 0).As("sessions")).
+		Order(sort(orderBy, "s.id")...)
+	if orderBy == "sessions" {
+		query = paginate(query)
+	}
+	if err := query.ScanStructs(&reports); err != nil {
+		return reports, count, err
+	}
+	return reports, count, nil
 }
 
 // Delete quiz and and their question using `quiz_id`

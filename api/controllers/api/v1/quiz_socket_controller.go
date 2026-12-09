@@ -139,15 +139,18 @@ func (qc *quizSocketController) Join(c *websocket.Conn) {
 	}
 
 	isUserConnected := make(chan bool, 1)
+	readerDone := make(chan struct{})
 
 	defer func() {
 		c.Close()
+		// The middleware releases the conn once Join returns; a reader still running would use it (#404).
+		<-readerDone
 		qc.logger.Info("connection closed by user")
 	}()
 
 	// check user web socket connection is close or not
 	go func() {
-
+		defer close(readerDone)
 		for {
 			_, p, err := c.ReadMessage()
 
@@ -216,7 +219,7 @@ func (qc *quizSocketController) Join(c *websocket.Conn) {
 	publishUserOnJoin(qc, response, playerName, userId, user.ImageKey, session.ID.String())
 	response.Action = constants.QuizQuestionStatus
 	onConnectHandleUser(c, qc, &response, session, userPlayedQuizId, &JoinMu)
-	handleQuestion(c, qc, session, response, userPlayedQuizId, isUserConnected, &JoinMu)
+	handleQuestion(c, qc, session, response, userPlayedQuizId, user.Username, isUserConnected, &JoinMu)
 }
 
 func publishUserOnJoin(qc *quizSocketController, quizResponse QuizSendResponse, userName string, userId string, avatar string, sessionId string) {
@@ -282,7 +285,7 @@ func publishUserOnJoin(qc *quizSocketController, quizResponse QuizSendResponse, 
 	}
 }
 
-func handleQuestion(c *websocket.Conn, qc *quizSocketController, session models.ActiveQuiz, response QuizSendResponse, userPlayedQuizId uuid.UUID, isUserConnected chan bool, joinMu *sync.Mutex) {
+func handleQuestion(c *websocket.Conn, qc *quizSocketController, session models.ActiveQuiz, response QuizSendResponse, userPlayedQuizId uuid.UUID, username string, isUserConnected chan bool, joinMu *sync.Mutex) {
 	pubsub := qc.redis.PubSubModel.Client.Subscribe(qc.redis.PubSubModel.Ctx, session.ID.String())
 	defer func() {
 		if pubsub != nil {
@@ -310,6 +313,9 @@ func handleQuestion(c *websocket.Conn, qc *quizSocketController, session models.
 			}
 
 			event := quizUtilsHelper.GetString(message["event"])
+			if event == constants.EventShowScore {
+				trimLeaderboardForPlayer(message, username)
+			}
 			if userPlayedQuizId != uuid.Nil {
 				switch event {
 				case constants.EventSendQuestion:
@@ -387,6 +393,7 @@ func onConnectHandleUser(c *websocket.Conn, qc *quizSocketController, response *
 			"options_media":  currentQuestion.OptionsMedia,
 			"resource":       currentQuestion.Resource.String,
 		}
+		responseData["question_type_id"] = currentQuestion.Type
 		response.Data = responseData
 		response.Component = constants.Question
 
@@ -1367,6 +1374,33 @@ func drainStaleAdminEvent(ch chan bool) {
 	}
 }
 
+// remainingQuestionDuration returns the positive number of seconds to wait for
+// answers on a new or resumed question. Clamping non-positive results to 1s
+// prevents a zero duration when a host reconnects on the exact expiry second
+// (GitHub #418).
+func remainingQuestionDuration(questionDuration int, lastQuestionTimeStamp sql.NullTime, now time.Time) int {
+	duration := questionDuration
+	if lastQuestionTimeStamp.Valid {
+		if elapsed := int(now.Sub(lastQuestionTimeStamp.Time).Seconds()); elapsed > 0 {
+			duration -= elapsed
+		}
+	}
+	if duration <= 0 {
+		return 1
+	}
+	return duration
+}
+
+// newQuestionTimeoutTimer builds the one-shot answer timeout for
+// handleAnswerSubmission. Using time.NewTimer and clamping non-positive
+// durations guarantees no panic even if a caller passes duration <= 0.
+func newQuestionTimeoutTimer(durationSeconds int) *time.Timer {
+	if durationSeconds <= 0 {
+		durationSeconds = 1
+	}
+	return time.NewTimer(time.Duration(durationSeconds) * time.Second)
+}
+
 func sendSingleQuestion(c *websocket.Conn, qc *quizSocketController, wg *sync.WaitGroup, response *QuizSendResponse, session models.ActiveQuiz, question models.Question, lastQuestionTimeStamp sql.NullTime, chanSkipEvent chan bool, chanSkipTimer chan bool, chanPauseQuiz chan bool, totalQuestions int64, arrangeMu *sync.Mutex, disconnected <-chan struct{}) {
 
 	defer wg.Done()
@@ -1426,6 +1460,7 @@ func sendSingleQuestion(c *websocket.Conn, qc *quizSocketController, wg *sync.Wa
 		"totalQuestions": totalQuestions,
 		"totalJoinUser":  totalUserJoin,
 	}
+	responseData["question_type_id"] = question.Type
 
 	response.Data = responseData
 	if !lastQuestionTimeStamp.Valid { // handling new question
@@ -1436,15 +1471,7 @@ func sendSingleQuestion(c *websocket.Conn, qc *quizSocketController, wg *sync.Wa
 
 	wgForQuestion := &sync.WaitGroup{}
 	wgForQuestion.Add(1)
-	var duration int
-	if !lastQuestionTimeStamp.Valid { // new question
-		duration = question.DurationInSeconds
-	} else { // handle running question
-		duration = question.DurationInSeconds - int(time.Since(lastQuestionTimeStamp.Time).Seconds())
-		if duration < 0 {
-			duration = 1
-		}
-	}
+	duration := remainingQuestionDuration(question.DurationInSeconds, lastQuestionTimeStamp, time.Now())
 	go handleAnswerSubmission(c, qc, session, question.ID, duration, wgForQuestion, chanSkipEvent, response, arrangeMu, disconnected)
 	wgForQuestion.Wait()
 	select {
@@ -1579,9 +1606,17 @@ func handleSkipTimer(c *websocket.Conn, qc *quizSocketController, wg *sync.WaitG
 	drainStaleAdminEvent(chanSkipTimer)
 	drainStaleAdminEvent(chanPauseQuiz)
 
-	remainingTime := time.Duration(scoreboardMaxDuration) * time.Second
+	duration := time.Duration(scoreboardMaxDuration) * time.Second
+	waitSkipTimer(time.NewTimer(duration), duration, chanSkipTimer, chanPauseQuiz, disconnected, func(event string) {
+		response.Component = constants.Score
+		response.Data = event
+		shareEvenWithUser(c, qc, response, event, session.ID.String(), int(session.InvitationCode.Int32), constants.ToUser, arrangeMu)
+	})
+}
+
+func waitSkipTimer(isTimeout *time.Timer, remainingTime time.Duration, chanSkipTimer, chanPauseQuiz <-chan bool, disconnected <-chan struct{}, notify func(event string)) {
 	startTime := time.Now()
-	isTimeout := time.NewTimer(remainingTime)
+	defer isTimeout.Stop()
 	timerPaused := false
 
 	for {
@@ -1598,30 +1633,27 @@ func handleSkipTimer(c *websocket.Conn, qc *quizSocketController, wg *sync.WaitG
 			}
 		case isPause := <-chanPauseQuiz:
 			if isPause {
-				// Stop the timer and calculate the remaining time
+				if timerPaused {
+					continue
+				}
+				// In Go 1.23+, Timer.Stop guarantees no stale tick remains on
+				// isTimeout.C, so draining <-isTimeout.C when Stop returns
+				// false blocks forever. Exit cleanly if the timer already
+				// expired or has no remaining time left.
 				if !isTimeout.Stop() {
-					// drain the channel if the timer has expired
-					<-isTimeout.C
+					return
 				}
 				remainingTime -= time.Since(startTime)
-				timerPaused = true
-
-				// send event to the user
-				response.Component = constants.Score
-				response.Data = constants.EventPauseQuiz
-				shareEvenWithUser(c, qc, response, constants.EventPauseQuiz, session.ID.String(), int(session.InvitationCode.Int32), constants.ToUser, arrangeMu)
-			} else {
-				// Resume with the remaining time
-				if timerPaused {
-					startTime = time.Now()
-					isTimeout.Reset(remainingTime)
-					timerPaused = false
-
-					// send event to the user
-					response.Component = constants.Score
-					response.Data = constants.EventResumeQuiz
-					shareEvenWithUser(c, qc, response, constants.EventResumeQuiz, session.ID.String(), int(session.InvitationCode.Int32), constants.ToUser, arrangeMu)
+				if remainingTime <= 0 {
+					return
 				}
+				timerPaused = true
+				notify(constants.EventPauseQuiz)
+			} else if timerPaused {
+				startTime = time.Now()
+				isTimeout.Reset(remainingTime)
+				timerPaused = false
+				notify(constants.EventResumeQuiz)
 			}
 		}
 	}
@@ -1631,7 +1663,7 @@ func handleAnswerSubmission(c *websocket.Conn, qc *quizSocketController, session
 	defer wg.Done()
 	drainStaleAdminEvent(chanSkipEvent)
 
-	isTimeout := time.NewTicker(time.Duration(duration) * time.Second)
+	isTimeout := newQuestionTimeoutTimer(duration)
 	defer isTimeout.Stop()
 
 	pubsub := qc.redis.PubSubModel.Client.Subscribe(qc.redis.PubSubModel.Ctx, fmt.Sprintf("%s-%s", constants.ChannelSetAnswer, session.ID.String()))
@@ -1876,10 +1908,6 @@ func (ctrl *quizSocketController) Terminate(c *fiber.Ctx) error {
 		return utils.JSONError(c, http.StatusUnauthorized, constants.ErrUnauthorized)
 	}
 
-	// Notify every connected player in real time before tearing the session down, so
-	// their play screen receives terminate_quiz and routes to the scoreboard/home.
-	publishTerminateToPlayers(ctrl, session.ID.String())
-
 	err = ctrl.activeQuizModel.Deactivate(session.ID)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -1889,6 +1917,11 @@ func (ctrl *quizSocketController) Terminate(c *fiber.Ctx) error {
 		ctrl.logger.Error("error deactivating session", zap.Error(err))
 		return utils.JSONError(c, http.StatusInternalServerError, constants.UnknownError)
 	}
+
+	// Notify every connected player in real time, so their play screen receives
+	// terminate_quiz and routes to the scoreboard/home. This must follow
+	// Deactivate: results are refused while the session is still running.
+	publishTerminateToPlayers(ctrl, session.ID.String())
 
 	if err := ctrl.redis.PubSubModel.Client.Del(ctrl.redis.PubSubModel.Ctx, session.ID.String()).Err(); err != nil {
 		ctrl.logger.Error("error deleting session roster from redis", zap.Error(err))

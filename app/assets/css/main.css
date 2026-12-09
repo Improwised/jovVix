@@ -194,6 +194,15 @@
   }
 }
 
+/* For a styled shell that wraps the real control (a label around a visually
+   hidden file input, a search box around a bare input): ring the shell. */
+@utility jv-focus-within {
+  &:has(:focus-visible) {
+    outline: 3px solid var(--ring);
+    outline-offset: 3px;
+  }
+}
+
 /* Prevent iOS input-focus zoom. */
 @media (max-width: 767px) {
   input:not([type="hidden"]),
@@ -275,6 +284,12 @@
   opacity: 0;
   transform: rotate(-2deg);
   transition: opacity 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+/* Notivue teleports its notification list to the body. Keep it above dialogs,
+   select menus, and the full-screen report overlay. */
+:root {
+  --nv-z: 10000;
 }
 
 .Notivue__notification {

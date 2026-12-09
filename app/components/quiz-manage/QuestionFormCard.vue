@@ -21,10 +21,13 @@
 
       <select
         v-model.number="form.type"
-        class="h-10 rounded-md border border-jv-ink/30 bg-jv-white px-3 text-[14px] font-semibold text-jv-ink outline-none focus:border-jv-ink"
+        aria-label="Question type"
+        class="h-10 rounded-md border border-jv-ink/30 bg-jv-white px-3 text-[14px] font-semibold text-jv-ink focus:border-jv-ink"
+        @change="resetCorrectMarks"
       >
         <option :value="1">Multiple Choice</option>
         <option :value="2">Survey</option>
+        <option :value="3">Multiple answer</option>
       </select>
     </div>
 
@@ -36,10 +39,11 @@
       </label>
       <input
         v-model.trim="form.question"
+        aria-label="Question"
         type="text"
         required
         placeholder="Enter question..."
-        class="h-11 w-full rounded-md border border-jv-ink/30 bg-jv-white px-3 text-[15px] font-medium text-jv-ink outline-none placeholder:text-jv-ink/40 focus:border-jv-ink focus:shadow-brutal-sm"
+        class="h-11 w-full rounded-md border border-jv-ink/30 bg-jv-white px-3 text-[15px] font-medium text-jv-ink placeholder:text-jv-ink/40 focus:border-jv-ink focus:shadow-brutal-sm"
       />
 
       <div class="flex flex-wrap items-center gap-1.5 pt-1">
@@ -63,14 +67,15 @@
       <textarea
         v-if="form.question_media === 'code'"
         v-model="form.resource"
+        aria-label="Question code"
         rows="5"
         placeholder="Enter code..."
-        class="mt-1 w-full resize-none rounded-md border border-jv-ink/30 bg-jv-canvas px-3 py-2 font-mono text-[14px] text-jv-ink outline-none focus:border-jv-ink focus:shadow-brutal-sm"
+        class="mt-1 w-full resize-none rounded-md border border-jv-ink/30 bg-jv-canvas px-3 py-2 font-mono text-[14px] text-jv-ink focus:border-jv-ink focus:shadow-brutal-sm"
       ></textarea>
 
       <label
         v-else-if="form.question_media === 'image'"
-        class="mt-1 flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-jv-ink/35 bg-jv-canvas px-3 py-3 text-[14px] font-medium text-jv-muted transition-colors hover:bg-jv-yellow/20"
+        class="jv-focus-within mt-1 flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-jv-ink/35 bg-jv-canvas px-3 py-3 text-[14px] font-medium text-jv-muted transition-colors hover:bg-jv-yellow/20"
       >
         <ImageIcon class="size-4" :stroke-width="2.3" />
         <span>{{
@@ -80,7 +85,7 @@
         }}</span>
         <input
           type="file"
-          class="hidden"
+          class="sr-only"
           accept="image/*"
           :disabled="processingImage"
           @change="handleQuestionImage"
@@ -120,7 +125,7 @@
           :key="key"
           class="flex min-w-0 items-center gap-3 border-b border-jv-ink/10 py-2.5 pl-2 pr-1 last:border-b-0"
           :class="
-            form.type === 1 && Number(key) === Number(correctAnswer)
+            isMarkedCorrect(key)
               ? 'border-l-4 border-l-jv-accent-green bg-jv-accent-green/25 pl-1'
               : 'border-l-4 border-l-transparent'
           "
@@ -129,6 +134,14 @@
             v-if="form.type === 1"
             v-model.number="correctAnswer"
             type="radio"
+            :value="Number(key)"
+            class="size-5 shrink-0 accent-jv-accent-green"
+            :aria-label="`Correct answer option ${key}`"
+          />
+          <input
+            v-else-if="form.type === 3"
+            v-model="correctAnswers"
+            type="checkbox"
             :value="Number(key)"
             class="size-5 shrink-0 accent-jv-accent-green"
             :aria-label="`Correct answer option ${key}`"
@@ -151,13 +164,14 @@
             v-else-if="form.options_media === 'code'"
             v-model="form.options[key]"
             rows="2"
+            :aria-label="`Code for option ${optionLetter(key)}`"
             :placeholder="`Code for option ${optionLetter(key)}`"
-            class="min-w-0 flex-1 resize-none rounded-md border border-jv-ink/25 bg-jv-white px-3 py-2 font-mono text-[13px] text-jv-ink outline-none focus:border-jv-ink focus:shadow-brutal-sm"
+            class="min-w-0 flex-1 resize-none rounded-md border border-jv-ink/25 bg-jv-white px-3 py-2 font-mono text-[13px] text-jv-ink focus:border-jv-ink focus:shadow-brutal-sm"
           ></textarea>
 
           <label
             v-else
-            class="flex h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md border border-dashed border-jv-ink/30 bg-jv-white px-3 text-[13px] font-medium text-jv-muted focus-within:shadow-brutal-sm hover:bg-jv-yellow/10"
+            class="jv-focus-within flex h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md border border-dashed border-jv-ink/30 bg-jv-white px-3 text-[13px] font-medium text-jv-muted focus-within:shadow-brutal-sm hover:bg-jv-yellow/10"
           >
             <ImageIcon class="size-4 shrink-0" :stroke-width="2.3" />
             <span class="truncate">{{
@@ -165,7 +179,7 @@
             }}</span>
             <input
               type="file"
-              class="hidden"
+              class="sr-only"
               accept="image/*"
               :disabled="processingImage"
               @change="handleOptionImage($event, key)"
@@ -175,6 +189,14 @@
       </div>
     </div>
 
+    <p
+      v-if="answersError"
+      role="alert"
+      class="mt-4 text-[14px] font-bold text-jv-coral"
+    >
+      {{ answersError }}
+    </p>
+
     <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
       <NavigationLink
         v-if="showCancel"
@@ -183,7 +205,7 @@
       >
         Cancel
       </NavigationLink>
-      <NavigationLink class="h-11 bg-jv-accent-green text-white">
+      <NavigationLink type="submit" class="h-11 bg-jv-accent-green text-white">
         {{ saving ? "Saving..." : submitLabel }}
       </NavigationLink>
     </div>
@@ -234,7 +256,10 @@ const form = reactive({
   },
 });
 
+const MULTIPLE_ANSWER = 3;
 const correctAnswer = ref(1);
+const correctAnswers = ref([]); // multiple answer: every ticked option
+const answersError = ref("");
 const questionFileName = ref("");
 const optionFileNames = ref({});
 const processingImage = ref(false);
@@ -270,6 +295,9 @@ const resetForm = () => {
 
   const answers = parseAnswers(question?.correct_answer);
   correctAnswer.value = Number(answers[0] || 1);
+  correctAnswers.value =
+    form.type === MULTIPLE_ANSWER ? answers.map(Number) : [];
+  answersError.value = "";
   questionFileName.value = "";
   optionFileNames.value = {};
 };
@@ -287,6 +315,18 @@ const optionKeys = computed(() =>
 );
 
 const optionLetter = (key) => String.fromCharCode(64 + Number(key));
+
+const isMarkedCorrect = (key) =>
+  form.type === MULTIPLE_ANSWER
+    ? correctAnswers.value.includes(Number(key))
+    : form.type === 1 && Number(key) === Number(correctAnswer.value);
+
+// Switching type keeps the options but not the old correct marks.
+const resetCorrectMarks = () => {
+  correctAnswer.value = 1;
+  correctAnswers.value = [];
+  answersError.value = "";
+};
 
 const title = computed(() =>
   props.mode === "edit" ? "Edit Question" : "New Question"
@@ -340,10 +380,15 @@ const submitForm = () => {
   const nonEmptyOptionKeys = optionKeys.value.filter(
     (key) => form.options[key] || form.options_media === "image"
   );
-  const answers =
-    form.type === 1
-      ? [Number(correctAnswer.value)]
-      : nonEmptyOptionKeys.map((key) => Number(key));
+  if (form.type === MULTIPLE_ANSWER && correctAnswers.value.length < 2) {
+    answersError.value = "Tick two or more correct answers.";
+    return;
+  }
+  answersError.value = "";
+  let answers = nonEmptyOptionKeys.map((key) => Number(key));
+  if (form.type === 1) answers = [Number(correctAnswer.value)];
+  if (form.type === MULTIPLE_ANSWER)
+    answers = [...correctAnswers.value].sort((a, b) => a - b);
 
   emit("save", {
     payload: {

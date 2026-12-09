@@ -38,6 +38,8 @@ export default defineConfig({
     {
       name: 'setup',
       testMatch: /auth\.setup\.js/,
+      // Setup writes tests/.auth/admin.json, so it can't start from it.
+      use: { storageState: { cookies: [], origins: [] } },
     },
     {
       name: 'unit',

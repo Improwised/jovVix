@@ -209,7 +209,7 @@
             :key="index"
             role="button"
             tabindex="0"
-            class="jv-border-rough bg-jv-white p-4 shadow-brutal-sm sm:p-5 scroll-mt-24 cursor-pointer transition-transform hover:rotate-[0.25deg] focus:outline-none focus:shadow-brutal"
+            class="jv-border-rough bg-jv-white p-4 shadow-brutal-sm sm:p-5 scroll-mt-24 cursor-pointer transition-transform hover:rotate-[0.25deg] focus-visible:shadow-brutal"
             @click="openQuestionModal(quiz, index)"
             @keydown.enter.prevent="openQuestionModal(quiz, index)"
             @keydown.space.prevent="openQuestionModal(quiz, index)"
@@ -222,7 +222,10 @@
                 <p
                   class="text-[12px] font-bold uppercase tracking-[0.14em] text-jv-coral"
                 >
-                  Question {{ index + 1 }}
+                  Question {{ index + 1
+                  }}<template v-if="reportTypeLabel(quiz)">
+                    · {{ reportTypeLabel(quiz) }}</template
+                  >
                 </p>
                 <h3
                   class="mt-1 break-words text-[20px] font-bold leading-snug text-jv-ink sm:text-[22px]"
@@ -417,7 +420,10 @@ useSeoMeta({
   robots: "noindex, nofollow",
 });
 
-const { apiUrl } = useRuntimeConfig().public;
+const {
+  app,
+  public: { apiUrl },
+} = useRuntimeConfig();
 const headers = useRequestHeaders(["cookie"]);
 const route = useRoute();
 const activeQuizId = computed(() => route.params.id);
@@ -428,35 +434,11 @@ const {
   error: quizAnalysisError,
   pending: quizAnalysisPending,
 } = useFetch(`${apiUrl}/admin/reports/${activeQuizId.value}/analysis`, {
+  // groupReportAnswers comes from composables/report_pdf.js, as the PDF counts.
   transform: (quizAnalysis) => {
-    quizAnalysis.data?.map((quiz) => {
-      quiz.userParticipants = Object.keys(quiz.selected_answers).length;
-      quiz.skippedParticipants = 0;
-      const result = {};
-
-      for (const [user, answer] of Object.entries(quiz.selected_answers)) {
-        if (answer == null || (Array.isArray(answer) && !answer.length)) {
-          quiz.skippedParticipants++;
-          continue;
-        }
-        if (!result[answer]) {
-          result[answer] = [];
-        }
-        result[answer].push(user);
-      }
-
-      quiz.selected_answers = result;
-      quiz.correctPercentage =
-        (quiz.correct_answer.reduce(
-          (sum, correct_answer) =>
-            (sum += quiz.selected_answers[correct_answer]?.length || 0),
-          0
-        ) /
-          quiz.userParticipants) *
-        100;
-
-      return quiz;
-    });
+    if (quizAnalysis.data) {
+      quizAnalysis.data = quizAnalysis.data.map(groupReportAnswers);
+    }
     return quizAnalysis;
   },
   credentials: "include",
@@ -473,13 +455,15 @@ const totalPlayers = computed(() => {
   return data.reduce((m, q) => Math.max(m, q.userParticipants || 0), 0);
 });
 
-const roomScore = computed(() => {
-  const data = quizAnalysis.value?.data;
-  if (!data?.length) return 0;
-  const valid = data.filter((q) => Number.isFinite(q.correctPercentage));
-  if (!valid.length) return 0;
+const averageQuestionAccuracy = (questions) => {
+  const valid = questions.filter((q) => Number.isFinite(q.correctPercentage));
+  if (!valid.length) return null;
   return valid.reduce((sum, q) => sum + q.correctPercentage, 0) / valid.length;
-});
+};
+
+const roomScore = computed(
+  () => averageQuestionAccuracy(quizAnalysis.value?.data || []) ?? 0
+);
 
 const avgAnswerTime = computed(() => {
   const data = quizAnalysis.value?.data;
@@ -490,12 +474,14 @@ const avgAnswerTime = computed(() => {
   return mean / 1000;
 });
 
-const overallMessage = computed(() => {
-  const score = roomScore.value;
+const messageForScore = (score) => {
+  if (score === null) return "No graded results.";
   if (score >= 80) return "An easy round for this crowd.";
   if (score >= 60) return "A fair challenge.";
   return "A tough round.";
-});
+};
+
+const overallMessage = computed(() => messageForScore(roomScore.value));
 
 // correctCountFor and incorrectCountFor come from composables/report_pdf.js.
 
@@ -528,13 +514,17 @@ const participantRows = () =>
   rankData.value.map((username) => {
     const rows = userJson.value[username] || [];
     const stats = questionsAnalysis(rows);
+    const skippedSurveys =
+      stats.totalSurveyQuestions - stats.attemptedSurveyQuestions;
     return {
       name: rows.find((r) => r.firstname)?.firstname || username,
       rank: stats.rank,
       score: rows.find((r) => r.rank)?.total_score ?? stats.totalScore,
       correct: stats.correctAnwers,
       incorrect: stats.wrongAnwers,
-      skipped: stats.unAttemptedQuestions,
+      skipped: stats.unAttemptedQuestions - skippedSurveys,
+      totalSurveyQuestions: stats.totalSurveyQuestions,
+      attemptedSurveyQuestions: stats.attemptedSurveyQuestions,
     };
   });
 
@@ -542,10 +532,20 @@ const downloadPdf = async () => {
   if (!canDownload.value || pdfBusy.value) return;
   pdfBusy.value = true;
   try {
+    const questions = quizAnalysis.value.data;
+    const accuracy = averageQuestionAccuracy(
+      questions.filter((quiz) => !isReportSurvey(quiz))
+    );
     const doc = await buildReportPdf({
       title: reportTitle.value,
-      summary: `${totalQuestions.value} questions, ${totalPlayers.value} players, ${roomScore.value.toFixed(0)}% answered correctly, ${avgAnswerTime.value.toFixed(2)} s average answer time`,
-      questions: quizAnalysis.value.data,
+      logoUrl: `${app.baseURL.replace(/\/$/, "")}/images/jovvix-logo.png`,
+      recap: {
+        message: messageForScore(accuracy),
+        accuracy,
+        players: totalPlayers.value,
+        avgAnswerTime: avgAnswerTime.value,
+      },
+      questions,
       participants: participantRows(),
     });
     doc.save(reportPdfFileName(reportTitle.value));
