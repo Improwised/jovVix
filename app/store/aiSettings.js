@@ -1,4 +1,5 @@
 import { defineStore } from "pinia";
+import { functionalStorage } from "@/composables/cookieStorage";
 
 const KEY_STORAGE_ID = "ai-vault-password";
 
@@ -126,6 +127,8 @@ export const useAiSettingsStore = defineStore(
   {
     persist: {
       pick: ["settings.provider", "settings.baseUrl", "settings.model"],
+      // Saved only when the cookie pop-up allows Preferences (or it is off).
+      storage: functionalStorage,
     },
   }
 );

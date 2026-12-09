@@ -1,4 +1,5 @@
 import { defineStore } from "pinia";
+import { functionalStorage } from "@/composables/cookieStorage";
 export const useMusicStore = defineStore(
   "music-store",
   () => {
@@ -15,6 +16,7 @@ export const useMusicStore = defineStore(
     return { music, getMusic, setMusic };
   },
   {
-    persist: true,
+    // Saved only when the cookie pop-up allows Preferences (or it is off).
+    persist: { storage: functionalStorage },
   }
 );

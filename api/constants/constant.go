@@ -55,6 +55,7 @@ const (
 // Error messages
 const (
 	ErrGetUser                     = "error while getting user"
+	ErrCookieConsent               = "error while saving the cookie choice"
 	ErrLoginUser                   = "error while logging in the user"
 	ErrInsertUser                  = "error while creating user, please try after sometime"
 	ErrDeleteUser                  = "error while deleting user, please try after sometime"
