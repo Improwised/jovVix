@@ -14,6 +14,13 @@ import { useUserThatSubmittedAnswer } from "~/store/userSubmittedAnswer";
 import { storeToRefs } from "pinia";
 import { useSessionStore } from "~~/store/session";
 import { useUsersStore } from "~~/store/users";
+import {
+  handleConsentRequired,
+  isConsentRequired,
+  readApiError,
+} from "@/composables/apiError";
+import { giveConsent } from "@/composables/consent";
+import { redirectIfConsentMissing } from "@/composables/consentConnection";
 const sessionStore = useSessionStore();
 const {
   setSession,
@@ -177,6 +184,10 @@ const showHostNameModal = ref(
   session_id === PENDING_SENTINEL && route.query.public === "1"
 );
 const hostNameSubmitting = ref(false);
+// A guest who is already signed in but must agree to a new policy version.
+// The name box opens with their name and avatar; if they keep both, the same
+// guest is reused (like the join page) instead of creating a new one.
+const returningGuest = ref(null);
 
 const quizState = computed(() =>
   isPauseQuiz.value ? app.$Pause : app.$Running
@@ -219,8 +230,9 @@ onMounted(async () => {
   // Guests with a pending session pick a name first; the socket setup runs
   // after the name modal submission redirects to the real session URL.
   if (showHostNameModal.value) {
+    let who = null;
     try {
-      const who = await $fetch(`${apiUrl}/user/who`, {
+      who = await $fetch(`${apiUrl}/user/who`, {
         credentials: "include",
       });
       if (who?.data) {
@@ -237,6 +249,22 @@ onMounted(async () => {
         );
       }
     } catch (error) {
+      // A returning guest who has not agreed to the current policy version
+      // (consent flow on) also keeps the name form: it shows the consent box,
+      // and submitting it creates the guest with consent.
+      if (isConsentRequired(error)) {
+        // A registered user agrees on the consent page, not in the guest
+        // name box (which would create a new guest for them).
+        if (who?.data?.role === "admin-user") {
+          showHostNameModal.value = false;
+          handleConsentRequired(true);
+          return;
+        }
+        if (who?.data?.role === "guest-user") {
+          returningGuest.value = who.data;
+        }
+        return;
+      }
       // Only a genuine 401 (no valid identity yet) keeps the name form. Any other
       // failure must surface instead of being mistaken for a brand-new guest.
       if (error?.statusCode !== 401 && error?.status !== 401) {
@@ -286,7 +314,12 @@ onMounted(async () => {
   }
 });
 
-const handleHostNameSubmit = async ({ name, avatarName }) => {
+const handleHostNameSubmit = async ({
+  name,
+  avatarName,
+  consent,
+  unchanged,
+}) => {
   if (hostNameSubmitting.value) return;
   if (!pendingQuizId.value) {
     toast.error("Missing quiz to host. Please pick a quiz again.");
@@ -295,24 +328,36 @@ const handleHostNameSubmit = async ({ name, avatarName }) => {
   }
   hostNameSubmitting.value = true;
   try {
-    const userRes = await $fetch(
-      `${apiUrl}/user/${encodeURIComponent(
-        name
-      )}?avatar_name=${encodeURIComponent(avatarName)}`,
-      {
-        method: "POST",
-        credentials: "include",
-        headers: { Accept: "application/json" },
+    // The name box reports whether the guest kept the name and avatar it
+    // opened with (it removes spaces, so the names can't be compared here).
+    const guestUnchanged = returningGuest.value && unchanged;
+    if (guestUnchanged && consent) {
+      // Same guest, same name and avatar: record the new agreement ("gate",
+      // as on the join page) and keep using this guest.
+      await giveConsent("gate");
+    } else {
+      const userRes = await $fetch(
+        `${apiUrl}/user/${encodeURIComponent(
+          name
+        )}?avatar_name=${encodeURIComponent(avatarName)}${
+          // The guest ticked the consent box (consent flow on only).
+          consent ? "&consent=true" : ""
+        }`,
+        {
+          method: "POST",
+          credentials: "include",
+          headers: { Accept: "application/json" },
+        }
+      );
+      const guest = userRes?.data;
+      if (guest) {
+        usersStore.setUserData({
+          role: "guest-user",
+          avatar: guest.img_key || avatarName,
+          firstname: guest.first_name || name,
+          username: guest.username || name,
+        });
       }
-    );
-    const guest = userRes?.data;
-    if (guest) {
-      usersStore.setUserData({
-        role: "guest-user",
-        avatar: guest.img_key || avatarName,
-        firstname: guest.first_name || name,
-        username: guest.username || name,
-      });
     }
 
     const sessionRes = await $fetch(
@@ -337,9 +382,8 @@ const handleHostNameSubmit = async ({ name, avatarName }) => {
       `/admin/arrange/${newSessionId}?public=1${isSolo.value ? "&mode=solo" : ""}`
     );
   } catch (error) {
-    toast.error(
-      error?.data?.message || error?.message || "Error while starting quiz."
-    );
+    // readApiError turns consent_required into a readable sentence.
+    toast.error(readApiError(error, "Error while starting quiz."));
   } finally {
     hostNameSubmitting.value = false;
   }
@@ -472,7 +516,10 @@ const continueAdmin = () => {
   adminOperationHandler.value.continueAdmin();
 };
 
-function handleNetworkEvent(message) {
+async function handleNetworkEvent(message) {
+  // A policy update also closes the connection: send the host to agree
+  // instead of showing a connection error.
+  if (await redirectIfConsentMissing()) return;
   toast.warning(message + ", please reload the page");
 }
 
@@ -593,8 +640,11 @@ useSeoMeta({
   <div class="bg-image"></div>
   <QuizHostNameModal
     v-if="showHostNameModal"
+    :key="returningGuest ? 'returning-guest' : 'new-guest'"
     :solo="isSolo"
     :submitting="hostNameSubmitting"
+    :initial-name="returningGuest?.firstname || ''"
+    :initial-avatar="returningGuest?.avatar || ''"
     @submit="handleHostNameSubmit"
   />
   <main v-if="lobbyError" class="min-h-screen bg-jv-canvas p-6">

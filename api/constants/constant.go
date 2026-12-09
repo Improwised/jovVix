@@ -11,6 +11,8 @@ const (
 	ContextUid            = "userId"
 	ContextUser           = "userContext"
 	ContextQuizPermission = "quiz_permission"
+	ContextConsentExempt  = "consent_exempt"
+	ContextConsentChecked = "consent_checked"
 )
 
 // kratos
@@ -91,6 +93,21 @@ const (
 	ErrCategoryAlreadyExists       = "a category with this name already exists"
 	ErrInvalidCoverImage           = "cover image must be an image"
 	ErrCoverImageTooLarge          = "cover image is too large"
+	ErrConsentRequired             = "consent_required"
+)
+
+// Consent records: the purpose, the actions and the channels (where the
+// consent was given or withdrawn). Each consent_records row uses one of each.
+const (
+	ConsentPurposeTermsAndPrivacy = "terms_and_privacy"
+
+	ConsentActionGiven     = "given"
+	ConsentActionWithdrawn = "withdrawn"
+
+	ConsentChannelSignup   = "signup"
+	ConsentChannelJoin     = "join"
+	ConsentChannelGate     = "gate"
+	ConsentChannelSettings = "settings"
 )
 
 // Bad Request Message

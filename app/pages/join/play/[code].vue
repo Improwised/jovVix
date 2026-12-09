@@ -9,6 +9,7 @@ import UserOperation from "~/composables/user_operation.js";
 import { useSystemEnv } from "~/composables/envs.js";
 import { useSessionStore } from "~~/store/session";
 import { joinRecoveryQuery } from "~~/composables/join_recovery";
+import { redirectIfConsentMissing } from "@/composables/consentConnection";
 
 // define nuxt configs
 const route = useRoute();
@@ -264,7 +265,10 @@ const handleQuizEvents = async (message) => {
   }
 };
 
-function handleNetworkEvent() {
+async function handleNetworkEvent() {
+  // A policy update also closes the connection: send the player to agree
+  // instead of showing "Problem connecting with server".
+  if (await redirectIfConsentMissing()) return;
   showConnectingBar.value = true;
 }
 

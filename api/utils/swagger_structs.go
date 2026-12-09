@@ -661,3 +661,41 @@ type ResponseAITestConnection struct {
 		Data   structs.ResAITestConnection `json:"data"`
 	} `json:"body"`
 }
+
+// swagger:response ResponseConsentConfig
+type ResponseConsentConfig struct {
+	// in: body
+	Body struct {
+		Status string `json:"status"`
+		Data   struct {
+			Enabled    bool   `json:"enabled"`
+			PrivacyURL string `json:"privacy_url,omitempty"`
+			TermsURL   string `json:"terms_url,omitempty"`
+			Version    string `json:"version,omitempty"`
+			SignupText string `json:"signup_text,omitempty"`
+			JoinText   string `json:"join_text,omitempty"`
+		} `json:"data"`
+	} `json:"body"`
+}
+
+// swagger:response ResponseConsentStatus
+type ResponseConsentStatus struct {
+	// in: body
+	Body struct {
+		Status string `json:"status"`
+		Data   struct {
+			Accepted       bool   `json:"accepted"`
+			HasPrevious    bool   `json:"has_previous"`
+			CurrentVersion string `json:"current_version"`
+			WithdrawnAt    string `json:"withdrawn_at,omitempty"`
+		} `json:"data"`
+	} `json:"body"`
+}
+
+// swagger:parameters RequestGiveConsent
+type RequestGiveConsent struct {
+	// in: body
+	Body struct {
+		Channel string `json:"channel"`
+	} `json:"body"`
+}
