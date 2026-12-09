@@ -374,7 +374,7 @@ watch(
             class="flex flex-1 flex-col px-4 py-5 sm:px-8 sm:py-6 md:px-10 lg:contents"
           >
             <div
-              class="-mt-11 flex flex-col gap-3 jv-border-rough bg-jv-white p-3 shadow-brutal-sm sm:-mt-14 sm:flex-row sm:items-center sm:justify-between sm:p-4 sm:shadow-brutal lg:col-start-1 lg:row-start-2 lg:mx-8"
+              class="-mt-11 flex flex-col gap-3 jv-border-rough bg-jv-white p-3 shadow-brutal-sm sm:-mt-14 sm:flex-row sm:items-center sm:justify-between sm:p-4 sm:shadow-brutal lg:col-start-1 lg:row-start-2 lg:mx-8 lg:-mt-7"
             >
               <div class="flex min-w-0 items-center gap-3 sm:gap-4">
                 <span
@@ -441,7 +441,7 @@ watch(
             </div>
 
             <div
-              class="mt-auto pt-5 sm:pt-6 lg:col-start-1 lg:row-start-3 lg:mx-8 lg:mb-4 lg:mt-0"
+              class="mt-auto pt-5 sm:pt-6 lg:col-start-1 lg:row-start-3 lg:mx-8 lg:mb-4 lg:mt-0 lg:pt-4"
             >
               <button
                 type="submit"
@@ -478,7 +478,7 @@ watch(
 
             <label
               v-if="allowHostParticipation"
-              class="mt-5 flex cursor-pointer items-center gap-3 rounded-xl border-2 border-jv-ink bg-jv-white px-4 py-3 lg:col-start-1 lg:row-start-4 lg:mx-8 lg:mb-6 lg:mt-0 lg:py-2 font-body font-bold text-jv-ink shadow-brutal-sm transition-transform hover:-translate-y-0.5 has-[:disabled]:cursor-wait has-[:disabled]:opacity-60"
+              class="mt-5 flex cursor-pointer items-center gap-3 rounded-xl border-2 border-jv-ink bg-jv-white px-4 py-3 lg:col-start-1 lg:row-start-4 lg:mx-8 lg:mb-2 lg:mt-0 lg:py-2 font-body font-bold text-jv-ink shadow-brutal-sm transition-transform hover:-translate-y-0.5 has-[:disabled]:cursor-wait has-[:disabled]:opacity-60"
             >
               <input
                 class="peer sr-only"
