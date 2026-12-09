@@ -56,6 +56,13 @@ const startLinesUpWithCode = async (page) => {
   ).toBeLessThanOrEqual(2);
 };
 
+// The quiz-code card starts where the join-link card ends, without overlapping it.
+const codeCardBelowJoinCard = async (page) => {
+  const join = await page.locator('#URL-input-container').locator('xpath=..').boundingBox();
+  const code = await page.locator('#OTP-input-container').locator('xpath=..').boundingBox();
+  expect(code.y, 'code card top vs join card bottom').toBeGreaterThanOrEqual(join.y + join.height - 1);
+};
+
 // Both lobby cards, the join form and the participant list, end on the first screen.
 const lobbyCardsFit = async (page) => {
   await fitsViewport(page, page.locator('main form'));
@@ -165,10 +172,17 @@ test('lobby and score page fit a projector without scrolling', async ({ browser 
     await fitsViewport(host, start);
     await lobbyCardsFit(host);
     await startLinesUpWithCode(host);
+    await codeCardBelowJoinCard(host);
   }
   // A small laptop stacks the cards, but the whole QR code still shows.
   await atTop(host, SMALL_LAPTOP);
   await fitsViewport(host, qr);
+  await codeCardBelowJoinCard(host);
+  // Tablets and phones keep the stacked join and code cards.
+  for (const size of [{ width: 768, height: 1024 }, PHONE]) {
+    await atTop(host, size);
+    await codeCardBelowJoinCard(host);
+  }
 
   const players = await joinPlayers(browser, host, code);
 
