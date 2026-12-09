@@ -73,10 +73,16 @@ const signUp = async (browser, email) => {
   await host.fill('input[name="password"]', 'Quiz#Night2026!x');
   await host.click('button[type="submit"]');
   // Kratos signs the host in and sends them back to the app's home page.
-  await host.waitForURL(
-    (url) => url.origin === new URL(WEB).origin && !url.pathname.startsWith('/account'),
-    { timeout: 30000 }
-  );
+  const home = (url) => url.origin === new URL(WEB).origin && !url.pathname.startsWith('/account');
+  const signedUp = await host.waitForURL(home, { timeout: 15000 }).then(() => true, () => false);
+  if (!signedUp) {
+    // The fixed public-quiz admin email exists after the first run: log in.
+    await host.goto('/account/login');
+    await host.fill('input[name="identifier"]', email);
+    await host.fill('input[name="password"]', 'Quiz#Night2026!x');
+    await host.locator('button[type="submit"]').first().click();
+    await host.waitForURL(home, { timeout: 30000 });
+  }
   return host;
 };
 
