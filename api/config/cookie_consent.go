@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
 )
@@ -13,6 +14,11 @@ type CookieConsentConfig struct {
 	PolicyVersion string `envconfig:"COOKIE_POLICY_VERSION" default:"1"`
 	Domain        string `envconfig:"COOKIE_CONSENT_DOMAIN"`
 	GAID          string `envconfig:"COOKIE_GA_ID"`
+	// AllowedOrigins lists other websites (comma-separated origins, for example
+	// https://jovvix.com) that may read the cookie settings and save a choice,
+	// so one choice is shared with them. Only the two cookie routes allow them
+	// (see middlewares.CORS); every other route keeps WEB_URL alone.
+	AllowedOrigins string `envconfig:"COOKIE_ALLOWED_ORIGINS"`
 	// PrivacyPolicyURL is not read here: GetConfig copies it from the consent
 	// settings (PRIVACY_POLICY_URL), so the pop-up links to the same page.
 	PrivacyPolicyURL string `ignored:"true"`
@@ -29,8 +35,28 @@ func (c CookieConsentConfig) Enabled() bool {
 	return strings.EqualFold(c.Flow, "enable")
 }
 
-// Validate returns an error naming the first bad key when the flow is Enabled.
+// Origins returns COOKIE_ALLOWED_ORIGINS as a list, without blanks.
+func (c CookieConsentConfig) Origins() []string {
+	var origins []string
+	for _, origin := range strings.Split(c.AllowedOrigins, ",") {
+		if origin = strings.TrimSpace(origin); origin != "" {
+			origins = append(origins, origin)
+		}
+	}
+	return origins
+}
+
+// Validate returns an error naming the first bad key. COOKIE_ALLOWED_ORIGINS
+// is always checked, because the other website reads the settings (and learns
+// that the flow is off) even when the flow is off. The other keys are checked
+// only when the flow is Enabled.
 func (c CookieConsentConfig) Validate(isDevelopment bool) error {
+	for _, origin := range c.Origins() {
+		if err := validateOrigin(origin, isDevelopment); err != nil {
+			return fmt.Errorf("COOKIE_ALLOWED_ORIGINS: %w", err)
+		}
+	}
+
 	if !c.Enabled() {
 		return nil
 	}
@@ -62,5 +88,23 @@ func (c CookieConsentConfig) Validate(isDevelopment bool) error {
 		return fmt.Errorf("COOKIE_CONSENT_DOMAIN must be a domain such as .jovvix.com")
 	}
 
+	return nil
+}
+
+// validateOrigin accepts only an exact origin: scheme and host (and port),
+// with nothing else. validateURL adds the scheme rules (https outside
+// development). "*" is refused: the cookie routes send credentials, so every
+// allowed site must be named.
+func validateOrigin(origin string, isDevelopment bool) error {
+	if strings.Contains(origin, "*") {
+		return fmt.Errorf("%q: a wildcard is not allowed; name each website", origin)
+	}
+	if err := validateURL(origin, isDevelopment); err != nil {
+		return fmt.Errorf("%q: %w", origin, err)
+	}
+	u, _ := url.Parse(origin)
+	if u.Path != "" || u.User != nil || strings.ContainsAny(origin, "?#") {
+		return fmt.Errorf("%q must be only scheme and host, such as https://jovvix.com (no path or trailing slash)", origin)
+	}
 	return nil
 }

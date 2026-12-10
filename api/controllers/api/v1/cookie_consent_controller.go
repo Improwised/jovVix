@@ -126,8 +126,9 @@ func (ctrl *CookieConsentController) GetCookieConsentConfig(c *fiber.Ctx) error 
 //	  500: GenericResError
 func (ctrl *CookieConsentController) SaveCookieConsent(c *fiber.Ctx) error {
 	// Only JSON is accepted. A browser sends JSON from another website only
-	// after a CORS check, which the API allows for WEB_URL alone, so another
-	// site cannot save a choice for a visitor (a plain HTML form cannot send JSON).
+	// after a CORS check, which the API allows for WEB_URL and the websites in
+	// COOKIE_ALLOWED_ORIGINS alone (middlewares.CORS), so any other site cannot
+	// save a choice for a visitor (a plain HTML form cannot send JSON).
 	if !strings.HasPrefix(strings.ToLower(c.Get(fiber.HeaderContentType)), fiber.MIMEApplicationJSON) {
 		return utils.JSONFail(c, http.StatusBadRequest, "the request body must be JSON")
 	}

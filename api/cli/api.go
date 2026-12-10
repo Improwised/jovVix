@@ -11,11 +11,11 @@ import (
 
 	"github.com/Improwised/jovvix/api/config"
 	"github.com/Improwised/jovvix/api/database"
+	"github.com/Improwised/jovvix/api/middlewares"
 	"github.com/Improwised/jovvix/api/models"
 	pMetrics "github.com/Improwised/jovvix/api/pkg/prometheus"
 	"github.com/Improwised/jovvix/api/routes"
 	fiber "github.com/gofiber/fiber/v2"
-	"github.com/gofiber/fiber/v2/middleware/cors"
 	"github.com/spf13/cobra"
 )
 
@@ -33,12 +33,14 @@ func GetAPICommandDef(cfg config.AppConfig, logger *zap.Logger) cobra.Command {
 				ReadBufferSize: 8192,
 			})
 
-			app.Use(cors.New(cors.Config{
-				AllowHeaders:     "Origin,Content-Type,Accept,Content-Length,Accept-Language,Accept-Encoding,Connection,Access-Control-Allow-Origin,Authorization,Options,X-AI-Base-Url,X-AI-Api-Key,X-AI-Model,X-AI-Vault-Password",
-				AllowOrigins:     cfg.WebUrl,
-				AllowCredentials: true,
-				AllowMethods:     "GET,POST,HEAD,PUT,DELETE,PATCH,OPTIONS",
-			}))
+			// Check the cookie settings before building CORS: COOKIE_ALLOWED_ORIGINS
+			// is used there (refuses to start on bad config).
+			if err := cfg.Cookie.Validate(cfg.IsDevelopment); err != nil {
+				logger.Fatal("cookie pop-up config validation failed", zap.Error(err))
+			}
+
+			// WEB_URL on every route; COOKIE_ALLOWED_ORIGINS on the two cookie routes only.
+			app.Use(middlewares.CORS(cfg.WebUrl, cfg.Cookie.Origins()))
 
 			promMetrics := pMetrics.InitPrometheusMetrics()
 
