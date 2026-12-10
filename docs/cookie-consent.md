@@ -105,7 +105,8 @@ Both sites send the same `jovvix_consent_id`, so all rows share one `anon_id`.
 
 - **Two routes only:** the listed websites may call only `GET /v1/cookie-consents/config` and `POST /v1/cookie-consents`. Every other route, including `/link` and everything that needs sign-in, still accepts only `WEB_URL`.
 - **Exact origins:** each entry must be scheme and host only, with no path, no trailing slash and no `*`. `https` is required outside development.
-- **Checked even with the flow off,** because the other site reads the settings to learn that the pop-up is off.
+- **Empty by default, and empty is never checked:** only the web app can call the API, exactly as before. Leave it empty if you have one site.
+- **When set, it is checked even with the flow off,** because the other site reads the settings to learn that the pop-up is off. A bad value stops the API at start-up.
 
 **What the other website must do:**
 
