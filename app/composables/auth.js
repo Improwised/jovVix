@@ -1,5 +1,6 @@
 import { useUsersStore } from "~~/store/users";
 import { useAiSettingsStore } from "~~/store/aiSettings";
+import { forgetConsentAccepted } from "@/composables/consent";
 
 export const returnToPathFromUrl = (absoluteUrl) => {
   if (!absoluteUrl) {
@@ -18,6 +19,8 @@ export const returnToPathFromUrl = (absoluteUrl) => {
 };
 
 export const handleLogout = async () => {
+  // The next user in this tab must be checked for consent again.
+  forgetConsentAccepted();
   const { setUserData } = useUsersStore();
   const { clear: clearAiSettings } = useAiSettingsStore();
   const { kratosUrl } = useRuntimeConfig().public;

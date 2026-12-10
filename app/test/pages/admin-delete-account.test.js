@@ -31,7 +31,10 @@ const Parent = defineComponent({
 });
 
 beforeAll(async () => {
-  vi.stubGlobal("confirm", () => true);
+  // The page asks with the app's ConfirmModal, never the browser's confirm().
+  vi.stubGlobal("confirm", () => {
+    throw new Error("browser confirm() must not be used");
+  });
   registerEndpoint(useRuntimeConfig().public.apiUrl + "/kratos/user", {
     method: "DELETE",
     handler: () => deleteResponse(),
@@ -63,6 +66,25 @@ const jsonError = (status, body) =>
   });
 
 describe("Admin profile: delete account", () => {
+  it("asks first with the app's pop-up and deletes nothing on Cancel", async () => {
+    const deleted = vi.fn(() => ({ status: "success" }));
+    deleteResponse = deleted;
+    page.vm.deleteConfirmOpen = true;
+    await flushPromises();
+    expect(document.body.textContent).toContain("Delete your account?");
+    await page.vm.confirmDeleteAccount(false);
+    expect(page.vm.deleteConfirmOpen).toBe(false);
+    expect(deleted).not.toHaveBeenCalled();
+  });
+
+  it("deletes after the user confirms", async () => {
+    const deleted = vi.fn(() => ({ status: "success" }));
+    deleteResponse = deleted;
+    page.vm.deleteConfirmOpen = true;
+    await page.vm.confirmDeleteAccount(true);
+    expect(deleted).toHaveBeenCalledOnce();
+  });
+
   it("shows the API's error message when deletion fails", async () => {
     // The API's JSONError body (jsend).
     deleteResponse = () =>

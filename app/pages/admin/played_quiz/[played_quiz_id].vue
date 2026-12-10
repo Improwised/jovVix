@@ -72,7 +72,7 @@ watch(
             class="mt-0.5 size-5 shrink-0 text-jv-coral"
             :stroke-width="2.4"
           />
-          <span>{{ quizError.data }}</span>
+          <span>{{ quizError.data?.data || "Unable to load results" }}</span>
         </div>
 
         <div

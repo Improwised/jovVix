@@ -9,6 +9,7 @@ import UserOperation from "~/composables/user_operation.js";
 import { useSystemEnv } from "~/composables/envs.js";
 import { useSessionStore } from "~~/store/session";
 import { joinRecoveryQuery } from "~~/composables/join_recovery";
+import { redirectIfConsentMissing } from "@/composables/consentConnection";
 
 // define nuxt configs
 const route = useRoute();
@@ -47,7 +48,7 @@ const firstname = computed(() => play.value.firstname);
 const userPlayedQuiz = computed(() => play.value.userPlayedQuiz);
 const sessionId = computed(() => play.value.sessionId);
 
-const selectedAnswer = ref(0);
+const selectedAnswer = ref([]);
 const quizState = ref(app.$Running);
 
 const quizTitle = computed(() => activeQuizTitle.value || "");
@@ -257,14 +258,17 @@ const handleQuizEvents = async (message) => {
   } else {
     if (message?.component === "Question") {
       quizState.value = app.$Running;
-      selectedAnswer.value = 0;
+      selectedAnswer.value = [];
     }
     data.value = message;
     currentComponent.value = message.component;
   }
 };
 
-function handleNetworkEvent() {
+async function handleNetworkEvent() {
+  // A policy update also closes the connection: send the player to agree
+  // instead of showing "Problem connecting with server".
+  if (await redirectIfConsentMissing()) return;
   showConnectingBar.value = true;
 }
 
@@ -286,7 +290,7 @@ const startQuiz = () => {
 };
 
 const sendAnswer = async (answers) => {
-  selectedAnswer.value = 0;
+  selectedAnswer.value = [];
   try {
     const { error } = await userOperationHandler.value.handleSendAnswer(
       answers,
@@ -299,9 +303,7 @@ const sendAnswer = async (answers) => {
       return;
     }
     toast.success(app.$AnswerSubmitted);
-    if (answers.length > 0) {
-      selectedAnswer.value = answers[0];
-    }
+    selectedAnswer.value = answers;
   } catch {
     toast.error("An error occurred while submitting the answer.");
   }

@@ -416,6 +416,9 @@
                       class="text-[12px] font-bold uppercase tracking-[0.14em] text-jv-coral"
                     >
                       Question {{ index + 1 }}
+                      <span class="text-jv-muted">
+                        · {{ questionTypeLabel(question) }}
+                      </span>
                     </p>
                     <h2
                       class="mt-1 break-words text-[20px] font-bold leading-snug text-jv-ink sm:text-[22px]"
@@ -811,6 +814,15 @@ const parseAnswers = (value) => {
 };
 
 const optionLabel = (key) => String.fromCharCode(64 + Number(key));
+
+// Same names as the type select in QuestionFormCard.
+const QUESTION_TYPE_LABELS = {
+  1: "Multiple Choice",
+  2: "Survey",
+  3: "Multiple answer",
+};
+const questionTypeLabel = (question) =>
+  QUESTION_TYPE_LABELS[Number(question.question_type_id)] || "";
 
 const isCorrectAnswer = (question, key) =>
   parseAnswers(question.correct_answer).includes(Number(key));

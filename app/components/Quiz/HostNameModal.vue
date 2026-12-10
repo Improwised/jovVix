@@ -4,6 +4,8 @@ import { User, RefreshCw, ArrowRight, Loader2, X } from "lucide-vue-next";
 import { getRandomAvatarName, getAvatarUrlByName } from "~~/composables/avatar";
 import NavigationLink from "@/components/common/NavigationLink.vue";
 import { useDialogFocus } from "@/composables/useDialogFocus";
+import ConsentCheckbox from "@/components/common/ConsentCheckbox.vue";
+import { DEFAULT_JOIN_TEXT, loadConsentConfig } from "@/composables/consent";
 
 const props = defineProps({
   solo: { type: Boolean, default: false },
@@ -15,6 +17,11 @@ const props = defineProps({
     type: String,
     default: "",
   },
+  // A returning guest's current avatar; empty means a random one.
+  initialAvatar: {
+    type: String,
+    default: "",
+  },
   allowClose: {
     type: Boolean,
     default: false,
@@ -23,19 +30,32 @@ const props = defineProps({
 
 const emits = defineEmits(["submit", "close"]);
 
-const username = ref((props.initialName || "").slice(0, 12));
-const avatarName = ref(getRandomAvatarName());
+// Spaces are not allowed in a name; the box removes them.
+const normalizeName = (name) => (name || "").trim().replace(/\s+/g, "");
+
+const startName = (props.initialName || "").slice(0, 12);
+const username = ref(startName);
+const avatarName = ref(props.initialAvatar || getRandomAvatarName());
 const avatarUrl = computed(() => getAvatarUrlByName(avatarName.value));
 const visible = ref(false);
 const card = ref(null);
 useDialogFocus(card, visible);
 
-const trimmedName = computed(() =>
-  (username.value || "").trim().replace(/\s+/g, "")
+// Guests who host a public quiz tick the same consent box as on the join page
+// (only when the consent flow is on). With the flow off nothing changes.
+const consentConfig = ref({ enabled: false, loaded: false });
+const consentTicked = ref(false);
+// Shown when the consent settings could not be loaded, so the box can't show.
+const configError = ref(false);
+const consentMissing = computed(
+  () => consentConfig.value.enabled && !consentTicked.value
 );
+
+const trimmedName = computed(() => normalizeName(username.value));
 const canSubmit = computed(
   () =>
     !props.submitting &&
+    !consentMissing.value &&
     trimmedName.value.length > 0 &&
     trimmedName.value.length <= 12
 );
@@ -44,11 +64,31 @@ const rerollAvatar = () => {
   avatarName.value = getRandomAvatarName();
 };
 
-const handleSubmit = () => {
+const handleSubmit = async () => {
   if (!canSubmit.value) return;
+  configError.value = false;
+  // The settings load in the background. If they have not loaded yet (slow
+  // network, or the call failed), try once more now: when the flow is on, the
+  // consent box then shows and must be ticked before the guest is created.
+  if (!consentConfig.value.loaded) {
+    consentConfig.value = await loadConsentConfig();
+    // Still not loaded: we can't tell whether consent is needed, so don't send.
+    if (!consentConfig.value.loaded) {
+      configError.value = true;
+      return;
+    }
+    if (consentMissing.value) return;
+  }
   emits("submit", {
     name: trimmedName.value,
     avatarName: avatarName.value,
+    consent: consentConfig.value.enabled && consentTicked.value,
+    // True when a returning guest kept the name and avatar the box opened
+    // with, so the page can reuse that guest instead of creating a new one.
+    unchanged:
+      Boolean(props.initialName) &&
+      trimmedName.value === normalizeName(startName) &&
+      avatarName.value === props.initialAvatar,
   });
 };
 
@@ -61,12 +101,13 @@ const onKeydown = (e) => {
   if (e.key === "Escape") handleClose();
 };
 
-onMounted(() => {
+onMounted(async () => {
   visible.value = true;
   if (import.meta.client) {
     document.addEventListener("keydown", onKeydown);
     document.body.style.overflow = "hidden";
   }
+  consentConfig.value = await loadConsentConfig();
 });
 
 onUnmounted(() => {
@@ -199,6 +240,22 @@ onUnmounted(() => {
                 </div>
               </div>
             </div>
+
+            <ConsentCheckbox
+              id="host-consent"
+              v-model="consentTicked"
+              :config="consentConfig"
+              :text="consentConfig.join_text"
+              :default-text="DEFAULT_JOIN_TEXT"
+            />
+
+            <p
+              v-if="configError"
+              role="alert"
+              class="text-sm font-semibold text-jv-accent-red"
+            >
+              Could not load the privacy settings. Please try again.
+            </p>
 
             <NavigationLink
               type="submit"

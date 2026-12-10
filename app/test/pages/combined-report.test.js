@@ -190,6 +190,17 @@ describe("Combined report page", () => {
     expect(list.findAll('input[type="checkbox"]')).toHaveLength(3);
   });
 
+  it("renders titles containing literal percent and plus signs without crashing", async () => {
+    fetchHolder.state.data.value = {
+      data: {
+        ...structuredClone(fixture),
+        title: "100% Math + C++",
+      },
+    };
+    await flushPromises();
+    expect(wrapper.text()).toContain("100% Math + C++");
+  });
+
   it("shows the API's reason when the report fails", async () => {
     fetchHolder.state.data.value = null;
     fetchHolder.state.error.value = {

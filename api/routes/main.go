@@ -132,6 +132,16 @@ func Setup(app *fiber.App, goqu *goqu.Database, logger *zap.Logger, config confi
 		return err
 	}
 
+	err = setupConsentController(v1, goqu, logger, middleware, config)
+	if err != nil {
+		return err
+	}
+
+	err = setupCookieConsentController(v1, goqu, logger, middleware, config)
+	if err != nil {
+		return err
+	}
+
 	return nil
 }
 
@@ -182,7 +192,7 @@ func setupAuthController(v1 fiber.Router, goqu *goqu.Database, logger *zap.Logge
 		kratos.Get("/auth", authController.DoKratosAuth)
 		kratos.Get("/whoami", authController.GetRegisteredUser)
 		kratos.Put("/user", middlewares.KratosAuthenticated, authController.UpadateRegisteredUser)
-		kratos.Delete("/user", middlewares.KratosAuthenticated, authController.DeleteRegisteredUser)
+		kratos.Delete("/user", middlewares.ConsentExempt, middlewares.KratosAuthenticated, authController.DeleteRegisteredUser)
 	}
 	return nil
 }
@@ -195,7 +205,7 @@ func setupUserController(v1 fiber.Router, goqu *goqu.Database, logger *zap.Logge
 
 	// user route
 	userRouter := v1.Group("/user")
-	userRouter.Get("/who", middlewares.Authenticated, userController.GetUserMeta)
+	userRouter.Get("/who", middlewares.ConsentExempt, middlewares.Authenticated, userController.GetUserMeta)
 	userRouter.Post(fmt.Sprintf("/:%s", constants.Username), userController.CreateGuestUser)
 
 	return nil
@@ -284,7 +294,7 @@ func setupQuizController(v1 fiber.Router, db *goqu.Database, logger *zap.Logger,
 
 	report := admin.Group("/reports")
 	report.Get("/list", quizController.ListQuizzesAnalysis)
-	report.Get(fmt.Sprintf("/:%s/analysis", constants.ActiveQuizId), middleware.VerifyReportAccess, quizController.GetQuizAnalysis)
+	report.Get(fmt.Sprintf("/:%s/analysis", constants.ActiveQuizId), middleware.VerifyReportAccess, middleware.VerifySessionEnded, quizController.GetQuizAnalysis)
 	report.Get(fmt.Sprintf("/quizzes/:%s/combined", constants.QuizId), quizController.GetCombinedReport)
 	return nil
 }
@@ -324,9 +334,9 @@ func setupQuestionController(v1 fiber.Router, db *goqu.Database, logger *zap.Log
 	questionRouter.Post("/", middleware.VerifyQuizEditAccess, questionController.CreateQuestion)
 	questionRouter.Post("/upload", middleware.VerifyQuizEditAccess, middleware.ValidateCsv, questionController.ImportQuestionsByCsv)
 	questionRouter.Post("/upload/preview", middleware.VerifyQuizEditAccess, middleware.ValidateCsv, questionController.PreviewQuestionsCsv)
-	questionRouter.Get(fmt.Sprintf("/:%s", constants.QuestionId), middleware.VerifyQuizEditAccess, questionController.GetQuestionById)
-	questionRouter.Put(fmt.Sprintf("/:%s", constants.QuestionId), middleware.VerifyQuizEditAccess, questionController.UpdateQuestionById)
-	questionRouter.Delete(fmt.Sprintf("/:%s", constants.QuestionId), middleware.VerifyQuizEditAccess, questionController.DeleteQuestionById)
+	questionRouter.Get(fmt.Sprintf("/:%s", constants.QuestionId), middleware.VerifyQuizEditAccess, middleware.VerifyQuestionInQuiz, questionController.GetQuestionById)
+	questionRouter.Put(fmt.Sprintf("/:%s", constants.QuestionId), middleware.VerifyQuizEditAccess, middleware.VerifyQuestionInQuiz, questionController.UpdateQuestionById)
+	questionRouter.Delete(fmt.Sprintf("/:%s", constants.QuestionId), middleware.VerifyQuizEditAccess, middleware.VerifyQuestionInQuiz, questionController.DeleteQuestionById)
 
 	return nil
 }
@@ -390,8 +400,8 @@ func setUpAnalyticsBoardController(v1 fiber.Router, goqu *goqu.Database, logger 
 	}
 
 	analyticsBoard := v1.Group("/analytics_board")
-	analyticsBoard.Get("/user", analyticsBoardUserController.GetAnalyticsForUser)
-	analyticsBoard.Get("/admin", middlewares.KratosAuthenticated, middlewares.VerifyReportAccess, analyticsBoardAdminController.GetAnalyticsForAdmin)
+	analyticsBoard.Get("/user", middlewares.VerifyResultsAvailable, analyticsBoardUserController.GetAnalyticsForUser)
+	analyticsBoard.Get("/admin", middlewares.KratosAuthenticated, middlewares.VerifyReportAccess, middlewares.VerifySessionEnded, analyticsBoardAdminController.GetAnalyticsForAdmin)
 
 	return nil
 }
@@ -404,8 +414,27 @@ func setupUserPlayedQuizeController(v1 fiber.Router, goqu *goqu.Database, logger
 
 	userRouter := v1.Group("/user_played_quizes")
 	userRouter.Get("/", middlewares.KratosAuthenticated, userPlayedQuizeController.ListUserPlayedQuizes)
-	userRouter.Get(fmt.Sprintf("/:%s", constants.UserPlayedQuizId), userPlayedQuizeController.ListUserPlayedQuizesWithQuestionById)
+	userRouter.Get(fmt.Sprintf("/:%s", constants.UserPlayedQuizId), middlewares.VerifyResultsAvailable, userPlayedQuizeController.ListUserPlayedQuizesWithQuestionById)
 	userRouter.Post(fmt.Sprintf("/:%s", constants.QuizSessionInvitationCode), middlewares.Authenticated, userPlayedQuizeController.PlayedQuizValidation)
+	return nil
+}
+
+func setupConsentController(v1 fiber.Router, goqu *goqu.Database, logger *zap.Logger, middleware middlewares.Middleware, config config.AppConfig) error {
+	consentController, err := controller.NewConsentController(goqu, logger, config)
+	if err != nil {
+		return err
+	}
+
+	// Config route is ALWAYS registered (public, no auth).
+	v1.Get("/consents/config", consentController.GetConsentConfig)
+
+	// Status and give routes are only registered when flow is enabled.
+	if config.Consent.Enabled() {
+		v1.Get("/consents/status", middleware.ConsentExempt, middleware.Authenticated, consentController.GetConsentStatus)
+		v1.Post("/consents", middleware.ConsentExempt, middleware.Authenticated, consentController.GiveConsent)
+		v1.Post("/consents/withdraw", middleware.ConsentExempt, middleware.Authenticated, consentController.WithdrawConsent)
+	}
+
 	return nil
 }
 

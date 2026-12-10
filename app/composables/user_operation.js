@@ -36,6 +36,23 @@ export default class UserOperation extends QuizHandler {
 
     this.connectUser();
     this.startPing();
+
+    // A phone that wakes or gets its network back retries now, not at its next backoff step (#462).
+    this.onWake = () => {
+      if (!this.reconnectTimer || document.visibilityState !== "visible")
+        return;
+      clearTimeout(this.reconnectTimer);
+      this.reconnectAttempts = 0;
+      this.retry();
+    };
+    window.addEventListener("online", this.onWake);
+    document.addEventListener("visibilitychange", this.onWake);
+  }
+
+  dispose() {
+    window.removeEventListener("online", this.onWake);
+    document.removeEventListener("visibilitychange", this.onWake);
+    super.dispose();
   }
 
   connectUser() {
@@ -81,17 +98,19 @@ export default class UserOperation extends QuizHandler {
       2000 * Math.pow(1.5, this.reconnectAttempts - 1),
       30000
     );
-    this.reconnectTimer = setTimeout(async () => {
-      this.reconnectTimer = null;
-      try {
-        if (this.reconnectHandler && !(await this.reconnectHandler())) return;
-        if (this.disposed) return;
-        this.connectUser();
-        this.startPing();
-      } catch {
-        this.handleConnectionProblem();
-      }
-    }, delay);
+    this.reconnectTimer = setTimeout(() => this.retry(), delay);
+  }
+
+  async retry() {
+    this.reconnectTimer = null;
+    try {
+      if (this.reconnectHandler && !(await this.reconnectHandler())) return;
+      if (this.disposed) return;
+      this.connectUser();
+      this.startPing();
+    } catch {
+      this.handleConnectionProblem();
+    }
   }
 
   onOpen(event) {

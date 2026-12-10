@@ -14,6 +14,7 @@ import (
 	quizUtilsHelper "github.com/Improwised/jovvix/api/helpers/utils"
 	"github.com/Improwised/jovvix/api/models"
 	"github.com/google/uuid"
+	"github.com/samber/lo"
 )
 
 type Question struct {
@@ -287,10 +288,10 @@ func validateCSVRow(u Question, order int, duration int) (models.Question, []str
 		rowIssues = append(rowIssues, constants.ErrEmptyQuestionText)
 	}
 
-	// Question type must be a known type (single answer / survey).
+	// Question type must be a known type (single answer / survey / multiple answer).
 	questionType, typeErr := quizUtilsHelper.CheckQuestionType(strings.TrimSpace(u.Type))
 	if typeErr != nil {
-		rowIssues = append(rowIssues, fmt.Sprintf("%s (got %q, allowed: %s, %s)", constants.ErrQuestionType, u.Type, constants.SingleAnswerString, constants.SurveyString))
+		rowIssues = append(rowIssues, fmt.Sprintf("%s (got %q, allowed: %s, %s, %s)", constants.ErrQuestionType, u.Type, constants.SingleAnswerString, constants.SurveyString, constants.MultipleAnswerString))
 	}
 
 	// Collect non-empty options, preserving their option number.
@@ -338,6 +339,12 @@ func validateCSVRow(u Question, order int, duration int) (models.Question, []str
 		case constants.Survey:
 			if len(answers) < 1 {
 				rowIssues = append(rowIssues, constants.ErrSurveyAnswerLength)
+			}
+		case constants.MultipleAnswer:
+			if dup := lo.FindDuplicates(answers); len(dup) > 0 {
+				rowIssues = append(rowIssues, fmt.Sprintf("%s (option %d is repeated)", constants.ErrInvalidCorrectAnswer, dup[0]))
+			} else if len(answers) < 2 {
+				rowIssues = append(rowIssues, constants.ErrMultipleAnswerLength)
 			}
 		}
 	}

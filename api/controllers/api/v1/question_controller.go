@@ -164,6 +164,10 @@ func (ctrl *QuestionController) CreateQuestion(c *fiber.Ctx) error {
 		return utils.JSONFail(c, http.StatusBadRequest, utils.ValidatorErrorString(err))
 	}
 
+	if err := quizUtilsHelper.ValidateQuestionAnswers(questionReq.Type, questionReq.Options, questionReq.Answers); err != nil {
+		return utils.JSONFail(c, http.StatusBadRequest, err.Error())
+	}
+
 	_, err = ctrl.quizModel.GetQuizById(quizId)
 	if err != nil {
 		ctrl.logger.Error("error occured while getting quiz settings", zap.Error(err))
@@ -351,6 +355,10 @@ func (ctrl *QuestionController) UpdateQuestionById(c *fiber.Ctx) error {
 	if err != nil {
 		ctrl.logger.Error("validate req error", zap.Any("questionReq", questionReq))
 		return utils.JSONFail(c, http.StatusBadRequest, utils.ValidatorErrorString(err))
+	}
+
+	if err := quizUtilsHelper.ValidateQuestionAnswers(questionReq.Type, questionReq.Options, questionReq.Answers); err != nil {
+		return utils.JSONFail(c, http.StatusBadRequest, err.Error())
 	}
 
 	_, err = ctrl.quizSvc.EditQuestionById(QuizId, QuestionId, models.Question{

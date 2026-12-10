@@ -15,9 +15,11 @@ export function isCorrectAnswer(selectedAnswer, correctAnswer) {
   const selectedArray = parseAndSort(selectedAnswer);
   const correctArray = parseAndSort(correctAnswer);
 
-  // Check if selectedArray is not empty and every element in selectedArray is in correctArray
+  // Correct only when the picks are exactly the correct options. A single
+  // answer question has one correct option, so this is the same as before.
   return (
     selectedArray.length > 0 &&
-    selectedArray.every((value) => correctArray.includes(value))
+    selectedArray.length === correctArray.length &&
+    selectedArray.every((value, i) => value === correctArray[i])
   );
 }

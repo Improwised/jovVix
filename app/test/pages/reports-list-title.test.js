@@ -8,7 +8,7 @@ const vue = await vi.hoisted(() => import("vue"));
 mockNuxtImport("useFetch", () => () => ({
   data: vue.ref({
     data: {
-      count: 1,
+      count: 2,
       data: [
         {
           id: "6f1c2a3e-0000-4000-8000-000000000001",
@@ -16,6 +16,16 @@ mockNuxtImport("useFetch", () => () => ({
           description: { String: "", Valid: false },
           activated_from: { Time: "20-Nov-2026 10:00:00" },
           activated_to: { Time: "20-Nov-2026 10:30:00" },
+          questions: 3,
+          participants: 4,
+          correct_answers: 5,
+        },
+        {
+          id: "6f1c2a3e-0000-4000-8000-000000000002",
+          title: "100% Math + C++",
+          description: { String: "", Valid: false },
+          activated_from: { Time: "21-Nov-2026 10:00:00" },
+          activated_to: { Time: "21-Nov-2026 10:30:00" },
           questions: 3,
           participants: 4,
           correct_answers: 5,
@@ -47,6 +57,18 @@ describe("Reports list", () => {
     expect(nav).toHaveBeenCalledWith({
       path: "/admin/reports/6f1c2a3e-0000-4000-8000-000000000001",
       query: { title: "Maps and Rivers" },
+    });
+
+    nav.mockClear();
+    const percentLink = wrapper.find(
+      'a[href^="/admin/reports/6f1c2a3e-0000-4000-8000-000000000002"]'
+    );
+    expect(percentLink.text()).toContain("100% Math + C++");
+    await percentLink.trigger("click");
+
+    expect(nav).toHaveBeenCalledWith({
+      path: "/admin/reports/6f1c2a3e-0000-4000-8000-000000000002",
+      query: { title: "100% Math + C++" },
     });
   });
 });
