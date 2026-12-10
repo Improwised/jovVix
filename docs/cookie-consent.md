@@ -52,12 +52,13 @@ API routes:
 
 All settings live in `api/.env`. The defaults are in `api/.env.example`.
 
-| Key                     | Default   | Meaning                                                                                                   |
-| ----------------------- | --------- | --------------------------------------------------------------------------------------------------------- |
-| `COOKIE_FLOW`           | `disable` | `enable` turns the pop-up on. Any other value means off.                                                  |
-| `COOKIE_POLICY_VERSION` | `1`       | The current cookie policy version, at most 50 characters, using only letters, numbers, `.`, `_` and `-`.  |
-| `COOKIE_CONSENT_DOMAIN` | _empty_   | Empty means this host only. Set it, for example to `.jovvix.com`, to share the choice across sub-domains. |
-| `COOKIE_GA_ID`          | _empty_   | Your Google Analytics ID (`G-XXXXXXX`). Empty means no Analytics option, and GA never loads.              |
+| Key                      | Default   | Meaning                                                                                                                                                          |
+| ------------------------ | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `COOKIE_FLOW`            | `disable` | `enable` turns the pop-up on. Any other value means off.                                                                                                         |
+| `COOKIE_POLICY_VERSION`  | `1`       | The current cookie policy version, at most 50 characters, using only letters, numbers, `.`, `_` and `-`.                                                         |
+| `COOKIE_CONSENT_DOMAIN`  | _empty_   | Empty means this host only. Set it, for example to `.jovvix.com`, to share the choice across sub-domains.                                                        |
+| `COOKIE_GA_ID`           | _empty_   | Your Google Analytics ID (`G-XXXXXXX`). Empty means no Analytics option, and GA never loads.                                                                     |
+| `COOKIE_ALLOWED_ORIGINS` | _empty_   | Other websites that share the choice, for example `https://jovvix.com`. See [Sharing the Choice With Another Website](#sharing-the-choice-with-another-website). |
 
 The pop-up links to `PRIVACY_POLICY_URL`, the same setting the [consent flow](consent-flow.md) uses, so it must be set when the pop-up is on.
 
@@ -78,6 +79,60 @@ All pop-up text is in one file, `app/config/cookieNotice.js`.
 > **Deploy the API before the web app.** The web app asks the API for the cookie settings when a page loads. If the new web app goes live first, that call fails, and no music or AI settings are saved for anyone, even with the pop-up off.
 
 Every visitor sees the pop-up on their next visit. While the pop-up is off, the browser reuses the "off" answer for up to 5 minutes instead of asking on every page load, so a visitor who already had the site open may see the pop-up up to 5 minutes later.
+
+## Sharing the Choice With Another Website
+
+A visitor can make one choice that covers the web app and another website on the same domain, for example `app.jovvix.com` and `jovvix.com`. The choice is made once, on either site, and saved once in `cookie_consents`.
+
+**How it works:**
+
+1. Both sites show the same pop-up.
+2. Both save the choice through this API (`POST /v1/cookie-consents`).
+3. The API sets `jovvix_consent` and `jovvix_consent_id` for the shared domain, so the browser sends them to both sites.
+4. When a visitor opens the other site, it finds a valid choice for the current `COOKIE_POLICY_VERSION`, so it doesn't ask again.
+
+Both sites send the same `jovvix_consent_id`, so all rows share one `anon_id`.
+
+**Settings in `api/.env`:**
+
+| Key                      | Example              | Why                                                                                                                                                                                                       |
+| ------------------------ | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `COOKIE_CONSENT_DOMAIN`  | `.jovvix.com`        | Sets both cookies for the whole domain. The API must run on a host inside that domain (for example `app.jovvix.com/api`). Otherwise the browser drops the cookies, and the other site asks on every page. |
+| `COOKIE_ALLOWED_ORIGINS` | `https://jovvix.com` | Lets the other site call the API from the browser.                                                                                                                                                        |
+| `COOKIE_GA_ID`           | `G-XXXXXXX`          | One Google Analytics ID for both sites, so `_ga` is the same cookie on both.                                                                                                                              |
+
+`COOKIE_ALLOWED_ORIGINS` rules:
+
+- **Two routes only:** the listed websites may call only `GET /v1/cookie-consents/config` and `POST /v1/cookie-consents`. Every other route, including `/link` and everything that needs sign-in, still accepts only `WEB_URL`.
+- **Exact origins:** each entry must be scheme and host only, with no path, no trailing slash and no `*`. `https` is required outside development.
+- **Checked even with the flow off,** because the other site reads the settings to learn that the pop-up is off.
+
+**What the other website must do:**
+
+- **On each page,** call `GET <api>/v1/cookie-consents/config` with `credentials: "include"`.
+  - `enabled: false`: keep the site's old behaviour.
+  - `enabled: true`: show the pop-up unless `choice` is valid for `version`.
+  - The API can't be reached: load nothing optional.
+- **Save** with `POST <api>/v1/cookie-consents`, sending a JSON body `{"functional": bool, "analytics": bool}` and `credentials: "include"`.
+- **Load Google Analytics** only when the choice allows analytics, and use `ga_id` from the config. If the visitor says no, delete the `_ga*` cookies.
+- **Add a "Cookie settings" link** that reopens the pop-up.
+- **Use the same pop-up text** as `app/config/cookieNotice.js`.
+
+**Deploy order:**
+
+1. Deploy the API with the settings above, with the flow still off.
+2. Deploy the other website. It keeps its old behaviour while the flow is off.
+3. Set `COOKIE_FLOW=enable` and restart the API. Both sites switch together, within 5 minutes because of the config's cache.
+
+**Testing on one machine.** Cookies ignore the port, so two local sites on the same host share them. For example, run the app on `http://127.0.0.1:5000` and the website on `http://127.0.0.1:4321`, and set:
+
+- `COOKIE_ALLOWED_ORIGINS=http://127.0.0.1:4321`;
+- `COOKIE_CONSENT_DOMAIN` empty;
+- `IS_DEVELOPMENT=true`.
+
+Use `127.0.0.1` for both sites, not `localhost`: they are different hosts.
+
+`jovvix_consent_id` is sent to every site on the shared domain. It is a random ID with no personal data, and only this API reads it.
 
 ## Changing the Policy Version
 

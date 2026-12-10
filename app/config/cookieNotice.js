@@ -57,8 +57,8 @@ export const COOKIE_CATEGORIES = [
     needsGA: true,
     title: "Analytics",
     summary:
-      "Helps us see which pages are used so we can improve jovVix (Google Analytics).",
-    what: "Google Analytics cookies (_ga, _ga_<id>) and visit data such as pages viewed, device and approximate location, sent to Google.",
+      "Helps us see which pages are used on jovvix.com and in the jovVix app, so we can improve them (Google Analytics).",
+    what: "Google Analytics cookies (_ga, _ga_<id>) and visit data such as pages viewed, device and approximate location, sent to Google. The same choice applies on jovvix.com and in the app.",
     why: "To understand how jovVix is used and make it better.",
     howLong: "Up to 13 months, or until you turn this off.",
   },
