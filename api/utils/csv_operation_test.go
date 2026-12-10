@@ -479,4 +479,16 @@ func TestExtractQuestionsFromCSVMultipleAnswer(t *testing.T) {
 			assert.Contains(t, err.Error(), "allowed: single answer, survey, multiple answer")
 		}
 	})
+
+	// The import preview shares validateCSVRow, so it flags the same rows before import.
+	t.Run("preview applies the same rules", func(t *testing.T) {
+		rows := PreviewCSVRows([]Question{row("1|3"), row("2"), row("1|1")})
+		if assert.Len(t, rows, 3) {
+			assert.Empty(t, rows[0].Errors)
+			assert.Equal(t, []string{constants.ErrMultipleAnswerLength}, rows[1].Errors)
+			if assert.Len(t, rows[2].Errors, 1) {
+				assert.Contains(t, rows[2].Errors[0], "option 1 is repeated")
+			}
+		}
+	})
 }
