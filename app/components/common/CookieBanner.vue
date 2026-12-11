@@ -117,6 +117,16 @@
             <template v-if="category.note"
               ><br /><b>Note:</b> {{ category.note }}</template
             >
+            <template v-if="config.policy_url"
+              ><br /><a
+                :href="config.policy_url"
+                target="_blank"
+                rel="noopener noreferrer"
+                :data-test="`cookie-full-list-${category.key}`"
+                class="font-semibold text-jv-coral underline underline-offset-2"
+                >{{ COOKIE_FULL_LIST_TEXT }} &rarr;</a
+              ></template
+            >
           </p>
         </li>
       </ul>
@@ -188,6 +198,7 @@ import {
   COOKIE_BANNER_TITLE,
   COOKIE_BUTTONS,
   COOKIE_CATEGORIES,
+  COOKIE_FULL_LIST_TEXT,
   COOKIE_PRIVACY_LINK_TEXT,
   COOKIE_STATUS,
   GUEST_DATA_RETENTION,

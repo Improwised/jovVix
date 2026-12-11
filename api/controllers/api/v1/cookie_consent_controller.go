@@ -100,6 +100,11 @@ func (ctrl *CookieConsentController) GetCookieConsentConfig(c *fiber.Ctx) error 
 		"ga_id":       ctrl.cookieConfig.GAID,
 		"privacy_url": ctrl.cookieConfig.PrivacyPolicyURL,
 	}
+	// Optional "full list" link (COOKIE_POLICY_URL). Sent only when set, so
+	// the pop-ups show the link only then.
+	if ctrl.cookieConfig.PolicyURL != "" {
+		data["policy_url"] = ctrl.cookieConfig.PolicyURL
+	}
 	// Send back the visitor's current choice from the jovvix_consent cookie.
 	// When the web app runs on another host than the API, the page cannot read
 	// that cookie itself, so it uses this copy instead.

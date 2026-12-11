@@ -275,6 +275,32 @@ describe("CookieBanner", () => {
     expect(detail.text()).toContain("How long:");
   });
 
+  it("Details links to the cookie list only when COOKIE_POLICY_URL is set", async () => {
+    const url = "https://example.com/privacy#cookies-tracking";
+    const wrapper = await mountBanner({
+      config: { ...enabledConfig(), policy_url: url },
+    });
+    await wrapper.find("[data-test='cookie-customize']").trigger("click");
+    await wrapper
+      .find("[data-test='cookie-details-necessary']")
+      .trigger("click");
+    const link = wrapper.find("[data-test='cookie-full-list-necessary']");
+    expect(link.attributes("href")).toBe(url);
+    expect(link.attributes("rel")).toContain("noopener");
+  });
+
+  it("shows no cookie-list link when COOKIE_POLICY_URL is empty", async () => {
+    const wrapper = await mountBanner({ config: enabledConfig() });
+    await wrapper.find("[data-test='cookie-customize']").trigger("click");
+    await wrapper
+      .find("[data-test='cookie-details-necessary']")
+      .trigger("click");
+    expect(
+      wrapper.find("[data-test='cookie-full-list-necessary']").exists()
+    ).toBe(false);
+    expect(wrapper.text()).not.toContain("See the full list");
+  });
+
   it("tries the settings again on the next page when they failed to load", async () => {
     configFails = true;
     const wrapper = await mountBanner({

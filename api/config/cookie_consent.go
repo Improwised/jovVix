@@ -14,6 +14,11 @@ type CookieConsentConfig struct {
 	PolicyVersion string `envconfig:"COOKIE_POLICY_VERSION" default:"1"`
 	Domain        string `envconfig:"COOKIE_CONSENT_DOMAIN"`
 	GAID          string `envconfig:"COOKIE_GA_ID"`
+	// PolicyURL is an optional link to the part of the Privacy Policy that
+	// lists every cookie and browser item, for example
+	// https://jovvix.com/privacy-policy/#cookies-tracking. Empty = the pop-up
+	// shows no "full list" link.
+	PolicyURL string `envconfig:"COOKIE_POLICY_URL"`
 	// AllowedOrigins lists other websites (comma-separated origins, for example
 	// https://jovvix.com) that may read the cookie settings and save a choice,
 	// so one choice is shared with them. Only the two cookie routes allow them
@@ -78,6 +83,14 @@ func (c CookieConsentConfig) Validate(isDevelopment bool) error {
 	}
 	if err := validateURL(c.PrivacyPolicyURL, isDevelopment); err != nil {
 		return fmt.Errorf("PRIVACY_POLICY_URL: %w", err)
+	}
+
+	// validateURL allows only http and https, so a "javascript:" link can never
+	// reach the pop-up. A #section is allowed.
+	if c.PolicyURL != "" {
+		if err := validateURL(c.PolicyURL, isDevelopment); err != nil {
+			return fmt.Errorf("COOKIE_POLICY_URL: %w", err)
+		}
 	}
 
 	if c.GAID != "" && !gaIDPattern.MatchString(c.GAID) {
