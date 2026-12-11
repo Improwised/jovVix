@@ -86,8 +86,7 @@ func postChoice(t *testing.T, app *fiber.App, body, cookies string) *http.Respon
 func choiceCookie(t *testing.T, resp *http.Response) (*http.Cookie, cookieChoice) {
 	t.Helper()
 	for _, ck := range resp.Cookies() {
-		// Skip the deletions of copies on other domains (expireOtherScopes).
-		if ck.Name == CookieConsentCookie && ck.MaxAge >= 0 {
+		if ck.Name == CookieConsentCookie {
 			choice, ok := readCookieChoice(ck.Value)
 			require.True(t, ok, "cookie value must decode")
 			return ck, choice
@@ -101,7 +100,7 @@ func choiceCookie(t *testing.T, resp *http.Response) (*http.Cookie, cookieChoice
 func anonIDCookie(t *testing.T, resp *http.Response) *http.Cookie {
 	t.Helper()
 	for _, ck := range resp.Cookies() {
-		if ck.Name == CookieConsentIDCookie && ck.MaxAge >= 0 {
+		if ck.Name == CookieConsentIDCookie {
 			return ck
 		}
 	}
@@ -310,69 +309,6 @@ func TestSaveChoiceNotSecureInDevelopment(t *testing.T) {
 	ck, _ := choiceCookie(t, resp)
 	require.False(t, ck.Secure)
 	require.False(t, anonIDCookie(t, resp).Secure)
-}
-
-// expiredScopes lists, for the cookie called name, the Domain of every
-// deletion in the reply ("" = this host only), without a leading dot.
-func expiredScopes(resp *http.Response, name string) []string {
-	var scopes []string
-	for _, ck := range resp.Cookies() {
-		if ck.Name == name && ck.MaxAge < 0 {
-			scopes = append(scopes, strings.TrimPrefix(ck.Domain, "."))
-		}
-	}
-	return scopes
-}
-
-func saveOnHost(t *testing.T, cfg config.CookieConsentConfig, host string) *http.Response {
-	t.Helper()
-	app := newCookieTestApp(t, newCookieTestDB(t), cfg, false)
-	req := httptest.NewRequest(http.MethodPost, "/cookie-consents", strings.NewReader(`{"functional":false,"analytics":false}`))
-	req.Header.Set("Content-Type", "application/json")
-	req.Host = host
-	resp, err := app.Test(req)
-	require.NoError(t, err)
-	return resp
-}
-
-func TestSaveChoiceDeletesCopiesOnOtherDomains(t *testing.T) {
-	// Shared domain: delete the host-only and app.jovvix.com copies, keep
-	// (and set) the .jovvix.com one.
-	cfg := cookieTestConfig("enable", "")
-	cfg.Domain = ".jovvix.com"
-	resp := saveOnHost(t, cfg, "app.jovvix.com")
-	for _, name := range []string{CookieConsentCookie, CookieConsentIDCookie} {
-		require.ElementsMatch(t, []string{"", "app.jovvix.com"}, expiredScopes(resp, name), name)
-	}
-	ck, choice := choiceCookie(t, resp)
-	require.Equal(t, "jovvix.com", strings.TrimPrefix(ck.Domain, "."))
-	require.False(t, choice.Categories.Analytics)
-	require.Equal(t, "jovvix.com", strings.TrimPrefix(anonIDCookie(t, resp).Domain, "."))
-
-	// The deletions are Secure outside development, like the cookies they match.
-	for _, ck := range resp.Cookies() {
-		if ck.MaxAge < 0 {
-			require.True(t, ck.Secure, "%s on %q", ck.Name, ck.Domain)
-		}
-	}
-}
-
-func TestSaveChoiceDeletesSharedCopiesWhenHostOnly(t *testing.T) {
-	// The domain was shared before and is now this host only: delete the
-	// copies on app.jovvix.com and jovvix.com, set the host-only one.
-	resp := saveOnHost(t, cookieTestConfig("enable", ""), "app.jovvix.com")
-	for _, name := range []string{CookieConsentCookie, CookieConsentIDCookie} {
-		require.ElementsMatch(t, []string{"app.jovvix.com", "jovvix.com"}, expiredScopes(resp, name), name)
-	}
-	ck, _ := choiceCookie(t, resp)
-	require.Empty(t, ck.Domain)
-}
-
-func TestSaveChoiceOnIPHostDeletesNothingElse(t *testing.T) {
-	resp := saveOnHost(t, cookieTestConfig("enable", ""), "127.0.0.1:3000")
-	require.Empty(t, expiredScopes(resp, CookieConsentCookie))
-	require.Empty(t, expiredScopes(resp, CookieConsentIDCookie))
-	choiceCookie(t, resp)
 }
 
 func TestSaveChoiceUsesConfiguredDomain(t *testing.T) {

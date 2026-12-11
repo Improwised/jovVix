@@ -222,11 +222,6 @@ func (ctrl *CookieConsentController) SaveCookieConsent(c *fiber.Ctx) error {
 	// Not HttpOnly: the page must read the choice to decide what may load.
 	ctrl.setCookie(c, CookieConsentCookie, url.PathEscape(string(choiceJSON)), false, now)
 	ctrl.setCookie(c, CookieConsentIDCookie, anonID, true, now)
-	// Remove copies left on another domain (after COOKIE_CONSENT_DOMAIN changed),
-	// so an old choice can never be read instead of this one. Must come after
-	// setCookie: c.Cookie replaces the first Set-Cookie with the same name.
-	ctrl.expireOtherScopes(c, CookieConsentCookie)
-	ctrl.expireOtherScopes(c, CookieConsentIDCookie)
 
 	return utils.JSONSuccess(c, http.StatusOK, map[string]any{
 		"version":    version,
@@ -303,49 +298,6 @@ func (ctrl *CookieConsentController) setCookie(c *fiber.Ctx, name, value string,
 		SameSite: fiber.CookieSameSiteLaxMode,
 		HTTPOnly: httpOnly,
 	})
-}
-
-// expireOtherScopes deletes the cookie called name on every domain it may
-// still exist on from an earlier COOKIE_CONSENT_DOMAIN: this host only, and
-// each parent domain of the host (for app.jovvix.com: app.jovvix.com and
-// jovvix.com), except the domain the API is setting it on now.
-//
-// Why: with two cookies of the same name, the browser sends the older one
-// first, and both this API (c.Cookies) and the page read the first one. A new
-// "no" would then lose to an old "yes" until that old cookie expired.
-//
-// Raw Set-Cookie headers are used because Fiber's c.Cookie keeps only one
-// cookie per name in a response.
-func (ctrl *CookieConsentController) expireOtherScopes(c *fiber.Ctx, name string) {
-	host := c.Hostname()
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
-	}
-	host = strings.ToLower(host)
-	current := strings.ToLower(strings.TrimPrefix(ctrl.cookieDomain(c), "."))
-
-	// "" means this host only (no Domain attribute).
-	scopes := []string{""}
-	if net.ParseIP(host) == nil {
-		labels := strings.Split(host, ".")
-		for i := 0; i+1 < len(labels); i++ {
-			scopes = append(scopes, strings.Join(labels[i:], "."))
-		}
-	}
-
-	for _, scope := range scopes {
-		if scope == current {
-			continue
-		}
-		header := name + "=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax"
-		if scope != "" {
-			header += "; Domain=" + scope
-		}
-		if !ctrl.isDevelopment {
-			header += "; Secure"
-		}
-		c.Response().Header.Add(fiber.HeaderSetCookie, header)
-	}
 }
 
 // cookieDomain returns COOKIE_CONSENT_DOMAIN when the request host belongs to it.

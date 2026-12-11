@@ -19,6 +19,7 @@ import {
 } from "../../composables/cookieStorage";
 import {
   applyAnalyticsChoice,
+  GA_COOKIE_EXPIRES,
   GA_READY_FLAG,
   GA_SCRIPT_ID,
 } from "../../plugins/analytics.client";
@@ -528,6 +529,15 @@ describe("Google Analytics gate", () => {
     expect(gaScripts().length).toBe(1);
     expect(gaScripts()[0].getAttribute("src")).toContain(`id=${GA_ID}`);
     expect(window[`ga-disable-${GA_ID}`]).toBe(false);
+  });
+
+  it("tells GA to keep its cookies for 13 months, as the notice says", () => {
+    window.dataLayer = [];
+    applyAnalyticsChoice(enabledConfig, choiceOf(false, true));
+    const config = window.dataLayer.find((entry) => entry[0] === "config");
+    expect(config[1]).toBe(GA_ID);
+    expect(config[2]).toEqual({ cookie_expires: 395 * 24 * 60 * 60 });
+    expect(GA_COOKIE_EXPIRES).toBe(34128000);
   });
 
   it("sets GA up only once when Analytics is turned off and on again", () => {

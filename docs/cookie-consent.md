@@ -114,11 +114,12 @@ The app's pop-up says "Your choice also applies on jovvix.com" (naming each host
 **What the other website must do:**
 
 - **On each page,** call `GET <api>/v1/cookie-consents/config` with `credentials: "include"`.
-  - `enabled: false`: keep the site's old behaviour.
+  - `enabled: false`: keep the site's old behaviour, but if the visitor's saved `jovvix_consent` says `analytics: false`, still don't load Google Analytics. A "no" given while the flow was on must keep working after a rollback.
   - `enabled: true`: show the pop-up unless `choice` is valid for `version`.
   - The API can't be reached: load nothing optional.
 - **Save** with `POST <api>/v1/cookie-consents`, sending a JSON body `{"functional": bool, "analytics": bool}` and `credentials: "include"`.
 - **Load Google Analytics** only when the choice allows analytics, and use `ga_id` from the config. If the visitor says no, delete the `_ga*` cookies.
+- **Keep the `_ga` cookies for 13 months,** as the pop-up says: `gtag("config", id, { cookie_expires: 34128000 })`. Google's default is 2 years.
 - **Add a "Cookie settings" link** that reopens the pop-up.
 - **Use the same pop-up text** as `app/config/cookieNotice.js`.
 
@@ -136,15 +137,15 @@ The app's pop-up says "Your choice also applies on jovvix.com" (naming each host
 
 Use `127.0.0.1` for both sites, not `localhost`: they are different hosts.
 
+**The website's Google Analytics now depends on the API.** It waits for the config reply (up to 5 seconds) before loading anything, even with the flow off. If the API can't be reached, the website loads no Google Analytics until it can. This is accepted: when unsure, nothing optional is loaded.
+
 `jovvix_consent_id` is sent to every site on the shared domain. It is a random ID with no personal data, and only this API reads it.
 
-## Changing the Cookie Domain
+## Choosing the Cookie Domain
 
-Changing `COOKIE_CONSENT_DOMAIN` while the pop-up is on leaves the old cookies in visitors' browsers, on the old domain. A browser with two cookies of the same name sends the older one first, so the old choice would still be read.
+Set `COOKIE_CONSENT_DOMAIN` **before** turning the pop-up on, and **don't change it afterwards**.
 
-The API handles this. Each time a visitor saves a choice, it deletes `jovvix_consent` and `jovvix_consent_id` on this host and its parent domains, except the domain it sets them on now.
-
-Until a visitor saves again, their old choice can still apply. To clear it for everyone at once, raise `COOKIE_POLICY_VERSION` together with the domain change. Every visitor is then asked again, and their next save removes the old cookies.
+Changing it later leaves the old cookies in visitors' browsers, on the old domain. A browser with two cookies of the same name sends the older one first, so an old choice could be read instead of the new one. The API doesn't delete cookies on other domains automatically, because a parent domain such as `jovvix.com` may hold another site's current cookie (for example production's, when staging also runs under `jovvix.com`).
 
 ## Changing the Policy Version
 
@@ -152,4 +153,7 @@ When the cookie policy changes, or you start using Google Analytics, raise `COOK
 
 ## Turning It Off
 
-Set `COOKIE_FLOW=disable` and restart the API. The pop-up and the Cookie settings link disappear, Google Analytics is not loaded, and no new rows are written. Existing rows stay in the table as a record.
+Set `COOKIE_FLOW=disable` and restart the API. The pop-up and the Cookie settings link disappear, and no new rows are written. Existing rows stay in the table as a record.
+
+- **The web app** loads no Google Analytics.
+- **A website sharing the choice** goes back to its old behaviour (Google Analytics for everyone) within 5 minutes, except for visitors whose saved choice says no to Analytics: their "no" is still respected.

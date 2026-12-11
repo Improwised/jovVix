@@ -109,9 +109,7 @@ export const loadCookieConsentConfig = async () => {
       const data = response?.data?.enabled ? response.data : null;
       // The API also sends the choice it read from the cookie it received.
       // It is used first, so a page that cannot read the cookie itself (web
-      // app and API on different hosts) still follows the choice. Old copies
-      // left on another domain after COOKIE_CONSENT_DOMAIN changed are deleted
-      // by the API when the visitor next saves a choice (expireOtherScopes).
+      // app and API on different hosts) still follows the choice.
       serverChoice = parseServerChoice(data?.choice);
       if (data) {
         delete data.choice;
