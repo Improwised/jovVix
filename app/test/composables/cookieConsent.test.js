@@ -279,6 +279,17 @@ describe("saveCookieChoice", () => {
     expect(hasConsent("analytics")).toBe(false);
   });
 
+  it("follows a newer policy version from the API after saving", async () => {
+    // The page loaded with version 1; the API was restarted with version 2.
+    useCookieConsentConfig().value = { ...enabledConfig, version: "1" };
+
+    await saveCookieChoice({ functional: true, analytics: true });
+
+    expect(useCookieConsentConfig().value.version).toBe("2");
+    expect(needsChoice()).toBe(false);
+    expect(hasConsent("analytics")).toBe(true);
+  });
+
   it("reject removes the optional data and keeps the necessary keys", async () => {
     localStorage.setItem("music-store", '{"music":true}');
     localStorage.setItem("ai-settings-store", '{"settings":{}}');

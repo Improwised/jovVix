@@ -107,6 +107,7 @@ The app's pop-up says "Your choice also applies on jovvix.com" (naming each host
 `COOKIE_ALLOWED_ORIGINS` rules:
 
 - **Two routes only:** the listed websites may call only `GET /v1/cookie-consents/config` and `POST /v1/cookie-consents`. Every other route, including `/link` and everything that needs sign-in, still accepts only `WEB_URL`.
+- **Same shared domain:** every listed website must be on `COOKIE_CONSENT_DOMAIN` (for example `https://jovvix.com` with `.jovvix.com`). Otherwise the cookie isn't shared with it, even though the app's pop-up names it. List every host the site is served on, for example also `https://www.jovvix.com` if that serves pages.
 - **Exact origins:** each entry must be scheme and host only, with no path, no trailing slash and no `*`. `https` is required outside development.
 - **Empty by default, and empty is never checked:** only the web app can call the API, exactly as before. Leave it empty if you have one site.
 - **When set, it is checked even with the flow off,** because the other site reads the settings to learn that the pop-up is off. A bad value stops the API at start-up.
@@ -125,7 +126,7 @@ The app's pop-up says "Your choice also applies on jovvix.com" (naming each host
 
 **Deploy order:**
 
-1. Deploy the API with the settings above, with the flow still off.
+1. Deploy the API with the settings above, with the flow still off. Set `COOKIE_GA_ID` before turning the flow on: without it, every save stores `analytics: false`, and the website would read that as a "no" after a later rollback.
 2. Deploy the other website. It keeps its old behaviour while the flow is off.
 3. Set `COOKIE_FLOW=enable` and restart the API. Both sites switch together, within 5 minutes because of the config's cache.
 

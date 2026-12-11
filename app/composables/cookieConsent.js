@@ -212,6 +212,11 @@ export const saveCookieChoice = async ({ functional, analytics }) => {
   // is used only when the reply has no categories. With neither, nothing is
   // allowed.
   if (saved?.categories && typeof saved.categories === "object") {
+    // The policy version changed while this page was open: follow the API's
+    // version, or the new choice would look out of date until a reload.
+    if (saved.version && saved.version !== config.version) {
+      useCookieConsentConfig().value = { ...config, version: saved.version };
+    }
     useCookieChoice().value = {
       v: saved.version ?? config.version,
       c: saved.categories,
