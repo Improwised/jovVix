@@ -7,6 +7,11 @@ export const COOKIE_BANNER_TEXT =
 
 export const COOKIE_PRIVACY_LINK_TEXT = "Read our Privacy Policy";
 
+// Shown only when the API sends shared_with (COOKIE_ALLOWED_ORIGINS is set),
+// naming the other websites that use the same choice, e.g. "jovvix.com".
+export const COOKIE_SHARED_NOTE = (sites) =>
+  `Your choice also applies on ${sites.join(" and ")}.`;
+
 // Link text at the end of each category's details. Shown only when the API
 // sends policy_url (COOKIE_POLICY_URL); empty means no link.
 export const COOKIE_FULL_LIST_TEXT = "See the full list in our Privacy Policy";
@@ -61,8 +66,8 @@ export const COOKIE_CATEGORIES = [
     needsGA: true,
     title: "Analytics",
     summary:
-      "Helps us see which pages are used on jovvix.com and in the jovVix app, so we can improve them (Google Analytics).",
-    what: "Google Analytics cookies (_ga, _ga_<id>) and visit data such as pages viewed, device and approximate location, sent to Google. The same choice applies on jovvix.com and in the app.",
+      "Helps us see which pages are used so we can improve jovVix (Google Analytics).",
+    what: "Google Analytics cookies (_ga, _ga_<id>) and visit data such as pages viewed, device and approximate location, sent to Google.",
     why: "To understand how jovVix is used and make it better.",
     howLong: "Up to 13 months, or until you turn this off.",
   },

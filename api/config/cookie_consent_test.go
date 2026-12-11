@@ -42,6 +42,12 @@ func TestCookieConsentConfig_Validate_OriginsCheckedWhenOff(t *testing.T) {
 	assert.ErrorContains(t, c.Validate(false), "COOKIE_ALLOWED_ORIGINS")
 }
 
+func TestCookieConsentConfig_SharedHosts(t *testing.T) {
+	c := CookieConsentConfig{AllowedOrigins: "https://jovvix.com, https://www.jovvix.com, http://127.0.0.1:4321"}
+	assert.Equal(t, []string{"jovvix.com", "www.jovvix.com", "127.0.0.1:4321"}, c.SharedHosts())
+	assert.Empty(t, CookieConsentConfig{}.SharedHosts())
+}
+
 func TestCookieConsentConfig_Origins(t *testing.T) {
 	c := CookieConsentConfig{AllowedOrigins: " https://jovvix.com ,, https://www.jovvix.com,"}
 	assert.Equal(t, []string{"https://jovvix.com", "https://www.jovvix.com"}, c.Origins())

@@ -289,6 +289,27 @@ describe("CookieBanner", () => {
     expect(link.attributes("rel")).toContain("noopener");
   });
 
+  it("names the sites that share the choice only when the API sends them", async () => {
+    let wrapper = await mountBanner({
+      config: { ...enabledConfig(), shared_with: ["jovvix.com"] },
+    });
+    expect(wrapper.find("[data-test='cookie-shared-note']").text()).toBe(
+      "Your choice also applies on jovvix.com."
+    );
+    wrapper.unmount();
+
+    wrapper = await mountBanner({ config: enabledConfig("G-TEST1234") });
+    expect(wrapper.find("[data-test='cookie-shared-note']").exists()).toBe(
+      false
+    );
+    // Nothing else in the pop-up claims another site either.
+    await wrapper.find("[data-test='cookie-customize']").trigger("click");
+    await wrapper
+      .find("[data-test='cookie-details-analytics']")
+      .trigger("click");
+    expect(wrapper.text()).not.toContain("jovvix.com");
+  });
+
   it("shows no cookie-list link when COOKIE_POLICY_URL is empty", async () => {
     const wrapper = await mountBanner({ config: enabledConfig() });
     await wrapper.find("[data-test='cookie-customize']").trigger("click");

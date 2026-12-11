@@ -51,6 +51,19 @@ func (c CookieConsentConfig) Origins() []string {
 	return origins
 }
 
+// SharedHosts returns the host (with any port) of each COOKIE_ALLOWED_ORIGINS
+// entry, for example "jovvix.com". The pop-up names these sites, so it says
+// the choice is shared only when it really is.
+func (c CookieConsentConfig) SharedHosts() []string {
+	var hosts []string
+	for _, origin := range c.Origins() {
+		if u, err := url.Parse(origin); err == nil && u.Host != "" {
+			hosts = append(hosts, u.Host)
+		}
+	}
+	return hosts
+}
+
 // Validate returns an error naming the first bad key. COOKIE_ALLOWED_ORIGINS
 // is always checked, because the other website reads the settings (and learns
 // that the flow is off) even when the flow is off. The other keys are checked

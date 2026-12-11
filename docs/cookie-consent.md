@@ -94,6 +94,8 @@ A visitor can make one choice that covers the web app and another website on the
 
 Both sites send the same `jovvix_consent_id`, so all rows share one `anon_id`.
 
+The app's pop-up says "Your choice also applies on jovvix.com" (naming each host in `COOKIE_ALLOWED_ORIGINS`) only when that setting is set. With it empty, the pop-up mentions no other site.
+
 **Settings in `api/.env`:**
 
 | Key                      | Example              | Why                                                                                                                                                                                                       |
@@ -135,6 +137,14 @@ Both sites send the same `jovvix_consent_id`, so all rows share one `anon_id`.
 Use `127.0.0.1` for both sites, not `localhost`: they are different hosts.
 
 `jovvix_consent_id` is sent to every site on the shared domain. It is a random ID with no personal data, and only this API reads it.
+
+## Changing the Cookie Domain
+
+Changing `COOKIE_CONSENT_DOMAIN` while the pop-up is on leaves the old cookies in visitors' browsers, on the old domain. A browser with two cookies of the same name sends the older one first, so the old choice would still be read.
+
+The API handles this. Each time a visitor saves a choice, it deletes `jovvix_consent` and `jovvix_consent_id` on this host and its parent domains, except the domain it sets them on now.
+
+Until a visitor saves again, their old choice can still apply. To clear it for everyone at once, raise `COOKIE_POLICY_VERSION` together with the domain change. Every visitor is then asked again, and their next save removes the old cookies.
 
 ## Changing the Policy Version
 
