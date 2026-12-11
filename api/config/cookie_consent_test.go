@@ -35,6 +35,25 @@ func TestCookieConsentConfig_Validate_Off(t *testing.T) {
 	assert.NoError(t, c.Validate(false))
 }
 
+func TestCookieConsentConfig_Validate_OriginsCheckedWhenOff(t *testing.T) {
+	// The other website reads the settings even when the flow is off, so a
+	// bad origin is refused whatever the flow.
+	c := CookieConsentConfig{Flow: "disable", AllowedOrigins: "https://*.jovvix.com"}
+	assert.ErrorContains(t, c.Validate(false), "COOKIE_ALLOWED_ORIGINS")
+}
+
+func TestCookieConsentConfig_SharedHosts(t *testing.T) {
+	c := CookieConsentConfig{AllowedOrigins: "https://jovvix.com, https://www.jovvix.com, http://127.0.0.1:4321"}
+	assert.Equal(t, []string{"jovvix.com", "www.jovvix.com", "127.0.0.1:4321"}, c.SharedHosts())
+	assert.Empty(t, CookieConsentConfig{}.SharedHosts())
+}
+
+func TestCookieConsentConfig_Origins(t *testing.T) {
+	c := CookieConsentConfig{AllowedOrigins: " https://jovvix.com ,, https://www.jovvix.com,"}
+	assert.Equal(t, []string{"https://jovvix.com", "https://www.jovvix.com"}, c.Origins())
+	assert.Empty(t, CookieConsentConfig{}.Origins())
+}
+
 func TestCookieConsentConfig_Validate(t *testing.T) {
 	valid := func() CookieConsentConfig {
 		return CookieConsentConfig{
@@ -64,6 +83,20 @@ func TestCookieConsentConfig_Validate(t *testing.T) {
 		{"bad GA id", func(c *CookieConsentConfig) { c.GAID = "UA-123" }, false, "COOKIE_GA_ID"},
 		{"GA id with script text", func(c *CookieConsentConfig) { c.GAID = "G-ABC\"><script>" }, false, "COOKIE_GA_ID"},
 		{"bad domain", func(c *CookieConsentConfig) { c.Domain = "jovvix.com; path=/" }, false, "COOKIE_CONSENT_DOMAIN"},
+		{"policy url with section", func(c *CookieConsentConfig) { c.PolicyURL = "https://jovvix.com/privacy-policy/#cookies-tracking" }, false, ""},
+		{"http policy url outside dev", func(c *CookieConsentConfig) { c.PolicyURL = "http://jovvix.com/privacy-policy/" }, false, "COOKIE_POLICY_URL"},
+		{"http policy url in dev", func(c *CookieConsentConfig) { c.PolicyURL = "http://127.0.0.1:4321/privacy-policy/#cookies-tracking" }, true, ""},
+		{"javascript policy url", func(c *CookieConsentConfig) { c.PolicyURL = "javascript:alert(1)" }, true, "COOKIE_POLICY_URL"},
+		{"policy url without host", func(c *CookieConsentConfig) { c.PolicyURL = "/privacy-policy/" }, false, "COOKIE_POLICY_URL"},
+		{"allowed origins", func(c *CookieConsentConfig) { c.AllowedOrigins = "https://jovvix.com, https://www.jovvix.com" }, false, ""},
+		{"origin with port in dev", func(c *CookieConsentConfig) { c.AllowedOrigins = "http://127.0.0.1:4321" }, true, ""},
+		{"http origin outside dev", func(c *CookieConsentConfig) { c.AllowedOrigins = "http://jovvix.com" }, false, "COOKIE_ALLOWED_ORIGINS"},
+		{"origin with trailing slash", func(c *CookieConsentConfig) { c.AllowedOrigins = "https://jovvix.com/" }, false, "COOKIE_ALLOWED_ORIGINS"},
+		{"origin with path", func(c *CookieConsentConfig) { c.AllowedOrigins = "https://jovvix.com/blog" }, false, "COOKIE_ALLOWED_ORIGINS"},
+		{"wildcard origin", func(c *CookieConsentConfig) { c.AllowedOrigins = "https://*.jovvix.com" }, false, "COOKIE_ALLOWED_ORIGINS"},
+		{"star origin", func(c *CookieConsentConfig) { c.AllowedOrigins = "*" }, false, "COOKIE_ALLOWED_ORIGINS"},
+		{"origin without scheme", func(c *CookieConsentConfig) { c.AllowedOrigins = "jovvix.com" }, false, "COOKIE_ALLOWED_ORIGINS"},
+		{"origin with query", func(c *CookieConsentConfig) { c.AllowedOrigins = "https://jovvix.com?x=1" }, false, "COOKIE_ALLOWED_ORIGINS"},
 	}
 
 	for _, tt := range tests {

@@ -19,6 +19,7 @@ import {
 } from "../../composables/cookieStorage";
 import {
   applyAnalyticsChoice,
+  GA_COOKIE_EXPIRES,
   GA_READY_FLAG,
   GA_SCRIPT_ID,
 } from "../../plugins/analytics.client";
@@ -65,7 +66,10 @@ let configReply = () => ({ status: "success", data: { enabled: false } });
 registerEndpoint("/test-api/cookie-consents/config", () => configReply());
 
 // Save: remember the body and set the cookie like the real API does.
+// With saveSetsCookie false the page cannot see the new cookie (for example it
+// was set for another domain), so an old readable cookie stays.
 let savedBodies = [];
+let saveSetsCookie = true;
 // The mock server keeps the raw JSON body on the event (h3's readBody
 // cannot be used here because of an h3 version mismatch in the test runner).
 const jsonBody = async (event) => {
@@ -78,10 +82,12 @@ registerEndpoint("/test-api/cookie-consents", {
     const body = await jsonBody(event);
     savedBodies.push(body);
     const choice = choiceOf(body.functional, body.analytics);
-    setCookie(
-      COOKIE_CONSENT_COOKIE,
-      encodeURIComponent(JSON.stringify(choice))
-    );
+    if (saveSetsCookie) {
+      setCookie(
+        COOKIE_CONSENT_COOKIE,
+        encodeURIComponent(JSON.stringify(choice))
+      );
+    }
     return {
       status: "success",
       data: { version: "2", categories: choice.c, action: "given" },
@@ -107,6 +113,7 @@ const reset = () => {
   delete window[`ga-disable-${GA_ID}`];
   delete window[GA_READY_FLAG];
   savedBodies = [];
+  saveSetsCookie = true;
   linkCalls = 0;
 };
 
@@ -196,12 +203,28 @@ describe("loadCookieConsentConfig", () => {
     expect(hasConsent("functional")).toBe(true);
   });
 
-  it("prefers the page's own cookie over the API copy", async () => {
-    const own = choiceOf(false, false);
+  it("prefers the API copy over an old cookie the page can read", async () => {
+    // The page can read an "accept all" cookie, but the API sends "reject
+    // all": when the two differ, the API copy wins.
+    const old = choiceOf(true, true);
+    setCookie(COOKIE_CONSENT_COOKIE, encodeURIComponent(JSON.stringify(old)));
+    const latest = choiceOf(false, false);
+    configReply = () => ({
+      status: "success",
+      data: { enabled: true, version: "2", ga_id: GA_ID, choice: latest },
+    });
+
+    await loadCookieConsentConfig();
+    expect(useCookieChoice().value).toEqual(latest);
+    expect(hasConsent("analytics")).toBe(false);
+  });
+
+  it("ignores a broken API copy and reads the page's own cookie", async () => {
+    const own = choiceOf(true, false);
     setCookie(COOKIE_CONSENT_COOKIE, encodeURIComponent(JSON.stringify(own)));
     configReply = () => ({
       status: "success",
-      data: { enabled: true, version: "2", choice: choiceOf(true, true) },
+      data: { enabled: true, version: "2", choice: { v: "2" } },
     });
 
     await loadCookieConsentConfig();
@@ -240,6 +263,31 @@ describe("saveCookieChoice", () => {
     expect(savedBodies).toEqual([{ functional: true, analytics: false }]);
     expect(hasConsent("functional")).toBe(true);
     expect(hasConsent("analytics")).toBe(false);
+  });
+
+  it("follows the API reply, not an old cookie the page can still read", async () => {
+    const old = choiceOf(true, true);
+    setCookie(COOKIE_CONSENT_COOKIE, encodeURIComponent(JSON.stringify(old)));
+    saveSetsCookie = false;
+
+    await saveCookieChoice({ functional: false, analytics: false });
+    expect(useCookieChoice().value).toEqual({
+      v: "2",
+      c: { functional: false, analytics: false },
+    });
+    expect(hasConsent("functional")).toBe(false);
+    expect(hasConsent("analytics")).toBe(false);
+  });
+
+  it("follows a newer policy version from the API after saving", async () => {
+    // The page loaded with version 1; the API was restarted with version 2.
+    useCookieConsentConfig().value = { ...enabledConfig, version: "1" };
+
+    await saveCookieChoice({ functional: true, analytics: true });
+
+    expect(useCookieConsentConfig().value.version).toBe("2");
+    expect(needsChoice()).toBe(false);
+    expect(hasConsent("analytics")).toBe(true);
   });
 
   it("reject removes the optional data and keeps the necessary keys", async () => {
@@ -492,6 +540,15 @@ describe("Google Analytics gate", () => {
     expect(gaScripts().length).toBe(1);
     expect(gaScripts()[0].getAttribute("src")).toContain(`id=${GA_ID}`);
     expect(window[`ga-disable-${GA_ID}`]).toBe(false);
+  });
+
+  it("tells GA to keep its cookies for 13 months, as the notice says", () => {
+    window.dataLayer = [];
+    applyAnalyticsChoice(enabledConfig, choiceOf(false, true));
+    const config = window.dataLayer.find((entry) => entry[0] === "config");
+    expect(config[1]).toBe(GA_ID);
+    expect(config[2]).toEqual({ cookie_expires: 395 * 24 * 60 * 60 });
+    expect(GA_COOKIE_EXPIRES).toBe(34128000);
   });
 
   it("sets GA up only once when Analytics is turned off and on again", () => {

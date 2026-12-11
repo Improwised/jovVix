@@ -7,6 +7,15 @@ export const COOKIE_BANNER_TEXT =
 
 export const COOKIE_PRIVACY_LINK_TEXT = "Read our Privacy Policy";
 
+// Shown only when the API sends shared_with (COOKIE_ALLOWED_ORIGINS is set),
+// naming the other websites that use the same choice, e.g. "jovvix.com".
+export const COOKIE_SHARED_NOTE = (sites) =>
+  `Your choice also applies on ${sites.join(" and ")}.`;
+
+// Link text at the end of each category's details. Shown only when the API
+// sends policy_url (COOKIE_POLICY_URL); empty means no link.
+export const COOKIE_FULL_LIST_TEXT = "See the full list in our Privacy Policy";
+
 export const COOKIE_BUTTONS = {
   acceptAll: "Accept all",
   rejectAll: "Reject all",
@@ -35,7 +44,7 @@ export const COOKIE_CATEGORIES = [
     required: true,
     title: "Necessary",
     summary: "Keeps you signed in, protects forms and runs live quizzes.",
-    what: "Login and guest session cookies, the form security cookie, quiz progress, your invitation code and answers, and this cookie choice (jovvix_consent).",
+    what: "Login and guest session cookies, the form security cookie, quiz progress, your invitation code and answers, and this cookie choice (jovvix_consent, with a random browser ID in jovvix_consent_id).",
     why: "jovVix cannot sign you in, run a quiz or remember this choice without them.",
     howLong:
       "Session cookies end when you sign out or close the browser; your cookie choice is kept for 12 months.",

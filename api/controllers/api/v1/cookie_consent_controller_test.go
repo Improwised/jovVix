@@ -181,6 +181,52 @@ func TestCookieConfigFlowOn(t *testing.T) {
 	require.Equal(t, "https://example.com/privacy", data["privacy_url"])
 }
 
+func TestCookieConfigPolicyURLOnlyWhenSet(t *testing.T) {
+	// Empty COOKIE_POLICY_URL: no policy_url, so the pop-ups show no
+	// "full list" link.
+	app := newCookieTestApp(t, newCookieTestDB(t), cookieTestConfig("enable", ""), false)
+	resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/cookie-consents/config", nil))
+	require.NoError(t, err)
+	require.NotContains(t, responseData(t, resp), "policy_url")
+
+	cfg := cookieTestConfig("enable", "")
+	cfg.PolicyURL = "https://example.com/privacy#cookies-tracking"
+	app = newCookieTestApp(t, newCookieTestDB(t), cfg, false)
+	resp, err = app.Test(httptest.NewRequest(http.MethodGet, "/cookie-consents/config", nil))
+	require.NoError(t, err)
+	require.Equal(t, "https://example.com/privacy#cookies-tracking", responseData(t, resp)["policy_url"])
+
+	// Flow off: still nothing but "enabled".
+	cfg.Flow = "disable"
+	app = newCookieTestApp(t, newCookieTestDB(t), cfg, false)
+	resp, err = app.Test(httptest.NewRequest(http.MethodGet, "/cookie-consents/config", nil))
+	require.NoError(t, err)
+	require.Len(t, responseData(t, resp), 1)
+}
+
+func TestCookieConfigSharedWithOnlyWhenSet(t *testing.T) {
+	// No COOKIE_ALLOWED_ORIGINS: the choice covers this app alone, so the
+	// pop-up must not name another site.
+	app := newCookieTestApp(t, newCookieTestDB(t), cookieTestConfig("enable", ""), false)
+	resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/cookie-consents/config", nil))
+	require.NoError(t, err)
+	require.NotContains(t, responseData(t, resp), "shared_with")
+
+	cfg := cookieTestConfig("enable", "")
+	cfg.AllowedOrigins = "https://jovvix.com"
+	app = newCookieTestApp(t, newCookieTestDB(t), cfg, false)
+	resp, err = app.Test(httptest.NewRequest(http.MethodGet, "/cookie-consents/config", nil))
+	require.NoError(t, err)
+	require.Equal(t, []any{"jovvix.com"}, responseData(t, resp)["shared_with"])
+
+	// Flow off: still nothing but "enabled".
+	cfg.Flow = "disable"
+	app = newCookieTestApp(t, newCookieTestDB(t), cfg, false)
+	resp, err = app.Test(httptest.NewRequest(http.MethodGet, "/cookie-consents/config", nil))
+	require.NoError(t, err)
+	require.Len(t, responseData(t, resp), 1)
+}
+
 func TestCookieConfigReturnsChoiceFromCookie(t *testing.T) {
 	db := newCookieTestDB(t)
 	app := newCookieTestApp(t, db, cookieTestConfig("enable", "G-ABC1234"), false)

@@ -78,6 +78,16 @@ export const needsChoice = () => {
 // If the call fails the flow is treated as off and the next call tries again.
 let configRequest = null;
 let serverChoice = null;
+
+// parseServerChoice checks the choice the API sent back. Returns null when it
+// is missing or broken.
+const parseServerChoice = (choice) =>
+  choice &&
+  typeof choice === "object" &&
+  choice.c &&
+  typeof choice.c === "object"
+    ? choice
+    : null;
 export const loadCookieConsentConfig = async () => {
   const config = useCookieConsentConfig();
   if (config.value.loaded) {
@@ -97,9 +107,10 @@ export const loadCookieConsentConfig = async () => {
         timeout: 5000,
       });
       const data = response?.data?.enabled ? response.data : null;
-      // The API also sends the choice it read from the cookie. Use it when this
-      // page cannot read the cookie itself (web app and API on different hosts).
-      serverChoice = data?.choice || null;
+      // The API also sends the choice it read from the cookie it received.
+      // It is used first, so a page that cannot read the cookie itself (web
+      // app and API on different hosts) still follows the choice.
+      serverChoice = parseServerChoice(data?.choice);
       if (data) {
         delete data.choice;
       }
@@ -109,7 +120,8 @@ export const loadCookieConsentConfig = async () => {
       config.value = { enabled: false, loaded: false };
       serverChoice = null;
     }
-    useCookieChoice().value = readCookieChoice() || serverChoice;
+    // The page's own cookie is used only when the API sent no choice.
+    useCookieChoice().value = serverChoice || readCookieChoice();
     return config.value;
   })();
 
@@ -195,12 +207,26 @@ export const saveCookieChoice = async ({ functional, analytics }) => {
   });
 
   const saved = response?.data;
-  // Prefer the cookie the API just set; fall back to the reply so this page
-  // follows the choice even if the cookie cannot be read here.
-  useCookieChoice().value = readCookieChoice() || {
-    v: saved?.version ?? config.version,
-    c: saved?.categories ?? { functional: false, analytics: false },
-  };
+  // Use the API's reply: it is exactly the choice just saved, so it applies at
+  // once even if this page can still read an older cookie. The page's cookie
+  // is used only when the reply has no categories. With neither, nothing is
+  // allowed.
+  if (saved?.categories && typeof saved.categories === "object") {
+    // The policy version changed while this page was open: follow the API's
+    // version, or the new choice would look out of date until a reload.
+    if (saved.version && saved.version !== config.version) {
+      useCookieConsentConfig().value = { ...config, version: saved.version };
+    }
+    useCookieChoice().value = {
+      v: saved.version ?? config.version,
+      c: saved.categories,
+    };
+  } else {
+    useCookieChoice().value = readCookieChoice() || {
+      v: config.version,
+      c: { functional: false, analytics: false },
+    };
+  }
   useCookieBannerOpen().value = false;
   clearOptional();
   linkCookieConsent();
