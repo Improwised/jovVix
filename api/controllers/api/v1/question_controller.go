@@ -163,8 +163,7 @@ func (ctrl *QuestionController) CreateQuestion(c *fiber.Ctx) error {
 		ctrl.logger.Error("validate req error", zap.Any("questionReq", questionReq))
 		return utils.JSONFail(c, http.StatusBadRequest, utils.ValidatorErrorString(err))
 	}
-
-	if err := quizUtilsHelper.ValidateQuestionAnswers(questionReq.Type, questionReq.Options, questionReq.Answers); err != nil {
+	if _, err := quizUtilsHelper.GetQuestionType(questionReq.Type); err != nil {
 		return utils.JSONFail(c, http.StatusBadRequest, err.Error())
 	}
 
@@ -309,8 +308,7 @@ func (ctrl *QuestionController) UpdateQuestionById(c *fiber.Ctx) error {
 		ctrl.logger.Error("validate req error", zap.Any("questionReq", questionReq))
 		return utils.JSONFail(c, http.StatusBadRequest, utils.ValidatorErrorString(err))
 	}
-
-	if err := quizUtilsHelper.ValidateQuestionAnswers(questionReq.Type, questionReq.Options, questionReq.Answers); err != nil {
+	if _, err := quizUtilsHelper.GetQuestionType(questionReq.Type); err != nil {
 		return utils.JSONFail(c, http.StatusBadRequest, err.Error())
 	}
 

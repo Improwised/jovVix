@@ -1,6 +1,5 @@
-import { mount, flushPromises } from "@vue/test-utils";
-import { describe, it, expect, beforeAll, beforeEach } from "vitest";
-import { registerEndpoint } from "@nuxt/test-utils/runtime";
+import { mount } from "@vue/test-utils";
+import { describe, it, expect, beforeAll } from "vitest";
 import EditQuestion from "~/components/Quiz/EditQuestion.vue";
 
 const props = {
@@ -73,80 +72,5 @@ describe("EditQuestion.vue", () => {
     expect(radioButton.exists()).toBe(true);
     await radioButton.setChecked();
     expect(wrapper.vm.picked).toBe("1");
-  });
-});
-
-describe("EditQuestion.vue multiple answer", () => {
-  const multipleProps = () => ({
-    question: {
-      question: "Which of these are programming languages?",
-      question_media: "text",
-      options: { 1: "Go", 2: "HTML", 3: "Rust", 4: "CSS" },
-      correct_answer: "[1,3]",
-      question_id: "q-ma",
-      question_type_id: 3,
-      options_media: "text",
-      points: 10,
-      duration_in_seconds: 30,
-    },
-    quizId: "quiz-123",
-    questionId: "q-ma",
-  });
-  const mountMultiple = () =>
-    mount(EditQuestion, {
-      props: multipleProps(),
-      global: { stubs: { NuxtImg: true, CodeBlockComponent: true } },
-    });
-  const save = async (w) => {
-    await w
-      .findAll("button")
-      .find((b) => b.text().includes("Save Changes"))
-      .trigger("click");
-    await flushPromises();
-  };
-
-  // The edit page saves with PUT; capture each body the API would receive.
-  const saved = [];
-  beforeAll(() => {
-    const { apiUrl } = useRuntimeConfig().public;
-    registerEndpoint(`${apiUrl}/quizzes/quiz-123/questions/q-ma`, {
-      method: "PUT",
-      handler: async (event) => {
-        saved.push(await event.web.request.json());
-        return { status: "success" };
-      },
-    });
-  });
-  beforeEach(() => {
-    saved.length = 0;
-  });
-
-  it("loads the correct options as ticked checkboxes", () => {
-    const w = mountMultiple();
-    const ticks = w.findAll('input[type="checkbox"]');
-    expect(ticks.map((t) => t.element.checked)).toEqual([
-      true,
-      false,
-      true,
-      false,
-    ]);
-    expect(w.findAll('input[type="radio"]')).toHaveLength(0);
-  });
-
-  it("saves every ticked option", async () => {
-    const w = mountMultiple();
-    await w.findAll('input[type="checkbox"]')[1].setValue(true);
-    await save(w);
-    expect(saved).toHaveLength(1);
-    expect(saved[0].type).toBe(3);
-    expect(saved[0].answers).toEqual([1, 2, 3]);
-  });
-
-  it("blocks save with one tick and says why", async () => {
-    const w = mountMultiple();
-    await w.findAll('input[type="checkbox"]')[2].setValue(false);
-    await save(w);
-    expect(saved).toHaveLength(0);
-    expect(w.text()).toContain("Tick two or more correct answers.");
   });
 });

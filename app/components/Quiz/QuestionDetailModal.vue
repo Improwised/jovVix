@@ -28,6 +28,18 @@ const close = () => emit("close");
 const panel = ref(null);
 useDialogFocus(panel, () => props.isOpen && !!props.question);
 
+const correctIndices = computed(() => {
+  const list = props.question?.correct_answer;
+  if (!list) return new Set();
+  if (Array.isArray(list)) return new Set(list.map((n) => Number(n)));
+  return new Set(
+    String(list)
+      .split(",")
+      .map((s) => Number(s.trim()))
+      .filter((n) => !Number.isNaN(n))
+  );
+});
+
 const optionTextFor = (idx) => {
   const opts = props.question?.options;
   if (!opts) return "";
@@ -45,35 +57,41 @@ const rowByUsername = computed(() => {
   return map;
 });
 
-// question.answersByPlayer is { username: [keys] }, set by groupReportAnswers
-// on the report page. Build the list from it so the modal works even if
-// analytics_board hasn't loaded yet, with one entry per player.
+// Primary source: quiz.selected_answers is { "0": ["userA","userB"], "1": [...] }
+// where the key is the option index the user picked. Build the full user list
+// from this so the modal works even if analytics_board hasn't loaded yet.
 const buckets = computed(() => {
   const correct = [];
   const incorrect = [];
-  const answers = props.question?.answersByPlayer;
-  if (!answers || typeof answers !== "object") return { correct, incorrect };
+  const selected = props.question?.selected_answers;
+  if (!selected || typeof selected !== "object") return { correct, incorrect };
 
-  // Players who picked option A first, then B, as the list was before.
-  const entries = Object.entries(answers).sort(
-    ([, a], [, b]) => Math.min(...a) - Math.min(...b)
-  );
-  for (const [username, keys] of entries) {
-    const enrich = rowByUsername.value[username];
-    const responseMs = enrich?.response_time;
-    const isCorrect = isReportPickCorrect(props.question, keys);
-    const entry = {
-      username,
-      firstname: enrich?.firstname || "Player",
-      avatar: getAvatarUrlByName(enrich?.img_key),
-      letter: keys.map((k) => String.fromCharCode(64 + k)).join(", "),
-      optionText: keys.map(optionTextFor).filter(Boolean).join(", "),
-      responseTimeSec:
-        typeof responseMs === "number" ? (responseMs / 1000).toFixed(2) : null,
-      isCorrect,
-    };
-    if (isCorrect) correct.push(entry);
-    else incorrect.push(entry);
+  for (const [optKey, usernames] of Object.entries(selected)) {
+    if (!Array.isArray(usernames)) continue;
+    const selectedIdx = Number(optKey);
+    if (Number.isNaN(selectedIdx)) continue;
+    const letter = String.fromCharCode(64 + selectedIdx);
+    const optText = optionTextFor(selectedIdx);
+    const isCorrect = correctIndices.value.has(selectedIdx);
+
+    for (const username of usernames) {
+      const enrich = rowByUsername.value[username];
+      const responseMs = enrich?.response_time;
+      const entry = {
+        username,
+        firstname: enrich?.firstname || "Player",
+        avatar: getAvatarUrlByName(enrich?.img_key),
+        letter,
+        optionText: optText,
+        responseTimeSec:
+          typeof responseMs === "number"
+            ? (responseMs / 1000).toFixed(2)
+            : null,
+        isCorrect,
+      };
+      if (isCorrect) correct.push(entry);
+      else incorrect.push(entry);
+    }
   }
   return { correct, incorrect };
 });
