@@ -34,11 +34,10 @@ These headers **do not need to follow a strict order** — they can be rearrange
 
 ## Question Type
 
-There are **3 supported question types**:
+There are **2 supported question types**:
 
 1. **`single answer`**: Only one option is correct.
 2. **`survey`**: All entered options are considered correct.
-3. **`multiple answer`**: Two or more distinct options are correct. Players must select all correct options and no others to score.
 
 ---
 
@@ -90,10 +89,10 @@ Use Markdown formatting or indentation to separate code clearly if needed.
 ```text
 3
 ```
-### Multiple Answers (Survey or multi-select):
+### Survey Answers:
 
 ```text 
 1|2|4
 ```
 
-- Use the | (pipe symbol) to separate multiple correct option numbers. For `multiple answer`, specify at least two distinct numbers corresponding to existing options.
+- Use the | (pipe symbol) to separate multiple correct option numbers.

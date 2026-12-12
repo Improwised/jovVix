@@ -113,29 +113,8 @@
           />
           Correct answer
         </label>
-        <label
-          v-else-if="props.question.question_type_id == 3"
-          class="inline-flex cursor-pointer items-center gap-2 font-body text-sm font-bold text-jv-ink"
-        >
-          <input
-            :id="`correct-${order}`"
-            v-model="checkedNames"
-            type="checkbox"
-            :value="Number(order)"
-            class="size-4 accent-jv-coral"
-          />
-          Correct answer
-        </label>
       </div>
     </div>
-
-    <p
-      v-if="answersError"
-      role="alert"
-      class="font-body text-sm font-bold text-jv-coral"
-    >
-      {{ answersError }}
-    </p>
 
     <div class="flex justify-end">
       <button
@@ -183,8 +162,6 @@ const correctAnswers = ref(props.question.correct_answer);
 const checkedNames = ref(JSON.parse(correctAnswers.value));
 const picked = ref(checkedNames.value[0]);
 const processingImage = ref(false);
-const answersError = ref("");
-const isMultiple = Number(props.question.question_type_id) === 3;
 
 const changeCode = (data, order) => {
   if (order) {
@@ -219,11 +196,6 @@ const onImageChange = async (e) => {
 };
 
 const updateQuestion = async () => {
-  if (isMultiple && checkedNames.value.length < 2) {
-    answersError.value = "Tick two or more correct answers.";
-    return;
-  }
-  answersError.value = "";
   try {
     const payload = {
       question: editableQuestion.value.question,
@@ -232,7 +204,7 @@ const updateQuestion = async () => {
       answers:
         props.question.question_type_id === 1
           ? [Number(picked.value)]
-          : checkedNames.value.map(Number).sort((a, b) => a - b),
+          : checkedNames.value.map(Number),
       points: props.question.points,
       duration_in_seconds: props.question.duration_in_seconds,
       question_media: props.question.question_media,

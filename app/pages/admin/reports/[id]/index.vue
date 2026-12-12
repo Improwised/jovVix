@@ -222,10 +222,7 @@
                 <p
                   class="text-[12px] font-bold uppercase tracking-[0.14em] text-jv-coral"
                 >
-                  Question {{ index + 1
-                  }}<template v-if="reportTypeLabel(quiz)">
-                    · {{ reportTypeLabel(quiz) }}</template
-                  >
+                  Question {{ index + 1 }}
                 </p>
                 <h3
                   class="mt-1 break-words text-[20px] font-bold leading-snug text-jv-ink sm:text-[22px]"
@@ -434,11 +431,35 @@ const {
   error: quizAnalysisError,
   pending: quizAnalysisPending,
 } = useFetch(`${apiUrl}/admin/reports/${activeQuizId.value}/analysis`, {
-  // groupReportAnswers comes from composables/report_pdf.js, as the PDF counts.
   transform: (quizAnalysis) => {
-    if (quizAnalysis.data) {
-      quizAnalysis.data = quizAnalysis.data.map(groupReportAnswers);
-    }
+    quizAnalysis.data?.map((quiz) => {
+      quiz.userParticipants = Object.keys(quiz.selected_answers).length;
+      quiz.skippedParticipants = 0;
+      const result = {};
+
+      for (const [user, answer] of Object.entries(quiz.selected_answers)) {
+        if (answer == null || (Array.isArray(answer) && !answer.length)) {
+          quiz.skippedParticipants++;
+          continue;
+        }
+        if (!result[answer]) {
+          result[answer] = [];
+        }
+        result[answer].push(user);
+      }
+
+      quiz.selected_answers = result;
+      quiz.correctPercentage =
+        (quiz.correct_answer.reduce(
+          (sum, correct_answer) =>
+            (sum += quiz.selected_answers[correct_answer]?.length || 0),
+          0
+        ) /
+          quiz.userParticipants) *
+        100;
+
+      return quiz;
+    });
     return quizAnalysis;
   },
   credentials: "include",

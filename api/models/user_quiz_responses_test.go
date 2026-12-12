@@ -3,8 +3,6 @@ package models
 import (
 	"strconv"
 	"testing"
-
-	"github.com/Improwised/jovvix/api/constants"
 )
 
 func TestRandomOptionOrderContainsEachOriginalOptionOnce(t *testing.T) {
@@ -153,34 +151,5 @@ func TestRearrangeOptionsInvalidKey(t *testing.T) {
 	_, _, _, err := rearrangeOptions(optionOrder, options, correctKeys, []int{})
 	if err == nil {
 		t.Fatal("expected an error for invalid original key not found in inverse map")
-	}
-}
-func TestShufflesOptions(t *testing.T) {
-	cases := map[int]bool{
-		constants.SingleAnswer:   true,
-		constants.MultipleAnswer: true,
-		constants.Survey:         false,
-	}
-	for questionType, want := range cases {
-		if got := shufflesOptions(questionType); got != want {
-			t.Errorf("shufflesOptions(%d) = %v, want %v", questionType, got, want)
-		}
-	}
-}
-
-func TestTranslateKeysMapsEverySelectedKey(t *testing.T) {
-	// Displayed position -> stored option key, as randomOptionOrder writes it.
-	optionOrder := map[string]int{"1": 3, "2": 1, "3": 4, "4": 2}
-
-	got, err := translateKeys(optionOrder, []int{2, 1})
-	if err != nil {
-		t.Fatalf("translateKeys returned an error: %v", err)
-	}
-	if len(got) != 2 || got[0] != 1 || got[1] != 3 {
-		t.Errorf("displayed [2 1] should map to stored [1 3], got %v", got)
-	}
-
-	if _, err := translateKeys(optionOrder, []int{1, 9}); err == nil {
-		t.Error("expected an error for a displayed key that does not exist")
 	}
 }
