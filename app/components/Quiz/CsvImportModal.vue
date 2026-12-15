@@ -69,6 +69,11 @@ const missingRequired = computed(() =>
     .filter((field) => field.required && !mapping.value[field.name])
     .map((field) => field.name)
 );
+// A column mapped to two fields would hold both fields' edits in one cell, so it is refused.
+const sharedColumns = computed(() => {
+  const used = Object.values(mapping.value).filter(Boolean);
+  return [...new Set(used.filter((h, i) => used.indexOf(h) !== i))];
+});
 const canImport = computed(
   () =>
     step.value === "preview" &&
@@ -145,6 +150,12 @@ const storeTemplate = () => {
 const showPreview = async () => {
   if (missingRequired.value.length) {
     toast.error(`Map these columns: ${missingRequired.value.join(", ")}`);
+    return;
+  }
+  if (sharedColumns.value.length) {
+    toast.error(
+      `Use each column for one field only: ${sharedColumns.value.join(", ")}`
+    );
     return;
   }
   pending.value = true;

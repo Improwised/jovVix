@@ -9,6 +9,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/Improwised/jovvix/api/constants"
 	quizUtilsHelper "github.com/Improwised/jovvix/api/helpers/utils"
@@ -71,7 +72,7 @@ type CSVImport struct {
 func normalizeHeader(h string) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(h) {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
 			b.WriteRune(r)
 		}
 	}
@@ -122,10 +123,15 @@ func ParseCSV(data []byte, mapping map[string]string) (CSVImport, error) {
 			}
 		}
 	} else {
+		usedBy := map[string]string{}
 		for field, header := range mapping {
 			if header == "" {
 				continue
 			}
+			if other, taken := usedBy[header]; taken {
+				return result, fmt.Errorf("%s: column %q is mapped to both %q and %q", constants.ErrInvalidCSVMapping, header, other, field)
+			}
+			usedBy[header] = field
 			if !known[field] {
 				return result, fmt.Errorf("%s: unknown field %q", constants.ErrInvalidCSVMapping, field)
 			}
@@ -215,11 +221,20 @@ func normalizeMedia(media string) (string, bool) {
 	}
 }
 
-// isImageRef accepts a blank value, an inline image, or a file name or URL ending in a #29 format.
+// isImageRef accepts a blank value, or a #29 format (JPEG, PNG, WebP) as an inline data URL or a file
+// name or URL ending in its extension.
 func isImageRef(ref string) bool {
 	ref = strings.ToLower(strings.TrimSpace(ref))
-	if ref == "" || strings.HasPrefix(ref, "data:image/") {
+	if ref == "" {
 		return true
+	}
+	for _, mime := range []string{"jpeg", "jpg", "png", "webp"} {
+		if strings.HasPrefix(ref, "data:image/"+mime+";") || strings.HasPrefix(ref, "data:image/"+mime+",") {
+			return true
+		}
+	}
+	if strings.HasPrefix(ref, "data:") {
+		return false
 	}
 	ref = strings.SplitN(strings.SplitN(ref, "?", 2)[0], "#", 2)[0]
 	for _, ext := range []string{".jpg", ".jpeg", ".png", ".webp"} {
