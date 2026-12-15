@@ -2,6 +2,7 @@ package services
 
 import (
 	"database/sql"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -78,15 +79,15 @@ func TestDeleteKratosIdentityRefusesRedirectAndMissingURL(t *testing.T) {
 
 func TestDeleteKratosIdentityNotFound(t *testing.T) {
 	for name, tc := range map[string]struct {
-		status  int
-		body    string
-		wantErr bool
+		status       int
+		body         string
+		wantNotFound bool
 	}{
-		"already deleted in Kratos":      {http.StatusNotFound, kratosNotFound, false},
-		"wrong URL, plain 404 page":      {http.StatusNotFound, "404 page not found", true},
-		"wrong service, other JSON 404":  {http.StatusNotFound, `{"status":"fail","data":"not found"}`, true},
-		"Kratos fails":                   {http.StatusInternalServerError, `{"error":{"code":500}}`, true},
-		"404 code in a different status": {http.StatusBadGateway, kratosNotFound, true},
+		"already deleted in Kratos":      {http.StatusNotFound, kratosNotFound, true},
+		"wrong URL, plain 404 page":      {http.StatusNotFound, "404 page not found", false},
+		"wrong service, other JSON 404":  {http.StatusNotFound, `{"status":"fail","data":"not found"}`, false},
+		"Kratos fails":                   {http.StatusInternalServerError, `{"error":{"code":500}}`, false},
+		"404 code in a different status": {http.StatusBadGateway, kratosNotFound, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			admin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -97,22 +98,23 @@ func TestDeleteKratosIdentityNotFound(t *testing.T) {
 			defer admin.Close()
 
 			err := deleteKratosIdentity(admin.URL+"/admin", "some-id")
-			assert.Equal(t, tc.wantErr, err != nil, "error: %v", err)
+			assert.Error(t, err)
+			assert.Equal(t, tc.wantNotFound, errors.Is(err, errIdentityNotFound), "error: %v", err)
 		})
 	}
 }
 
-// Kratos deletes the identity, then our commit fails: the caller must get an error, the account must
-// still be there, and a second try must finish although Kratos now answers 404.
-func TestDeleteUserDataByIdReportsFailedCommitAndCanRetry(t *testing.T) {
+// newDeletionDB has one user with a Kratos identity, and only the columns the deletion reads.
+func newDeletionDB(t *testing.T) *sql.DB {
+	t.Helper()
 	sqlDB, err := sql.Open("sqlite3", ":memory:?_foreign_keys=1")
 	require.NoError(t, err)
-	defer sqlDB.Close()
+	t.Cleanup(func() { sqlDB.Close() })
 	sqlDB.SetMaxOpenConns(1) // every ":memory:" connection is its own database
-
-	// Only the columns the deletion reads. The deferred key on "blocker" is checked at commit, so
-	// every statement succeeds and only the commit fails.
 	_, err = sqlDB.Exec(`
+		ATTACH ':memory:' AS kratos;
+		CREATE TABLE kratos.identities (id text PRIMARY KEY);
+		INSERT INTO kratos.identities VALUES ('kratos-1');
 		CREATE TABLE users (id text PRIMARY KEY, email text, kratos_id text);
 		CREATE TABLE quizzes (id text PRIMARY KEY, creator_id text, is_public boolean);
 		CREATE TABLE shared_quizzes (id text, quiz_id text, shared_by text, shared_to text);
@@ -122,8 +124,24 @@ func TestDeleteUserDataByIdReportsFailedCommitAndCanRetry(t *testing.T) {
 		CREATE TABLE quiz_room_members (room_id text, user_id text);
 		CREATE TABLE user_played_quizzes (id text, user_id text, active_quiz_id text);
 		CREATE TABLE user_quiz_responses (id text, user_played_quiz_id text);
+		INSERT INTO users VALUES ('user-1', 'gone@example.test', 'kratos-1');`)
+	require.NoError(t, err)
+	return sqlDB
+}
+
+func countUsers(t *testing.T, db *sql.DB) (n int) {
+	t.Helper()
+	require.NoError(t, db.QueryRow(`SELECT count(*) FROM users`).Scan(&n))
+	return n
+}
+
+// Kratos deletes the identity, then our commit fails: the caller must get an error, the account must
+// still be there, and a second try must finish although Kratos now answers 404.
+func TestDeleteUserDataByIdReportsFailedCommitAndCanRetry(t *testing.T) {
+	sqlDB := newDeletionDB(t)
+	// The deferred key is checked at commit, so every statement succeeds and only the commit fails.
+	_, err := sqlDB.Exec(`
 		CREATE TABLE blocker (user_id text REFERENCES users(id) DEFERRABLE INITIALLY DEFERRED);
-		INSERT INTO users VALUES ('user-1', 'gone@example.test', 'kratos-1');
 		INSERT INTO blocker VALUES ('user-1');`)
 	require.NoError(t, err)
 
@@ -142,17 +160,57 @@ func TestDeleteUserDataByIdReportsFailedCommitAndCanRetry(t *testing.T) {
 	svc, err := NewUserService(goqu.New("postgres", sqlDB), zap.NewNop(),
 		config.AppConfig{Kratos: config.KratosConfig{AdminUrl: admin.URL + "/admin"}})
 	require.NoError(t, err)
-	users := func() (n int) {
-		require.NoError(t, sqlDB.QueryRow(`SELECT count(*) FROM users`).Scan(&n))
-		return n
-	}
 
 	require.ErrorContains(t, svc.DeleteUserDataById("user-1", "kratos-1"), "failed to commit")
 	assert.False(t, identityExists)
-	assert.Equal(t, 1, users(), "the account is still there after a failed commit")
+	assert.Equal(t, 1, countUsers(t, sqlDB), "the account is still there after a failed commit")
 
-	_, err = sqlDB.Exec(`DELETE FROM blocker`)
+	_, err = sqlDB.Exec(`DELETE FROM blocker; DELETE FROM kratos.identities`)
 	require.NoError(t, err)
 	require.NoError(t, svc.DeleteUserDataById("user-1", "kratos-1"))
-	assert.Equal(t, 0, users())
+	assert.Equal(t, 0, countUsers(t, sqlDB))
+}
+
+// "Not found" from another Kratos (wrong SERVE_ADMIN_BASE_URL) must not delete our data and leave the
+// login behind.
+func TestDeleteUserDataByIdFailsWhenIdentityStillExists(t *testing.T) {
+	sqlDB := newDeletionDB(t)
+	otherKratos := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(kratosNotFound))
+	}))
+	defer otherKratos.Close()
+	svc, err := NewUserService(goqu.New("postgres", sqlDB), zap.NewNop(),
+		config.AppConfig{Kratos: config.KratosConfig{AdminUrl: otherKratos.URL + "/admin"}})
+	require.NoError(t, err)
+
+	require.Error(t, svc.DeleteUserDataById("user-1", "kratos-1"))
+	assert.Equal(t, 1, countUsers(t, sqlDB))
+}
+
+func TestDeleteUserDataByIdIfNotConfirmed(t *testing.T) {
+	confirmErr := errors.New("database is down")
+	for name, confirm := range map[string]func() (bool, error){
+		"no":    func() (bool, error) { return false, nil },
+		"error": func() (bool, error) { return false, confirmErr },
+	} {
+		t.Run(name, func(t *testing.T) {
+			sqlDB := newDeletionDB(t)
+			kratosCalls := 0
+			admin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				kratosCalls++
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			defer admin.Close()
+			svc, err := NewUserService(goqu.New("postgres", sqlDB), zap.NewNop(),
+				config.AppConfig{Kratos: config.KratosConfig{AdminUrl: admin.URL + "/admin"}})
+			require.NoError(t, err)
+
+			deleted, err := svc.DeleteUserDataByIdIf("user-1", "kratos-1", confirm)
+			assert.False(t, deleted)
+			assert.Equal(t, name == "error", errors.Is(err, confirmErr))
+			assert.Equal(t, 0, kratosCalls, "the login must not be deleted")
+			assert.Equal(t, 1, countUsers(t, sqlDB), "our rows are rolled back")
+		})
+	}
 }

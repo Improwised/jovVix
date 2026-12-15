@@ -3,6 +3,7 @@ package services
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 // day0 is the day of the withdrawal in these tests; day(n) is n days later.
@@ -21,7 +23,7 @@ var day0 = time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
 
 func day(n int) time.Time { return day0.AddDate(0, 0, n) }
 
-// fakeAccounts deletes only the users row, as DeleteUserDataById does last, and records the calls.
+// fakeAccounts deletes only the users row and records the calls.
 type fakeAccounts struct {
 	db       *goqu.Database
 	failFor  string
@@ -30,11 +32,15 @@ type fakeAccounts struct {
 	kratos   []string
 	mailedTo []string
 	mailErr  error
+	mailHang chan struct{} // when set, SendEmail waits until it is closed
 }
 
-func (f *fakeAccounts) DeleteUserDataById(userID, kratosID string) error {
+func (f *fakeAccounts) DeleteUserDataByIdIf(userID, kratosID string, confirm func() (bool, error)) (bool, error) {
 	if userID == f.failFor {
-		return errors.New("kratos is down")
+		return false, errors.New("kratos is down")
+	}
+	if ok, err := confirm(); err != nil || !ok {
+		return false, err
 	}
 	if f.onDelete != nil {
 		f.onDelete(userID)
@@ -42,10 +48,14 @@ func (f *fakeAccounts) DeleteUserDataById(userID, kratosID string) error {
 	f.deleted = append(f.deleted, userID)
 	f.kratos = append(f.kratos, kratosID)
 	_, err := f.db.Delete("users").Where(goqu.Ex{"id": userID}).Executor().Exec()
-	return err
+	return err == nil, err
 }
 
 func (f *fakeAccounts) SendEmail(to, _, _ string) error {
+	if f.mailHang != nil {
+		<-f.mailHang
+		return nil
+	}
 	f.mailedTo = append(f.mailedTo, to)
 	return f.mailErr
 }
@@ -68,6 +78,7 @@ func newWithdrawnTest(t *testing.T) (*WithdrawnAccountService, *fakeAccounts) {
 		consentModel: models.InitConsentRecordModel(db, zap.NewNop()),
 		userSvc:      fake,
 		emailService: fake,
+		emailTimeout: time.Second,
 		logger:       zap.NewNop(),
 	}, fake
 }
@@ -182,4 +193,41 @@ func TestDeleteDueSkipsUserWhoAgreesDuringTheRun(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []int{1, 0}, []int{deleted, failed})
 	assert.Equal(t, []string{"u1"}, fake.deleted)
+}
+
+// A mail server repeats the address in its error, and one that never answers must not hold up the job.
+func TestDeleteDueEmailProblems(t *testing.T) {
+	setup := func(t *testing.T) (*WithdrawnAccountService, *fakeAccounts, *observer.ObservedLogs) {
+		svc, fake := newWithdrawnTest(t)
+		core, logs := observer.New(zap.DebugLevel)
+		svc.logger = zap.New(core)
+		for _, id := range []string{"u1", "u2"} {
+			addUser(t, fake.db, id)
+			addConsent(t, fake.db, id, constants.ConsentActionWithdrawn, "1", day0)
+		}
+		return svc, fake, logs
+	}
+
+	t.Run("address is not logged", func(t *testing.T) {
+		svc, fake, logs := setup(t)
+		fake.mailErr = errors.New("550 <u1@example.test>: recipient address rejected")
+		deleted, _, err := svc.DeleteDue(day(31))
+		require.NoError(t, err)
+		assert.Equal(t, 2, deleted)
+		assert.Equal(t, 2, logs.FilterMessageSnippet("email failed").Len())
+		for _, entry := range logs.All() {
+			assert.NotContains(t, fmt.Sprint(entry.Message, entry.ContextMap()), "@")
+		}
+	})
+
+	t.Run("server never answers", func(t *testing.T) {
+		svc, fake, logs := setup(t)
+		svc.emailTimeout = 10 * time.Millisecond
+		fake.mailHang = make(chan struct{})
+		defer close(fake.mailHang)
+		deleted, failed, err := svc.DeleteDue(day(31))
+		require.NoError(t, err)
+		assert.Equal(t, []int{2, 0}, []int{deleted, failed})
+		assert.Equal(t, 2, logs.FilterField(zap.Bool("timeout", true)).Len())
+	})
 }

@@ -25,6 +25,8 @@ and has not agreed again, with its data and its Kratos identity. The consent rec
 Run it once a day. It does nothing while CONSENT_FLOW is not "enable".
 Exits with code 1 when an account could not be deleted; the next run tries it again.`,
 			constants.ConsentWithdrawalGraceDays),
+		// Without this, "delete-withdrawn dry-run" would ignore the extra word and delete for real.
+		Args: cobra.NoArgs,
 		Run: func(cmd *cobra.Command, args []string) {
 			// Exit here instead of returning the error: app.go recovers from the panic it raises for a
 			// returned error and ends with code 0, so a scheduled run would look successful.
