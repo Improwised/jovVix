@@ -36,11 +36,15 @@ const previewFields = ref([]);
 const edited = ref(false);
 // The file and mapping the last preview validated; import sends exactly these.
 const checked = ref(null);
+// Each opening gets a new number; a request started under an older one is ignored when it returns.
+let opening = 0;
 const templates = ref({});
 const selectedTemplate = ref("");
 const templateName = ref("");
 
 const reset = () => {
+  opening += 1;
+  pending.value = false;
   step.value = "file";
   file.value = null;
   fileName.value = "";
@@ -117,19 +121,22 @@ const handleFile = async (event) => {
   const chosen = event.target.files?.[0];
   event.target.value = "";
   if (!chosen) return;
+  const current = opening;
   pending.value = true;
   try {
     fileName.value = chosen.name;
     const data = await requestPreview(chosen, null);
+    if (current !== opening) return;
     file.value = chosen;
     fields.value = data.fields || [];
     headers.value = data.headers || [];
     mapping.value = fullMapping(data.mapping);
     step.value = "map";
   } catch (error) {
-    toast.error(readApiError(error, "Could not read this CSV file."));
+    if (current === opening)
+      toast.error(readApiError(error, "Could not read this CSV file."));
   } finally {
-    pending.value = false;
+    if (current === opening) pending.value = false;
   }
 };
 
@@ -162,29 +169,34 @@ const showPreview = async () => {
     );
     return;
   }
+  const current = opening;
+  const source = file.value;
   pending.value = true;
   try {
     const cleanMapping = Object.fromEntries(
       Object.entries(mapping.value).filter(([, header]) => header)
     );
-    const data = await requestPreview(file.value, cleanMapping);
+    const data = await requestPreview(source, cleanMapping);
+    if (current !== opening) return;
     previewFields.value = fields.value
       .map((field) => field.name)
       .filter((name) => cleanMapping[name]);
     rows.value = data.rows || [];
     edited.value = false;
-    checked.value = { file: file.value, mapping: cleanMapping };
+    checked.value = { file: source, mapping: cleanMapping };
     step.value = "preview";
   } catch (error) {
-    toast.error(readApiError(error, "Could not check this CSV file."));
+    if (current === opening)
+      toast.error(readApiError(error, "Could not check this CSV file."));
   } finally {
-    pending.value = false;
+    if (current === opening) pending.value = false;
   }
 };
 
 // After cell edits, rebuild the file with each edit in its own column. The headers and mapping stay,
 // so Change mapping still offers every column of the uploaded file.
 const revalidate = async () => {
+  const current = opening;
   pending.value = true;
   try {
     const cleanMapping = Object.fromEntries(
@@ -194,19 +206,23 @@ const revalidate = async () => {
       type: "text/csv",
     });
     const data = await requestPreview(blob, cleanMapping);
+    if (current !== opening) return;
     file.value = blob;
     rows.value = data.rows || [];
     edited.value = false;
     checked.value = { file: blob, mapping: cleanMapping };
   } catch (error) {
-    toast.error(readApiError(error, "Could not check the edited rows."));
+    if (current === opening)
+      toast.error(readApiError(error, "Could not check the edited rows."));
   } finally {
-    pending.value = false;
+    if (current === opening) pending.value = false;
   }
 };
 
 const importRows = async () => {
   if (!canImport.value) return;
+  const current = opening;
+  const count = rows.value.length;
   pending.value = true;
   try {
     await $fetch(`${url.apiUrl}/quizzes/${props.quizId}/questions/upload`, {
@@ -215,12 +231,14 @@ const importRows = async () => {
       body: formFor(checked.value.file, checked.value.mapping),
       credentials: "include",
     });
-    emit("imported", rows.value.length);
-    close();
+    // The questions are saved even if the dialog was closed meanwhile; only a current one closes.
+    emit("imported", count);
+    if (current === opening) close();
   } catch (error) {
-    toast.error(readApiError(error, "Failed to import CSV."));
+    if (current === opening)
+      toast.error(readApiError(error, "Failed to import CSV."));
   } finally {
-    pending.value = false;
+    if (current === opening) pending.value = false;
   }
 };
 
