@@ -1,7 +1,6 @@
 import { mount, flushPromises } from "@vue/test-utils";
 import { describe, it, expect, beforeEach } from "vitest";
 import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
-import { readMultipartFormData } from "h3";
 import CsvImportModal from "~/components/Quiz/CsvImportModal.vue";
 
 const FIELDS = [
@@ -29,6 +28,7 @@ const row = (text, errors) => ({
     "Option 2": "y",
     "Correct Answer": "1",
   },
+  cells: [text, "single answer", "x", "y", "1"],
   errors,
 });
 
@@ -42,15 +42,14 @@ mockNuxtImport("useRuntimeConfig", (original) => () => {
 // calls holds each request as { path, mapping, attachment }; replies are queued per test.
 const calls = [];
 const replies = [];
+// The web Request works whichever h3 version npm hoists; h3's own readers differ between 1.x and 2.x.
 const respond = async (event) => {
-  const parts = (await readMultipartFormData(event)) || [];
-  const part = (name) => parts.find((p) => p.name === name);
+  const form = await event.web.request.formData();
+  const mapping = form.get("mapping");
   calls.push({
     path: event.path.replace(/^\/_/, ""), // test-utils serves endpoints under /_
-    mapping: part("mapping")
-      ? JSON.parse(part("mapping").data.toString())
-      : null,
-    attachment: part("attachment")?.data.toString(),
+    mapping: mapping ? JSON.parse(mapping) : null,
+    attachment: await form.get("attachment")?.text(),
   });
   return replies.shift();
 };
@@ -133,20 +132,15 @@ describe("CsvImportModal", () => {
     expect(wrapper.text()).toContain("question text is required");
     expect(button(wrapper, "Import").attributes("disabled")).toBeDefined();
 
-    // 4. Fix the cell and check again: the edited rows go up as a CSV with field headers.
-    await wrapper
-      .find('input[aria-label="Row 2 Question Text"]')
-      .setValue("Q1");
+    // 4. Fix the cell and check again: the edit goes into the file's own column, under its headers.
+    await wrapper.find('[aria-label="Row 2 Question Text"]').setValue("Q1");
     expect(button(wrapper, "Import").attributes("disabled")).toBeDefined();
     replies.push({ data: { rows: [row("Q1", [])] } });
     await button(wrapper, "Check edits").trigger("click");
     await settle();
     const rebuilt = calls[2].attachment;
-    expect(rebuilt.split("\n")[0]).toBe(
-      "Question Text,Question Type,Option 1,Option 2,Correct Answer"
-    );
-    expect(rebuilt).toContain("Q1,single answer,x,y,1");
-    expect(calls[2].mapping["Question Text"]).toBe("Question Text");
+    expect(rebuilt).toBe("Prompt,Kind,A,B,Right\nQ1,single answer,x,y,1\n");
+    expect(calls[2].mapping).toEqual(MAPPED);
 
     // 5. No errors left: import sends the same file and mapping, then reports the count.
     replies.push({ data: ["id-1"] });
@@ -185,7 +179,7 @@ describe("CsvImportModal", () => {
 
     // A valid row edited into another valid row: only the edit blocks the import.
     await wrapper
-      .find('input[aria-label="Row 2 Question Text"]')
+      .find('[aria-label="Row 2 Question Text"]')
       .setValue("Q1 edited");
     expect(importButton().attributes("disabled")).toBeDefined();
 
@@ -193,6 +187,94 @@ describe("CsvImportModal", () => {
     await button(wrapper, "Check edits").trigger("click");
     await settle();
     expect(importButton().attributes("disabled")).toBeUndefined();
+  });
+
+  // A cell with a line break (code in Resource) must keep it through an edit and Check edits.
+  it("keeps line breaks in an edited multiline cell", async () => {
+    const wrapper = mountModal();
+    const code = "// line one\nreturn 2";
+    replies.push({
+      data: {
+        fields: FIELDS,
+        headers: [...HEADERS, "Notes"],
+        mapping: { ...MAPPED, Resource: "Notes" },
+        unmapped_required: [],
+        rows: [],
+      },
+    });
+    const input = wrapper.find('input[type="file"]');
+    Object.defineProperty(input.element, "files", {
+      value: [new File(["Prompt,Kind\n"], "vendor.csv", { type: "text/csv" })],
+    });
+    await input.trigger("change");
+    await settle();
+
+    const withCode = row("Q1", []);
+    withCode.values.Resource = code;
+    withCode.cells.push(code);
+    replies.push({ data: { rows: [withCode] } });
+    await button(wrapper, "Preview rows").trigger("click");
+    await settle();
+
+    const cell = wrapper.find('[aria-label="Row 2 Resource"]');
+    expect(cell.element.tagName).toBe("TEXTAREA");
+    await cell.setValue(`${code}0`);
+    replies.push({ data: { rows: [withCode] } });
+    await button(wrapper, "Check edits").trigger("click");
+    await settle();
+    expect(calls[2].attachment).toBe(
+      'Prompt,Kind,A,B,Right,Notes\nQ1,single answer,x,y,1,"// line one\nreturn 20"\n'
+    );
+  });
+
+  // Check edits must not lose the file's own columns: a later remap can still use an unused one.
+  it("keeps the original columns for a remap after Check edits", async () => {
+    const wrapper = mountModal();
+    replies.push({
+      data: {
+        fields: FIELDS,
+        headers: [...HEADERS, "Notes"],
+        mapping: MAPPED,
+        unmapped_required: [],
+        rows: [],
+      },
+    });
+    const input = wrapper.find('input[type="file"]');
+    Object.defineProperty(input.element, "files", {
+      value: [new File(["Prompt,Kind\n"], "vendor.csv", { type: "text/csv" })],
+    });
+    await input.trigger("change");
+    await settle();
+
+    const blank = row("", ["question text is required"]);
+    blank.cells.push("see docs");
+    replies.push({ data: { rows: [blank] } });
+    await button(wrapper, "Preview rows").trigger("click");
+    await settle();
+    await wrapper.find('[aria-label="Row 2 Question Text"]').setValue("Q1");
+    replies.push({ data: { rows: [row("Q1", [])] } });
+    await button(wrapper, "Check edits").trigger("click");
+    await settle();
+
+    await button(wrapper, "Change mapping").trigger("click");
+    const options = wrapper
+      .findAll("label select")
+      .flatMap((s) => s.findAll("option").map((o) => o.text()));
+    expect(options).toContain("Prompt");
+    expect(options).toContain("Notes");
+
+    // Map the unused Notes column and preview again: the correction and the Notes cell both go up.
+    const resource = wrapper
+      .findAll("label select")
+      .find((s) => s.element.closest("label").textContent.includes("Resource"));
+    await resource.setValue("Notes");
+    replies.push({ data: { rows: [row("Q1", [])] } });
+    await button(wrapper, "Preview rows").trigger("click");
+    await settle();
+    expect(calls[3].mapping).toEqual({ ...MAPPED, Resource: "Notes" });
+    expect(calls[3].attachment).toBe(
+      "Prompt,Kind,A,B,Right,Notes\nQ1,single answer,x,y,1,see docs\n"
+    );
   });
 
   // display:none drops the input from the tab order; sr-only keeps it reachable by keyboard.

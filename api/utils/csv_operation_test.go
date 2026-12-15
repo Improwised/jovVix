@@ -431,3 +431,59 @@ func TestCSVRowNumbersSurviveBlankLines(t *testing.T) {
 	assert.Contains(t, err.Error(), "row 5:")
 	assert.NotContains(t, err.Error(), "row 3:")
 }
+
+// Preview and upload both read the file with ParseCSV, so a repeated header is refused for both.
+func TestParseCSVRejectsDuplicateHeaders(t *testing.T) {
+	data := "Question Text,Question Type,Option 1,Option 2,Correct Answer,Correct Answer\nQ1,single answer,A,B,1,2\n"
+	for name, mapping := range map[string]map[string]string{
+		"auto-matched": nil,
+		"user mapping": {"Question Text": "Question Text", "Question Type": "Question Type", "Option 1": "Option 1",
+			"Option 2": "Option 2", "Correct Answer": "Correct Answer"},
+	} {
+		_, err := ParseCSV([]byte(data), mapping)
+		if assert.Error(t, err, name) {
+			assert.Contains(t, err.Error(), constants.ErrDuplicateCSVHeader, name)
+			assert.Contains(t, err.Error(), `"Correct Answer"`, name)
+		}
+	}
+
+	// Headers that only normalize to the same name are just as ambiguous for auto-matching.
+	_, err := ParseCSV([]byte("Question Text,question_text\nA,B\n"), nil)
+	assert.ErrorContains(t, err, constants.ErrDuplicateCSVHeader)
+}
+
+// #29: an image resource must be a .jpg, .jpeg, .png or .webp file, or an inline image (data:image/...).
+// A blank resource stays allowed, as before.
+func TestCSVImageResourceFormat(t *testing.T) {
+	row := func(questionMedia, optionsMedia, resource, option1 string) Question {
+		return Question{Question: "Which logo?", Type: "single answer", Option1: option1, Option2: "logo-b.png",
+			CorrectAnswer: "1", QuestionMedia: questionMedia, OptionsMedia: optionsMedia, Resource: resource}
+	}
+	valid := []Question{
+		row("image", "text", "https://example.com/logo.PNG", "A"),
+		row("image", "text", "flag.jpeg", "A"),
+		row("image", "text", "data:image/webp;base64,UklGRg==", "A"),
+		row("text", "image", "", "logo-a.webp"),
+	}
+	for _, r := range PreviewCSVRows(valid) {
+		assert.Empty(t, r.Errors, r.Values)
+	}
+	_, err := ExtractQuestionsFromCSV(valid, "30")
+	assert.NoError(t, err)
+
+	bad := []Question{
+		row("image", "text", "photo.gif", "A"),
+		row("text", "image", "", "logo-a.svg"),
+	}
+	rows := PreviewCSVRows(bad)
+	for i, r := range rows {
+		if assert.Len(t, r.Errors, 1, i) {
+			assert.Contains(t, r.Errors[0], constants.ErrInvalidImageFormat, i)
+		}
+	}
+	_, err = ExtractQuestionsFromCSV(bad, "30")
+	if assert.Error(t, err) {
+		assert.Contains(t, err.Error(), `"photo.gif"`)
+		assert.Contains(t, err.Error(), `"logo-a.svg"`)
+	}
+}

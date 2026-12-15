@@ -167,6 +167,8 @@ const (
 	ErrInvalidCSVRows           = "the uploaded CSV has invalid rows, please fix them and try again"
 	ErrInvalidCSVMapping        = "invalid CSV column mapping"
 	ErrUnmappedCSVColumns       = "map these required CSV columns"
+	ErrDuplicateCSVHeader       = "the CSV repeats a column header; rename one"
+	ErrInvalidImageFormat       = "image must be a .jpg, .jpeg, .png or .webp file"
 	ErrInvalidQuestionTimeLimit = "question time limit is not configured properly"
 	ErrInvalidQuestionMedia     = "question media must be one of: text, image, code"
 	ErrInvalidOptionsMedia      = "options media must be one of: text, image, code"
