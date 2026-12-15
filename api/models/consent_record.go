@@ -1,6 +1,8 @@
 package models
 
 import (
+	"time"
+
 	"github.com/Improwised/jovvix/api/constants"
 	"github.com/doug-martin/goqu/v9"
 	"go.uber.org/zap"
@@ -17,6 +19,14 @@ type ConsentRecord struct {
 	Action        string `json:"action" db:"action"`
 	Channel       string `json:"channel" db:"channel"`
 	CreatedAt     string `json:"created_at" db:"created_at"`
+}
+
+// WithdrawnAccount is a registered account whose user withdrew consent and has not agreed since.
+type WithdrawnAccount struct {
+	UserID      string `db:"user_id"`
+	KratosID    string `db:"kratos_id"`
+	Email       string `db:"email"`
+	WithdrawnAt string `db:"withdrawn_at"`
 }
 
 // ConsentRecordModel implements consent record database operations.
@@ -107,4 +117,47 @@ func (m *ConsentRecordModel) CountUnconsentedAccounts(policyVersion string) (int
 		return 0, err
 	}
 	return count, nil
+}
+
+// AccountsWithdrawnBefore returns the registered accounts that withdrew consent at or before cutoff
+// and have not agreed again, oldest first. Guests are not included: they have no Kratos account.
+func (m *ConsentRecordModel) AccountsWithdrawnBefore(cutoff time.Time) ([]WithdrawnAccount, error) {
+	accounts := []WithdrawnAccount{}
+	err := m.withdrawnBefore(cutoff).ScanStructs(&accounts)
+	return accounts, err
+}
+
+// IsWithdrawnBefore reports whether AccountsWithdrawnBefore would still return this user.
+func (m *ConsentRecordModel) IsWithdrawnBefore(userID string, cutoff time.Time) (bool, error) {
+	var account WithdrawnAccount
+	return m.withdrawnBefore(cutoff).Where(goqu.Ex{"u.id": userID}).ScanStruct(&account)
+}
+
+// withdrawnBefore looks only at "withdrawn" rows with no later "given" row, so agreeing again cancels
+// the withdrawal. The time counts from the first of them: withdrawing again after a policy version
+// change adds a row, and that must not start the wait over.
+func (m *ConsentRecordModel) withdrawnBefore(cutoff time.Time) *goqu.SelectDataset {
+	givenLater := m.db.From(goqu.T(ConsentRecordsTable).As("g")).Select(goqu.L("1")).Where(
+		goqu.Ex{"g.user_id": goqu.I("w.user_id"), "g.purpose": goqu.I("w.purpose"), "g.action": constants.ConsentActionGiven},
+		// The same order as LatestRecord.
+		goqu.L("(g.created_at, g.id) > (w.created_at, w.id)"),
+	)
+	withdrawnAt := goqu.MIN("w.created_at")
+
+	return m.db.From(goqu.T(UserTable).As("u")).
+		Join(goqu.T(ConsentRecordsTable).As("w"), goqu.On(goqu.Ex{"w.user_id": goqu.I("u.id")})).
+		Select(
+			goqu.I("u.id").As("user_id"),
+			goqu.L("TRIM(u.kratos_id)").As("kratos_id"), // char(50), padded with spaces
+			goqu.COALESCE(goqu.I("u.email"), "").As("email"),
+			withdrawnAt.As("withdrawn_at"),
+		).
+		Where(
+			goqu.I("u.kratos_id").IsNotNull(),
+			goqu.Ex{"w.purpose": constants.ConsentPurposeTermsAndPrivacy, "w.action": constants.ConsentActionWithdrawn},
+			goqu.L("NOT EXISTS ?", givenLater),
+		).
+		GroupBy("u.id", "u.kratos_id", "u.email").
+		Having(withdrawnAt.Lte(cutoff)).
+		Order(withdrawnAt.Asc())
 }

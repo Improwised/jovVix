@@ -12,8 +12,9 @@ func Init(cfg config.AppConfig, logger *zap.Logger) error {
 	apiCmd := GetAPICommandDef(cfg, logger)
 	deleteOrphanedKratosUserCmd := GetDeleteOrphanedCommand(cfg)
 	consentCheckCmd := GetConsentCheckCommand(cfg)
+	deleteWithdrawnCmd := GetDeleteWithdrawnCommand(cfg, logger)
 
 	rootCmd := &cobra.Command{Use: "jovvix"}
-	rootCmd.AddCommand(&migrationCmd, &apiCmd, &deleteOrphanedKratosUserCmd, &consentCheckCmd)
+	rootCmd.AddCommand(&migrationCmd, &apiCmd, &deleteOrphanedKratosUserCmd, &consentCheckCmd, &deleteWithdrawnCmd)
 	return rootCmd.Execute()
 }
