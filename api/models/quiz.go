@@ -389,7 +389,6 @@ func (model *QuizModel) GetSharedQuestions(invitationCode int) ([]Question, sql.
 			order_no,
 			question_delivery_time,
 			question,
-			type,
 			options,
 			answers,
 			points,
@@ -431,7 +430,7 @@ func (model *QuizModel) GetSharedQuestions(invitationCode int) ([]Question, sql.
 		question := Question{}
 		var options []byte
 		var answers []byte
-		err := rows.Scan(&question.ID, &question.QuizId, &question.OrderNumber, &QuestionDeliveryTime, &question.Question, &question.Type, &options, &answers, &question.Points, &question.DurationInSeconds, &question.QuestionMedia, &question.OptionsMedia, &question.Resource, &question.CreatedAt, &question.UpdatedAt)
+		err := rows.Scan(&question.ID, &question.QuizId, &question.OrderNumber, &QuestionDeliveryTime, &question.Question, &options, &answers, &question.Points, &question.DurationInSeconds, &question.QuestionMedia, &question.OptionsMedia, &question.Resource, &question.CreatedAt, &question.UpdatedAt)
 		if err != nil {
 
 			return nil, QuestionDeliveryTime, err

@@ -155,7 +155,6 @@ const (
 	ErrRowsReachesToMaxCount    = "rows limit exceed"
 	ErrSurveyAnswerLength       = "in survey correct answer should contain all the options as correct"
 	ErrSingleAnswerLength       = "in single answer there should be only one correct answer"
-	ErrMultipleAnswerLength     = "a multiple answer question needs two or more correct answers"
 	ErrQuestionType             = "please provide a proper question type"
 	ErrQuestionId               = "question type id not exists"
 	ErrEmptyFile                = "The uploaded file is empty. Please choose a file with content."
@@ -384,13 +383,11 @@ const (
 
 // Question Types
 const (
-	SingleAnswerString   = "single answer"
-	SurveyString         = "survey"
-	MultipleAnswerString = "multiple answer"
+	SingleAnswerString = "single answer"
+	SurveyString       = "survey"
 
-	SingleAnswer   = 1
-	Survey         = 2
-	MultipleAnswer = 3
+	SingleAnswer = 1
+	Survey       = 2
 )
 
 // Media Types
