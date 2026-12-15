@@ -13,6 +13,7 @@ import { defineComponent, h, Suspense } from "vue";
 import { useRuntimeConfig } from "#imports";
 import AdminProfile from "~/pages/admin/index.vue";
 import ConsentPage from "~/pages/consent.vue";
+import { useUsersStore } from "~~/store/users";
 
 // Withdraw Consent (profile) and Delete my account (consent page) ask with the
 // app's own ConfirmModal, not the browser's confirm(). The action runs only
@@ -177,6 +178,52 @@ describe("Consent page: after a withdrawal", () => {
       "Agree to continue, or delete your account now."
     );
     expect(page.text()).not.toContain("will be deleted");
+  });
+});
+
+describe("Consent page: agreeing fails", () => {
+  let replyStatus;
+  beforeAll(() => {
+    consentStatus.accepted = false;
+    registerEndpoint(useRuntimeConfig().public.apiUrl + "/consents", {
+      method: "POST",
+      handler: (event) => {
+        event.node.res.statusCode = replyStatus;
+        return { status: "error" };
+      },
+    });
+  });
+  beforeEach(() => {
+    toast.error.mockClear();
+    useUsersStore().setUserData({ role: "admin-user" });
+  });
+
+  const agree = async () => {
+    const page = await mountPage(ConsentPage);
+    page.vm.ticked = true;
+    await page.vm.agree();
+    await flushPromises();
+    return page;
+  };
+
+  it("says the account is gone and offers no retry", async () => {
+    replyStatus = 404;
+    const page = await agree();
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "Your account has already been deleted."
+    );
+    expect(page.vm.saveFailed).toBe(false);
+    expect(useUsersStore().getUserData()).toBeNull();
+  });
+
+  it("offers to try again for any other error", async () => {
+    replyStatus = 500;
+    const page = await agree();
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "Could not save your consent. Please try again."
+    );
+    expect(page.text()).toContain("Try again");
+    expect(useUsersStore().getUserData()).not.toBeNull();
   });
 });
 

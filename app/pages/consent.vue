@@ -115,6 +115,13 @@ async function agree() {
     navigateTo(nextPath.value);
   } catch (error) {
     console.error("unable to save consent", error);
+    // The account was deleted while the user was agreeing: trying again can't work.
+    if (error?.status === 404) {
+      toast.error("Your account has already been deleted.");
+      setUserData(null);
+      navigateTo("/");
+      return;
+    }
     saveFailed.value = true;
     toast.error("Could not save your consent. Please try again.");
   } finally {
