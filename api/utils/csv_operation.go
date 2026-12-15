@@ -69,10 +69,11 @@ type CSVImport struct {
 }
 
 // normalizeHeader makes "question_text", "Question Text " and "QUESTION-TEXT" equal.
+// It keeps combining marks: Devanagari vowel signs tell "दिन" from "दान".
 func normalizeHeader(h string) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(h) {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) {
 			b.WriteRune(r)
 		}
 	}

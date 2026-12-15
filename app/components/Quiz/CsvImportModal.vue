@@ -34,6 +34,8 @@ const mapping = ref({});
 const rows = ref([]);
 const previewFields = ref([]);
 const edited = ref(false);
+// The file and mapping the last preview validated; import sends exactly these.
+const checked = ref(null);
 const templates = ref({});
 const selectedTemplate = ref("");
 const templateName = ref("");
@@ -48,6 +50,7 @@ const reset = () => {
   rows.value = [];
   previewFields.value = [];
   edited.value = false;
+  checked.value = null;
   selectedTemplate.value = "";
   templateName.value = "";
   templates.value = loadTemplates();
@@ -80,6 +83,7 @@ const canImport = computed(
     rows.value.length > 0 &&
     errorRows.value === 0 &&
     !edited.value &&
+    checked.value !== null &&
     !pending.value
 );
 
@@ -169,6 +173,7 @@ const showPreview = async () => {
       .filter((name) => cleanMapping[name]);
     rows.value = data.rows || [];
     edited.value = false;
+    checked.value = { file: file.value, mapping: cleanMapping };
     step.value = "preview";
   } catch (error) {
     toast.error(readApiError(error, "Could not check this CSV file."));
@@ -192,6 +197,7 @@ const revalidate = async () => {
     file.value = blob;
     rows.value = data.rows || [];
     edited.value = false;
+    checked.value = { file: blob, mapping: cleanMapping };
   } catch (error) {
     toast.error(readApiError(error, "Could not check the edited rows."));
   } finally {
@@ -203,13 +209,10 @@ const importRows = async () => {
   if (!canImport.value) return;
   pending.value = true;
   try {
-    const cleanMapping = Object.fromEntries(
-      Object.entries(mapping.value).filter(([, header]) => header)
-    );
     await $fetch(`${url.apiUrl}/quizzes/${props.quizId}/questions/upload`, {
       method: "POST",
       headers: { Accept: "application/json" },
-      body: formFor(file.value, cleanMapping),
+      body: formFor(checked.value.file, checked.value.mapping),
       credentials: "include",
     });
     emit("imported", rows.value.length);
@@ -325,7 +328,7 @@ const fieldClass =
               <button
                 type="button"
                 :class="[buttonClass, 'h-11 bg-jv-white px-4 text-[15px]']"
-                :disabled="!selectedTemplate"
+                :disabled="pending || !selectedTemplate"
                 @click="useTemplate"
               >
                 Apply
@@ -363,6 +366,7 @@ const fieldClass =
             </span>
             <select
               v-model="mapping[field.name]"
+              :disabled="pending"
               :class="[
                 fieldClass,
                 field.required && !mapping[field.name] ? 'border-jv-coral' : '',
@@ -405,6 +409,7 @@ const fieldClass =
                     v-if="/[\r\n]/.test(row.values[name] || '')"
                     v-model="row.values[name]"
                     rows="3"
+                    :disabled="pending"
                     class="w-full min-w-0 border-2 border-jv-ink/40 bg-jv-white px-2 py-1 font-mono text-[13px]"
                     :aria-label="`Row ${row.row} ${name}`"
                     @input="edited = true"
@@ -413,6 +418,7 @@ const fieldClass =
                     v-else
                     v-model="row.values[name]"
                     type="text"
+                    :disabled="pending"
                     class="h-9 w-full min-w-0 border-2 border-jv-ink/40 bg-jv-white px-2"
                     :aria-label="`Row ${row.row} ${name}`"
                     @input="edited = true"
