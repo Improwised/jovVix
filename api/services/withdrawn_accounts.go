@@ -107,7 +107,8 @@ var errEmailTimeout = errors.New("email timed out")
 func (withdrawnSvc *WithdrawnAccountService) sendDeletedEmail(to string) error {
 	sent := make(chan error, 1)
 	go func() {
-		sent <- withdrawnSvc.emailService.SendEmail(to, constants.AccountDeletedEmailSubject, templates.GenerateAccountDeletedEmail())
+		sent <- withdrawnSvc.emailService.SendEmail(to, constants.AccountDeletedEmailSubject,
+			templates.GenerateWithdrawnAccountDeletedEmail(constants.ConsentWithdrawalGraceDays))
 	}()
 	select {
 	case err := <-sent:

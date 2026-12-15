@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Improwised/jovvix/api/config"
@@ -211,6 +212,46 @@ func TestDeleteUserDataByIdIfNotConfirmed(t *testing.T) {
 			assert.Equal(t, name == "error", errors.Is(err, confirmErr))
 			assert.Equal(t, 0, kratosCalls, "the login must not be deleted")
 			assert.Equal(t, 1, countUsers(t, sqlDB), "our rows are rolled back")
+		})
+	}
+}
+
+// Kratos may delete the login without answering in time. The user can not sign in to try again, so the
+// deletion must finish then, and only then.
+func TestDeleteUserDataByIdWhenKratosDoesNotAnswer(t *testing.T) {
+	for name, tc := range map[string]struct {
+		identityGone bool
+		answerSecond bool
+		wantDeleted  bool
+		wantCalls    int
+	}{
+		"login is gone":              {identityGone: true, wantDeleted: true, wantCalls: 2},
+		"login is still there":       {wantCalls: 2},
+		"second try gets the answer": {answerSecond: true, wantDeleted: true, wantCalls: 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sqlDB := newDeletionDB(t)
+			if tc.identityGone {
+				_, err := sqlDB.Exec(`DELETE FROM kratos.identities`)
+				require.NoError(t, err)
+			}
+			var calls atomic.Int32
+			admin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if calls.Add(1) == 2 && tc.answerSecond {
+					w.WriteHeader(http.StatusNoContent)
+					return
+				}
+				panic(http.ErrAbortHandler) // closes the connection without an answer
+			}))
+			defer admin.Close()
+			svc, err := NewUserService(goqu.New("postgres", sqlDB), zap.NewNop(),
+				config.AppConfig{Kratos: config.KratosConfig{AdminUrl: admin.URL + "/admin"}})
+			require.NoError(t, err)
+
+			err = svc.DeleteUserDataById("user-1", "kratos-1")
+			assert.Equal(t, tc.wantDeleted, err == nil, "error: %v", err)
+			assert.Equal(t, tc.wantDeleted, countUsers(t, sqlDB) == 0)
+			assert.EqualValues(t, tc.wantCalls, calls.Load())
 		})
 	}
 }

@@ -31,6 +31,7 @@ type fakeAccounts struct {
 	deleted  []string
 	kratos   []string
 	mailedTo []string
+	mailBody string
 	mailErr  error
 	mailHang chan struct{} // when set, SendEmail waits until it is closed
 }
@@ -51,12 +52,13 @@ func (f *fakeAccounts) DeleteUserDataByIdIf(userID, kratosID string, confirm fun
 	return err == nil, err
 }
 
-func (f *fakeAccounts) SendEmail(to, _, _ string) error {
+func (f *fakeAccounts) SendEmail(to, _, body string) error {
 	if f.mailHang != nil {
 		<-f.mailHang
 		return nil
 	}
 	f.mailedTo = append(f.mailedTo, to)
+	f.mailBody = body
 	return f.mailErr
 }
 
@@ -164,6 +166,7 @@ func TestDeleteDueWithdrawnAccounts(t *testing.T) {
 	assert.Equal(t, []int{2, 1}, []int{deleted, failed})
 	assert.Equal(t, []string{"kratos-u2", "kratos-u3"}, fake.kratos, "Kratos IDs are passed without padding")
 	assert.Equal(t, []string{"u2@example.test", "u3@example.test"}, fake.mailedTo)
+	assert.Contains(t, fake.mailBody, "did not agree again within 30 days", "the email says why")
 
 	// The next run finishes the failed one only.
 	fake.failFor = ""

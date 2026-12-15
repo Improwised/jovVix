@@ -51,6 +51,30 @@ func (m *ConsentRecordModel) InsertRecord(userID, purpose, version, action, chan
 	return row["id"].(string), err
 }
 
+// GiveConsent saves a "given" row for an existing user. It returns false when the user no longer exists.
+// It locks the user row, which the account deletion also does: if the account is being deleted right
+// now, this waits and then returns false, instead of saving a "yes" for an account that is gone.
+func (m *ConsentRecordModel) GiveConsent(userID, version, channel string) (bool, error) {
+	found := false
+	err := m.db.WithTx(func(tx *goqu.TxDatabase) error {
+		// Changes nothing, only takes the row lock. SQLite has no SELECT ... FOR SHARE.
+		res, err := tx.Update(UserTable).Set(goqu.Record{"id": goqu.I("id")}).Where(goqu.Ex{"id": userID}).Executor().Exec()
+		if err != nil {
+			return err
+		}
+		count, err := res.RowsAffected()
+		if err != nil || count == 0 {
+			return err
+		}
+		found = true
+		_, err = tx.Insert(ConsentRecordsTable).Rows(consentRow(userID, version, constants.ConsentActionGiven, channel)).Executor().Exec()
+		return err
+	})
+	// Whatever was cached for this user is out of date now.
+	m.cache.forget(userID)
+	return found && err == nil, err
+}
+
 // HasCurrentConsent reports whether the user's newest consent row is "given"
 // for version. A recent "yes" is reused from a short cache (see consentCache),
 // so the check does not query the database on every request.

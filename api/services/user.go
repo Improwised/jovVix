@@ -19,8 +19,12 @@ import (
 // kratosDeleteTimeout limits the call to Kratos, which runs inside the deletion transaction.
 const kratosDeleteTimeout = 10 * time.Second
 
-// errIdentityNotFound is returned when Kratos says the identity does not exist.
-var errIdentityNotFound = errors.New("kratos identity not found")
+var (
+	// errIdentityNotFound is returned when Kratos says the identity does not exist.
+	errIdentityNotFound = errors.New("kratos identity not found, check SERVE_ADMIN_BASE_URL")
+	// errKratosNoAnswer is returned when the call got no answer, so Kratos may still have done it.
+	errKratosNoAnswer = errors.New("no answer from the kratos admin API")
+)
 
 type UserService struct {
 	userPlayedQuizModel *models.UserPlayedQuizModel
@@ -120,11 +124,7 @@ func (userSvc *UserService) DeleteUserDataByIdIf(userId, kratosId string, confir
 		return false, err
 	}
 
-	err = userSvc.deleteIdentity(kratosId)
-	if errors.Is(err, errIdentityNotFound) {
-		err = confirmIdentityGone(transaction, kratosId)
-	}
-	if err != nil {
+	if err := userSvc.ensureIdentityDeleted(transaction, kratosId); err != nil {
 		userSvc.logger.Error("error while deleting identity from kratos", zap.Error(err))
 		return false, fmt.Errorf("failed to delete user from kratos for %s", kratosId)
 	}
@@ -139,6 +139,32 @@ func (userSvc *UserService) DeleteUserDataByIdIf(userId, kratosId string, confir
 	return true, nil
 }
 
+// ensureIdentityDeleted deletes the identity and returns nil only when it is really gone. A user whose
+// login is gone can not sign in to try again, so their data must not be kept by mistake:
+//   - no answer (a timeout): Kratos may have deleted it anyway, so ask once more;
+//   - "not found": an earlier try may have deleted it and then failed to commit our own rows.
+//
+// In both cases our database decides. If the identity is still there, the login was not deleted, for
+// example because the admin URL points to another Kratos.
+func (userSvc *UserService) ensureIdentityDeleted(transaction *goqu.TxDatabase, kratosId string) error {
+	err := userSvc.deleteIdentity(kratosId)
+	if errors.Is(err, errKratosNoAnswer) {
+		err = userSvc.deleteIdentity(kratosId)
+	}
+	if !errors.Is(err, errKratosNoAnswer) && !errors.Is(err, errIdentityNotFound) {
+		return err
+	}
+
+	count, dbErr := transaction.From(models.KratosIdentityTable).Where(goqu.Ex{"id": kratosId}).Count()
+	if dbErr != nil {
+		return dbErr
+	}
+	if count > 0 {
+		return err
+	}
+	return nil
+}
+
 // deleteIdentity deletes the identity through the admin URL, never the public BaseUrl (#361).
 func (userSvc *UserService) deleteIdentity(kratosId string) error {
 	return deleteKratosIdentity(userSvc.config.Kratos.AdminUrl, kratosId)
@@ -148,7 +174,8 @@ func (userSvc *UserService) deleteIdentity(kratosId string) error {
 // adminUrl is SERVE_ADMIN_BASE_URL and includes the /admin prefix, as in api/cli/delete-orphaned.go.
 // Redirects are not followed: the admin API has no authentication, so a misconfigured URL must fail
 // instead of being sent somewhere else.
-// It returns errIdentityNotFound when Kratos has no such identity.
+// It returns errIdentityNotFound when Kratos has no such identity, and errKratosNoAnswer when the call
+// got no answer.
 func deleteKratosIdentity(adminUrl, kratosId string) error {
 	if strings.TrimSpace(adminUrl) == "" {
 		return fmt.Errorf("SERVE_ADMIN_BASE_URL is not set")
@@ -163,27 +190,13 @@ func deleteKratosIdentity(adminUrl, kratosId string) error {
 		SetPathParam("id", kratosId).
 		Delete("/{id}")
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", errKratosNoAnswer, err)
 	}
 	if identityNotFound(res) {
 		return errIdentityNotFound
 	}
 	if res.StatusCode() != http.StatusNoContent {
 		return fmt.Errorf("kratos admin API returned %d", res.StatusCode())
-	}
-	return nil
-}
-
-// confirmIdentityGone decides what "not found" means. An earlier try may have deleted the identity and
-// then failed to commit our own rows, and a retry must be able to finish. But if the identity is still
-// in our database, the admin URL points to another Kratos and the login was not deleted.
-func confirmIdentityGone(transaction *goqu.TxDatabase, kratosId string) error {
-	count, err := transaction.From(models.KratosIdentityTable).Where(goqu.Ex{"id": kratosId}).Count()
-	if err != nil {
-		return err
-	}
-	if count > 0 {
-		return errors.New("identity exists, but Kratos did not find it: check SERVE_ADMIN_BASE_URL")
 	}
 	return nil
 }

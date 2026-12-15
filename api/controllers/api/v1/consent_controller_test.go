@@ -344,7 +344,7 @@ func TestGetConsentStatusDeleteOn(t *testing.T) {
 func TestGiveConsentValidChannelGate(t *testing.T) {
 	db := newTestDB(t)
 	app, _ := newTestApp(t, db, true)
-	uid := xid.New().String()
+	uid := setUpGuestUser(t, db, "user1")
 	body := fmt.Sprintf(`{"channel":"gate"}`)
 	req := httptest.NewRequest(http.MethodPost, "/consents?uid="+uid, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -358,6 +358,21 @@ func TestGiveConsentValidChannelGate(t *testing.T) {
 	require.NotNil(t, record)
 	require.Equal(t, "given", record.Action)
 	require.Equal(t, "gate", record.Channel)
+}
+
+// The account was deleted while the user was agreeing: do not answer "ok" or save a row.
+func TestGiveConsentUserIsGone(t *testing.T) {
+	db := newTestDB(t)
+	app, _ := newTestApp(t, db, true)
+	uid := xid.New().String()
+	req := httptest.NewRequest(http.MethodPost, "/consents?uid="+uid, strings.NewReader(`{"channel":"gate"}`))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := app.Test(req)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusNotFound, resp.StatusCode)
+	record, err := models.InitConsentRecordModel(db, zap.NewNop()).LatestRecord(uid, "terms_and_privacy")
+	require.NoError(t, err)
+	require.Nil(t, record)
 }
 
 func TestGiveConsentRejectsSignupChannel(t *testing.T) {
@@ -391,7 +406,7 @@ func TestGiveConsentRejectsJoinChannel(t *testing.T) {
 func TestGiveConsentRepeatSafe(t *testing.T) {
 	db := newTestDB(t)
 	app, _ := newTestApp(t, db, true)
-	uid := xid.New().String()
+	uid := setUpGuestUser(t, db, "user1")
 	// First call.
 	body := `{"channel":"gate"}`
 	req := httptest.NewRequest(http.MethodPost, "/consents?uid="+uid, strings.NewReader(body))
@@ -633,7 +648,7 @@ func TestWithdrawConsentNoPriorConsent(t *testing.T) {
 func TestWithdrawConsentOverridesGiven(t *testing.T) {
 	db := newTestDB(t)
 	app, _ := newTestApp(t, db, true)
-	uid := xid.New().String()
+	uid := setUpGuestUser(t, db, "user1")
 	body := `{"channel":"gate"}`
 	req := httptest.NewRequest(http.MethodPost, "/consents?uid="+uid, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")

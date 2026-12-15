@@ -141,6 +141,7 @@ func (ctrl *ConsentController) GetConsentStatus(c *fiber.Ctx) error {
 //	Responses:
 //	  200: ResponseOkWithMessage
 //	  400: GenericResFailBadRequest
+//	  404: GenericResError
 func (ctrl *ConsentController) GiveConsent(c *fiber.Ctx) error {
 	var body struct {
 		Channel string `json:"channel"`
@@ -170,10 +171,14 @@ func (ctrl *ConsentController) GiveConsent(c *fiber.Ctx) error {
 		return utils.JSONSuccess(c, http.StatusOK, map[string]any{"status": "already_given"})
 	}
 
-	_, err = ctrl.consentModel.InsertRecord(userID, constants.ConsentPurposeTermsAndPrivacy, version, constants.ConsentActionGiven, body.Channel)
+	saved, err := ctrl.consentModel.GiveConsent(userID, version, body.Channel)
 	if err != nil {
 		ctrl.logger.Error("error inserting consent record", zap.Error(err))
 		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrGetUser)
+	}
+	// The account was deleted while the user was agreeing.
+	if !saved {
+		return utils.JSONError(c, http.StatusNotFound, "user not found")
 	}
 
 	return utils.JSONSuccess(c, http.StatusOK, map[string]any{"status": "ok"})

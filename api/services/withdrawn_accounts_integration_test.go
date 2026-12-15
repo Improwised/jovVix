@@ -33,6 +33,7 @@ type withdrawnFixture struct {
 	svc    *services.WithdrawnAccountService
 	kratos map[string]bool // identities that exist
 	down   bool            // Kratos answers 503
+	onCall func()          // runs while the deletion waits for Kratos
 }
 
 // newWithdrawnFixture uses the real database and a stand-in for Kratos. Nothing listens on the SMTP
@@ -50,6 +51,9 @@ func newWithdrawnFixture(t *testing.T) *withdrawnFixture {
 	f := &withdrawnFixture{t: t, db: sqlDB, kratos: map[string]bool{}}
 	admin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := path.Base(r.URL.Path)
+		if f.onCall != nil {
+			f.onCall()
+		}
 		switch {
 		case f.down:
 			w.WriteHeader(http.StatusServiceUnavailable)
@@ -201,4 +205,36 @@ func TestDeleteWithdrawnAccountRetriesAfterKratosFailure(t *testing.T) {
 	assert.Equal(t, []int{1, 0}, []int{deleted, failed})
 	assert.Equal(t, 0, f.users(user))
 	assert.False(t, f.kratos[kratosID])
+}
+
+// A user who agrees while their account is being deleted must not be told that it worked.
+func TestGiveConsentWhileAccountIsBeingDeleted(t *testing.T) {
+	f := newWithdrawnFixture(t)
+	user, _ := f.addUser()
+	f.consent(user, constants.ConsentActionWithdrawn, 0)
+
+	type answer struct {
+		saved bool
+		err   error
+	}
+	answers := make(chan answer, 1)
+	f.onCall = func() {
+		go func() {
+			model := models.InitConsentRecordModel(goqu.New("postgres", f.db), zap.NewNop())
+			saved, err := model.GiveConsent(user, "1", constants.ConsentChannelGate)
+			answers <- answer{saved, err}
+		}()
+		select {
+		case got := <-answers:
+			t.Errorf("did not wait for the deletion: %+v", got)
+		case <-time.After(300 * time.Millisecond):
+		}
+	}
+
+	deleted, failed := f.run(30)
+	assert.Equal(t, []int{1, 0}, []int{deleted, failed})
+	got := <-answers
+	require.NoError(t, got.err)
+	assert.False(t, got.saved)
+	assert.Equal(t, 0, f.count(`SELECT count(*) FROM consent_records WHERE user_id=$1 AND action='given'`, user))
 }

@@ -59,7 +59,15 @@ const deleteOn = computed(() =>
     : ""
 );
 
+const isDeletionDue = computed(
+  () => new Date(status.value?.delete_on) <= new Date()
+);
+
 const message = computed(() => {
+  // The date can be in the past when the daily deletion runs late or is paused.
+  if (withdrawnOn.value && deleteOn.value && isDeletionDue.value) {
+    return `You withdrew consent on ${withdrawnOn.value}, so your account and its data are due to be deleted. Agree now to keep your account. You can also delete it now.`;
+  }
   if (withdrawnOn.value && deleteOn.value) {
     return `You withdrew consent on ${withdrawnOn.value}. Agree again before ${deleteOn.value} to keep your account. After that, your account and its data will be deleted. You can also delete it now.`;
   }

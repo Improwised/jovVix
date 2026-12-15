@@ -137,8 +137,10 @@ describe("Profile: Withdraw Consent", () => {
 });
 
 describe("Consent page: after a withdrawal", () => {
-  const withdrawnAt = "2026-01-01T10:00:00Z";
-  const deleteOn = "2026-01-31T10:00:00Z";
+  const daysFromNow = (days) =>
+    new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+  const withdrawnAt = daysFromNow(-10);
+  const deleteOn = daysFromNow(20);
   const shown = (date) => new Date(date).toLocaleDateString();
 
   beforeEach(() => {
@@ -159,6 +161,13 @@ describe("Consent page: after a withdrawal", () => {
     expect(page.text()).toContain(
       `Agree again before ${shown(deleteOn)} to keep your account.`
     );
+  });
+
+  it("does not name a date that has already passed", async () => {
+    consentStatus.delete_on = daysFromNow(-1);
+    const page = await mountPage(ConsentPage);
+    expect(page.text()).toContain("Agree now to keep your account.");
+    expect(page.text()).not.toContain("Agree again before");
   });
 
   it("promises no deletion when the API sends no date", async () => {
