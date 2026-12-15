@@ -277,6 +277,31 @@ describe("CsvImportModal", () => {
     );
   });
 
+  // Two fields on one column would share a cell, and an edit to one would overwrite the other.
+  it("refuses a mapping that uses one column for two fields", async () => {
+    const wrapper = mountModal();
+    replies.push({
+      data: {
+        fields: [...FIELDS, { name: "Points", required: false }],
+        headers: HEADERS,
+        mapping: { ...MAPPED, Points: "Right" },
+        unmapped_required: [],
+        rows: [],
+      },
+    });
+    const input = wrapper.find('input[type="file"]');
+    Object.defineProperty(input.element, "files", {
+      value: [new File(["Prompt,Kind\n"], "vendor.csv", { type: "text/csv" })],
+    });
+    await input.trigger("change");
+    await settle();
+
+    await button(wrapper, "Preview rows").trigger("click");
+    await settle();
+    expect(calls).toHaveLength(1);
+    expect(wrapper.text()).toContain("Match your columns");
+  });
+
   // display:none drops the input from the tab order; sr-only keeps it reachable by keyboard.
   it("keeps the file input reachable by keyboard", () => {
     const input = mountModal().find('input[type="file"]');

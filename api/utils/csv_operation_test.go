@@ -464,7 +464,9 @@ func TestCSVImageResourceFormat(t *testing.T) {
 		row("image", "text", "https://example.com/logo.PNG", "A"),
 		row("image", "text", "flag.jpeg", "A"),
 		row("image", "text", "data:image/webp;base64,UklGRg==", "A"),
+		row("image", "text", "data:image/jpeg;base64,/9j/", "A"),
 		row("text", "image", "", "logo-a.webp"),
+		row("text", "image", "", "data:image/png;base64,iVBORw=="),
 	}
 	for _, r := range PreviewCSVRows(valid) {
 		assert.Empty(t, r.Errors, r.Values)
@@ -475,6 +477,8 @@ func TestCSVImageResourceFormat(t *testing.T) {
 	bad := []Question{
 		row("image", "text", "photo.gif", "A"),
 		row("text", "image", "", "logo-a.svg"),
+		row("image", "text", "data:image/gif;base64,R0lGOD", "A"),
+		row("text", "image", "", "data:image/svg+xml;base64,PHN2Zz4="),
 	}
 	rows := PreviewCSVRows(bad)
 	for i, r := range rows {
@@ -486,5 +490,32 @@ func TestCSVImageResourceFormat(t *testing.T) {
 	if assert.Error(t, err) {
 		assert.Contains(t, err.Error(), `"photo.gif"`)
 		assert.Contains(t, err.Error(), `"logo-a.svg"`)
+	}
+}
+
+// Headers in any script are distinct when their letters differ; only real repeats are refused.
+func TestParseCSVKeepsDistinctUnicodeHeaders(t *testing.T) {
+	data := "问题1,类型,选项1,选项2,答案1\nQ1,single answer,A,B,1\n"
+	parsed, err := ParseCSV([]byte(data), map[string]string{
+		"Question Text": "问题1", "Question Type": "类型", "Option 1": "选项1", "Option 2": "选项2", "Correct Answer": "答案1",
+	})
+	assert.NoError(t, err)
+	assert.Empty(t, parsed.UnmappedRequired)
+	assert.Equal(t, "1", parsed.Questions[0].CorrectAnswer)
+
+	_, err = ParseCSV([]byte("问题1,问题1\nA,B\n"), nil)
+	assert.ErrorContains(t, err, constants.ErrDuplicateCSVHeader)
+}
+
+// One column can't feed two fields: an edit to one would overwrite the other.
+func TestParseCSVRejectsSharedColumn(t *testing.T) {
+	data := "Q,Type,A,B,Answer\nQ1,single answer,A,B,1\n"
+	_, err := ParseCSV([]byte(data), map[string]string{
+		"Question Text": "Q", "Question Type": "Type", "Option 1": "A", "Option 2": "B",
+		"Correct Answer": "Answer", "Points": "Answer",
+	})
+	if assert.Error(t, err) {
+		assert.Contains(t, err.Error(), constants.ErrInvalidCSVMapping)
+		assert.Contains(t, err.Error(), `"Answer"`)
 	}
 }
