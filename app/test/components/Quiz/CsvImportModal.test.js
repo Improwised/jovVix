@@ -304,7 +304,12 @@ describe("CsvImportModal", () => {
 
   // A slow preview must not let the mapping change under it: import sends what was checked.
   it("locks the mapping while a preview runs and imports the checked mapping", async () => {
+    localStorage.setItem(
+      "jovvix.csvMappingTemplates",
+      JSON.stringify({ vendor: MAPPED })
+    );
     const wrapper = mountModal();
+    localStorage.removeItem("jovvix.csvMappingTemplates");
     replies.push({
       data: {
         fields: [...FIELDS, { name: "Points", required: false }],
@@ -320,6 +325,10 @@ describe("CsvImportModal", () => {
     });
     await input.trigger("change");
     await settle();
+    await wrapper
+      .find('select[aria-label="Saved mapping template"]')
+      .setValue("vendor");
+    expect(button(wrapper, "Apply").attributes("disabled")).toBeUndefined();
 
     let release;
     replies.push(new Promise((resolve) => (release = resolve)));
@@ -381,6 +390,66 @@ describe("CsvImportModal", () => {
     await settle();
     expect(calls[3].attachment).toBe(calls[2].attachment);
     expect(calls[3].attachment).toContain("Q1 edited");
+  });
+
+  // A response that comes back after the dialog closed belongs to that closed dialog: ignore it.
+  it("ignores a file read that finishes after close and reopen", async () => {
+    const wrapper = mountModal();
+    let release;
+    replies.push(new Promise((resolve) => (release = resolve)));
+    const input = wrapper.find('input[type="file"]');
+    Object.defineProperty(input.element, "files", {
+      value: [new File(["Prompt,Kind\n"], "vendor.csv", { type: "text/csv" })],
+    });
+    await input.trigger("change");
+    await settle();
+
+    await wrapper.setProps({ modelValue: false });
+    await wrapper.setProps({ modelValue: true });
+    release({
+      data: {
+        fields: FIELDS,
+        headers: HEADERS,
+        mapping: MAPPED,
+        unmapped_required: [],
+        rows: [],
+      },
+    });
+    await settle();
+    expect(wrapper.text()).toContain("Import questions from CSV");
+    expect(wrapper.text()).toContain("No file chosen");
+    expect(input.attributes("disabled")).toBeUndefined();
+  });
+
+  it("ignores a preview that finishes after close and reopen", async () => {
+    const wrapper = mountModal();
+    replies.push({
+      data: {
+        fields: FIELDS,
+        headers: HEADERS,
+        mapping: MAPPED,
+        unmapped_required: [],
+        rows: [],
+      },
+    });
+    const input = wrapper.find('input[type="file"]');
+    Object.defineProperty(input.element, "files", {
+      value: [new File(["Prompt,Kind\n"], "vendor.csv", { type: "text/csv" })],
+    });
+    await input.trigger("change");
+    await settle();
+
+    let release;
+    replies.push(new Promise((resolve) => (release = resolve)));
+    await button(wrapper, "Preview rows").trigger("click");
+    await settle();
+    await wrapper.setProps({ modelValue: false });
+    await wrapper.setProps({ modelValue: true });
+    release({ data: { rows: [row("Q1", [])] } });
+    await settle();
+    expect(wrapper.text()).toContain("Import questions from CSV");
+    expect(button(wrapper, "Import")).toBeUndefined();
+    expect(calls).toHaveLength(2);
   });
 
   // display:none drops the input from the tab order; sr-only keeps it reachable by keyboard.
