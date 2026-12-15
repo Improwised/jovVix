@@ -1,6 +1,7 @@
 package services
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -56,15 +57,10 @@ func (userSvc *UserService) DeleteUserDataById(userId, kratosId string) error {
 
 	defer func() {
 		if isOk {
-			err := transaction.Commit()
-			if err != nil {
-				userSvc.logger.Error("error during commit in delete user", zap.Error(err))
-			}
-		} else {
-			err := transaction.Rollback()
-			if err != nil {
-				userSvc.logger.Error("error during rollback in delete user", zap.Error(err))
-			}
+			return
+		}
+		if err := transaction.Rollback(); err != nil {
+			userSvc.logger.Error("error during rollback in delete user", zap.Error(err))
 		}
 	}()
 
@@ -108,7 +104,12 @@ func (userSvc *UserService) DeleteUserDataById(userId, kratosId string) error {
 		return fmt.Errorf("failed to delete user from kratos for %s", kratosId)
 	}
 
+	// A failed commit also ends the transaction, so there is nothing left to roll back.
 	isOk = true
+	if err := transaction.Commit(); err != nil {
+		userSvc.logger.Error("error during commit in delete user", zap.Error(err))
+		return fmt.Errorf("failed to commit the user deletion: %w", err)
+	}
 
 	return nil
 }
@@ -122,6 +123,8 @@ func (userSvc *UserService) deleteIdentity(kratosId string) error {
 // adminUrl is SERVE_ADMIN_BASE_URL and includes the /admin prefix, as in api/cli/delete-orphaned.go.
 // Redirects are not followed: the admin API has no authentication, so a misconfigured URL must fail
 // instead of being sent somewhere else.
+// An identity that is already gone counts as deleted: an earlier try may have removed it and then
+// failed to commit our own rows, and a retry must be able to finish.
 func deleteKratosIdentity(adminUrl, kratosId string) error {
 	if strings.TrimSpace(adminUrl) == "" {
 		return fmt.Errorf("SERVE_ADMIN_BASE_URL is not set")
@@ -137,8 +140,22 @@ func deleteKratosIdentity(adminUrl, kratosId string) error {
 	if err != nil {
 		return err
 	}
-	if res.StatusCode() != http.StatusNoContent {
+	if res.StatusCode() != http.StatusNoContent && !identityNotFound(res) {
 		return fmt.Errorf("kratos admin API returned %d", res.StatusCode())
 	}
 	return nil
+}
+
+// identityNotFound reports whether Kratos itself said the identity does not exist. Kratos sends a
+// JSON error for that; a wrong URL gives a plain 404 page, which must still count as a failure.
+func identityNotFound(res *resty.Response) bool {
+	if res.StatusCode() != http.StatusNotFound {
+		return false
+	}
+	var body struct {
+		Error struct {
+			Code int `json:"code"`
+		} `json:"error"`
+	}
+	return json.Unmarshal(res.Body(), &body) == nil && body.Error.Code == http.StatusNotFound
 }
