@@ -367,7 +367,8 @@ func TestParseCSVMapping(t *testing.T) {
 		})
 		assert.NoError(t, err)
 		assert.Empty(t, parsed.UnmappedRequired)
-		assert.Equal(t, Question{Question: "Q1", Type: "survey", Option1: "A", Option2: "B", CorrectAnswer: "1|2", Resource: "n", Row: 2}, parsed.Questions[0])
+		assert.Equal(t, Question{Question: "Q1", Type: "survey", Option1: "A", Option2: "B", CorrectAnswer: "1|2", Resource: "n", Row: 2,
+			Cells: []string{"Q1", "survey", "A", "B", "1|2", "n"}}, parsed.Questions[0])
 	})
 
 	t.Run("rejects a mapping to a missing column or unknown field", func(t *testing.T) {

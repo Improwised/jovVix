@@ -8,7 +8,6 @@ import { readApiError } from "@/composables/apiError";
 import {
   applyTemplate,
   buildCsv,
-  identityMapping,
   loadTemplates,
   saveTemplate,
 } from "@/composables/csv_import";
@@ -167,18 +166,19 @@ const showPreview = async () => {
   }
 };
 
-// After cell edits, the preview rows become the file: a CSV with field names as headers.
+// After cell edits, rebuild the file with each edit in its own column. The headers and mapping stay,
+// so Change mapping still offers every column of the uploaded file.
 const revalidate = async () => {
   pending.value = true;
   try {
-    const blob = new Blob([buildCsv(previewFields.value, rows.value)], {
+    const cleanMapping = Object.fromEntries(
+      Object.entries(mapping.value).filter(([, header]) => header)
+    );
+    const blob = new Blob([buildCsv(headers.value, rows.value, cleanMapping)], {
       type: "text/csv",
     });
-    const map = identityMapping(previewFields.value);
-    const data = await requestPreview(blob, map);
+    const data = await requestPreview(blob, cleanMapping);
     file.value = blob;
-    headers.value = [...previewFields.value];
-    mapping.value = fullMapping(map);
     rows.value = data.rows || [];
     edited.value = false;
   } catch (error) {
@@ -389,7 +389,17 @@ const fieldClass =
               >
                 <td class="px-2 py-1 font-black">{{ row.row }}</td>
                 <td v-for="name in previewFields" :key="name" class="px-1 py-1">
+                  <!-- A text input drops line breaks, so a multiline cell (code) gets a textarea. -->
+                  <textarea
+                    v-if="/[\r\n]/.test(row.values[name] || '')"
+                    v-model="row.values[name]"
+                    rows="3"
+                    class="w-full min-w-0 border-2 border-jv-ink/40 bg-jv-white px-2 py-1 font-mono text-[13px]"
+                    :aria-label="`Row ${row.row} ${name}`"
+                    @input="edited = true"
+                  ></textarea>
                   <input
+                    v-else
                     v-model="row.values[name]"
                     type="text"
                     class="h-9 w-full min-w-0 border-2 border-jv-ink/40 bg-jv-white px-2"

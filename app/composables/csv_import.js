@@ -10,15 +10,23 @@ const escapeCell = (value) => {
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 };
 
-// buildCsv writes rows ({ values: { [field]: string } }) under the field names as headers, so the
-// result imports with the identity mapping.
-export const buildCsv = (fieldNames, rows) =>
-  [fieldNames, ...rows.map((row) => fieldNames.map((f) => row.values?.[f]))]
+// buildCsv rebuilds the uploaded file from preview rows ({ cells, values }): each row keeps its own
+// cells under the file's headers, and each mapped field's value (maybe edited) goes into its column.
+// So the result imports with the same mapping, and unmapped columns stay available for a remap.
+export const buildCsv = (headers, rows, mapping) =>
+  [
+    headers,
+    ...rows.map((row) => {
+      const cells = headers.map((_, i) => row.cells?.[i] ?? "");
+      for (const [field, header] of Object.entries(mapping)) {
+        const i = headers.indexOf(header);
+        if (header && i >= 0) cells[i] = row.values?.[field] ?? "";
+      }
+      return cells;
+    }),
+  ]
     .map((cells) => cells.map(escapeCell).join(","))
     .join("\n") + "\n";
-
-export const identityMapping = (fieldNames) =>
-  Object.fromEntries(fieldNames.map((name) => [name, name]));
 
 // applyTemplate keeps only the template entries whose header exists in this file.
 export const applyTemplate = (template, headers) =>

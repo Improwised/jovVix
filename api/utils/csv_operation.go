@@ -32,6 +32,8 @@ type Question struct {
 	// Row is the record's row in the uploaded file (header is row 1), so blank lines ParseCSV
 	// skips don't shift later rows. 0 when the row did not come from ParseCSV.
 	Row int `csv:"-"`
+	// Cells is the record as read, in header order, so the preview can rebuild the file after edits.
+	Cells []string `csv:"-"`
 }
 
 // rowNumber is the spreadsheet row of the i-th question.
@@ -94,15 +96,17 @@ func ParseCSV(data []byte, mapping map[string]string) (CSVImport, error) {
 	}
 	result.Headers = records[0]
 
+	// A repeated header can't be told apart in a mapping, so refuse it instead of picking one.
 	headerIndex := map[string]int{}
 	normalizedIndex := map[string]int{}
 	for i, h := range result.Headers {
-		if _, seen := headerIndex[h]; !seen {
-			headerIndex[h] = i
+		_, seen := headerIndex[h]
+		_, seenNormalized := normalizedIndex[normalizeHeader(h)]
+		if seen || (seenNormalized && normalizeHeader(h) != "") {
+			return result, fmt.Errorf("%s: %q", constants.ErrDuplicateCSVHeader, h)
 		}
-		if _, seen := normalizedIndex[normalizeHeader(h)]; !seen {
-			normalizedIndex[normalizeHeader(h)] = i
-		}
+		headerIndex[h] = i
+		normalizedIndex[normalizeHeader(h)] = i
 	}
 
 	fieldIndex := map[string]int{}
@@ -154,7 +158,7 @@ func ParseCSV(data []byte, mapping map[string]string) (CSVImport, error) {
 			Option1: cell(record, "Option 1"), Option2: cell(record, "Option 2"), Option3: cell(record, "Option 3"),
 			Option4: cell(record, "Option 4"), Option5: cell(record, "Option 5"), CorrectAnswer: cell(record, "Correct Answer"),
 			QuestionMedia: cell(record, "Question Media"), OptionsMedia: cell(record, "Options Media"), Resource: cell(record, "Resource"),
-			Row: j + 2,
+			Row: j + 2, Cells: record,
 		})
 	}
 	if len(result.Questions) == 0 {
@@ -211,6 +215,21 @@ func normalizeMedia(media string) (string, bool) {
 	}
 }
 
+// isImageRef accepts a blank value, an inline image, or a file name or URL ending in a #29 format.
+func isImageRef(ref string) bool {
+	ref = strings.ToLower(strings.TrimSpace(ref))
+	if ref == "" || strings.HasPrefix(ref, "data:image/") {
+		return true
+	}
+	ref = strings.SplitN(strings.SplitN(ref, "?", 2)[0], "#", 2)[0]
+	for _, ext := range []string{".jpg", ".jpeg", ".png", ".webp"} {
+		if strings.HasSuffix(ref, ext) {
+			return true
+		}
+	}
+	return false
+}
+
 func ExtractQuestionsFromCSV(questions []Question, questionTimeLimit string) ([]models.Question, error) {
 	// Duration comes solely from configuration; reject if it is missing or invalid.
 	duration, err := strconv.Atoi(strings.TrimSpace(questionTimeLimit))
@@ -253,6 +272,7 @@ func ExtractQuestionsFromCSV(questions []Question, questionTimeLimit string) ([]
 type CSVRowResult struct {
 	Row    int               `json:"row"`
 	Values map[string]string `json:"values"`
+	Cells  []string          `json:"cells"`
 	Errors []string          `json:"errors"`
 }
 
@@ -272,6 +292,7 @@ func PreviewCSVRows(questions []Question) []CSVRowResult {
 				"Option 5": u.Option5, "Correct Answer": u.CorrectAnswer, "Question Media": u.QuestionMedia,
 				"Options Media": u.OptionsMedia, "Resource": u.Resource,
 			},
+			Cells:  u.Cells,
 			Errors: issues,
 		})
 	}
@@ -350,6 +371,18 @@ func validateCSVRow(u Question, order int, duration int) (models.Question, []str
 	optionsMedia, optionsMediaOK := normalizeMedia(u.OptionsMedia)
 	if !optionsMediaOK {
 		rowIssues = append(rowIssues, fmt.Sprintf("%s (got %q)", constants.ErrInvalidOptionsMedia, u.OptionsMedia))
+	}
+	images := []string{}
+	if questionMedia == constants.MediaImage {
+		images = append(images, u.Resource)
+	}
+	if optionsMedia == constants.MediaImage {
+		images = append(images, u.Option1, u.Option2, u.Option3, u.Option4, u.Option5)
+	}
+	for _, img := range images {
+		if !isImageRef(img) {
+			rowIssues = append(rowIssues, fmt.Sprintf("%s (got %q)", constants.ErrInvalidImageFormat, img))
+		}
 	}
 
 	// Points: optional, but if present must fall inside the allowed range.
