@@ -115,7 +115,14 @@
                   <NavigationLink
                     url-name="Delete Account"
                     class="rounded-[999px] bg-jv-coral text-white"
-                    @click="deleteAccount"
+                    @click="deleteConfirmOpen = true"
+                  />
+                  <UtilsConfirmModal
+                    v-if="deleteConfirmOpen"
+                    modal-title="Delete your account?"
+                    modal-message="This cannot be undone."
+                    model-positive-message="Delete"
+                    @confirm-message="confirmDeleteAccount"
                   />
                 </div>
               </div>
@@ -206,6 +213,75 @@
               />
             </div>
           </form>
+        </section>
+
+        <!-- Privacy & consent (only when the consent flow is enabled) -->
+        <section
+          v-if="consentConfig.enabled && consentStatus"
+          class="jv-border-rough bg-jv-white shadow-brutal-lg p-5 sm:p-7 md:p-8"
+        >
+          <h2 class="font-headings text-[22px] leading-tight text-jv-ink">
+            Privacy &amp; consent
+          </h2>
+          <p class="mt-2 text-[15px] font-semibold text-jv-muted">
+            {{
+              consentStatus.accepted
+                ? `You have agreed to the Terms of Use and Privacy Policy (version ${consentStatus.current_version}).`
+                : "You have not agreed to the current Terms of Use and Privacy Policy."
+            }}
+          </p>
+          <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[15px]">
+            <a
+              :href="consentConfig.terms_url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-jv-coral underline underline-offset-4 font-semibold"
+              >Terms of Use</a
+            >
+            <a
+              :href="consentConfig.privacy_url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-jv-coral underline underline-offset-4 font-semibold"
+              >Privacy Policy</a
+            >
+          </div>
+          <div class="mt-5">
+            <NavigationLink
+              v-if="consentStatus.accepted"
+              url-name="Withdraw Consent"
+              class="rounded-[999px] bg-jv-white text-jv-ink"
+              @click="handleWithdrawConsent"
+            />
+          </div>
+          <UtilsConfirmModal
+            v-if="withdrawConfirmOpen"
+            modal-title="Withdraw your consent?"
+            modal-message="You will be signed out and will need to agree again to use jovVix."
+            model-positive-message="Withdraw"
+            @confirm-message="confirmWithdrawConsent"
+          />
+        </section>
+
+        <!-- Cookie settings (only when the cookie flow is enabled; independent of the consent flow) -->
+        <section
+          v-if="cookieSettingsEnabled"
+          data-test="profile-cookie-settings"
+          class="jv-border-rough bg-jv-white shadow-brutal-lg p-5 sm:p-7 md:p-8"
+        >
+          <h2 class="font-headings text-[22px] leading-tight text-jv-ink">
+            Cookie settings
+          </h2>
+          <p class="mt-2 text-[15px] font-semibold text-jv-muted">
+            Choose which optional cookies jovVix may use on this device.
+          </p>
+          <div class="mt-5">
+            <NavigationLink
+              url-name="Cookie settings"
+              class="rounded-[999px] bg-jv-white text-jv-ink"
+              @click="useCookieBannerOpen().value = true"
+            />
+          </div>
         </section>
 
         <section class="jv-border-rough bg-jv-white shadow-brutal-lg">
@@ -302,6 +378,17 @@ import NavigationLink from "@/components/common/NavigationLink.vue";
 import QuizListCard from "@/components/QuizListCard.vue";
 import Pagination from "~/components/Pagination.vue";
 import { useEmailVerified } from "@/composables/email_verification";
+import { handleLogout } from "@/composables/auth";
+import {
+  getConsentStatus,
+  loadConsentConfig,
+  withdrawConsent,
+} from "@/composables/consent";
+import {
+  loadCookieConsentConfig,
+  useCookieConsentConfig,
+  useCookieBannerOpen,
+} from "@/composables/cookieConsent";
 
 definePageMeta({
   layout: "empty",
@@ -460,22 +547,82 @@ const hideCancleButton = () => {
   cancleButton.value = false;
 };
 
+const consentConfig = ref({ enabled: false });
+const consentStatus = ref(null);
+// Shown only after mount, so the server and browser HTML match. It follows the
+// shared settings, so it also appears when a failed load is retried later.
+const cookieConfig = useCookieConsentConfig();
+const pageMounted = ref(false);
+const cookieSettingsEnabled = computed(
+  () => pageMounted.value && Boolean(cookieConfig.value.enabled)
+);
+onMounted(() => {
+  pageMounted.value = true;
+  loadCookieConsentConfig();
+});
+
+const loadConsent = async () => {
+  consentConfig.value = await loadConsentConfig();
+  if (!consentConfig.value.enabled) {
+    return;
+  }
+  try {
+    consentStatus.value = await getConsentStatus();
+  } catch (error) {
+    console.log("unable to read consent status", error.message);
+  }
+};
+
+// The app's own confirm pop-up, like the rest of the app. The browser's
+// confirm() can be switched off by the user, which would block withdrawing.
+const withdrawConfirmOpen = ref(false);
+
+const handleWithdrawConsent = () => {
+  withdrawConfirmOpen.value = true;
+};
+
+const confirmWithdrawConsent = async (confirmed) => {
+  withdrawConfirmOpen.value = false;
+  if (!confirmed) {
+    return;
+  }
+  try {
+    await withdrawConsent();
+    toast.success("Your consent has been withdrawn.");
+    await handleLogout();
+  } catch (error) {
+    console.error("Failed to withdraw consent", error);
+    toast.error("Failed to withdraw consent. Please try again.");
+  }
+};
+
+if (import.meta.client) {
+  loadConsent();
+}
+
+// Asked with the app's own confirm pop-up, like the rest of the app.
+const deleteConfirmOpen = ref(false);
+
+const confirmDeleteAccount = async (confirmed) => {
+  deleteConfirmOpen.value = false;
+  if (confirmed) {
+    await deleteAccount();
+  }
+};
+
 const deleteAccount = async () => {
-  const isconfirm = confirm("are you sure?");
-  if (isconfirm) {
-    try {
-      await $fetch(`${url.apiUrl}/kratos/user`, {
-        method: "DELETE",
-        headers: headers,
-        credentials: "include",
-      });
-      toast.success("user deleted succesfully!");
-      setUserData(null);
-      navigateTo("/");
-    } catch (error) {
-      console.error("Failed to delete the user", error);
-      toast.error(error?.data?.message || "Failed to delete the user.");
-    }
+  try {
+    await $fetch(`${url.apiUrl}/kratos/user`, {
+      method: "DELETE",
+      headers: headers,
+      credentials: "include",
+    });
+    toast.success("user deleted succesfully!");
+    setUserData(null);
+    navigateTo("/");
+  } catch (error) {
+    console.error("Failed to delete the user", error);
+    toast.error(error?.data?.message || "Failed to delete the user.");
   }
 };
 

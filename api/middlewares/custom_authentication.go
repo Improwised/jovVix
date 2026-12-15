@@ -92,6 +92,9 @@ func AuthHavingTokenHandler(m *Middleware, c *fiber.Ctx, token string) error {
 	c.Locals(constants.ContextUid, userObj.ID)
 	c.Locals(constants.ContextUser, userObj)
 
+	if !m.enforceConsent(c, userObj.ID) {
+		return nil
+	}
 	return c.Next()
 }
 

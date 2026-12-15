@@ -82,6 +82,16 @@ Open-Source Quizzing Built for Live Quiz Experiences
     - Bring Your Own Key: each user supplies their own provider and API key from the UI; no server-side key required
     - Encrypted Vault: API keys are encrypted with AES-256-GCM + Argon2id behind a Vault Password you choose, which is never stored
     - See the full guide here : [ai-quiz-generation.md](docs/ai-quiz-generation.md)
+- **Consent Flow (DPDP):** Optional consent flow for India's DPDP Act, turned on with `CONSENT_FLOW=enable`:
+    - Users tick a box to agree to your Terms of Use and Privacy Policy at sign-up and when joining a quiz
+    - Users are asked to agree again when the policy version changes, and can withdraw consent from their profile
+    - Each agreement and withdrawal is stored with its policy version and date
+    - See the full guide here : [consent-flow.md](docs/consent-flow.md)
+- **Cookie Pop-up (DPDP):** Optional cookie pop-up, turned on with `COOKIE_FLOW=enable`:
+    - Optional browser storage and Google Analytics stay off until the visitor chooses
+    - Visitors can accept, reject or customize, and change their choice later from Cookie settings
+    - Each choice is stored with its policy version and date
+    - See the full guide here : [cookie-consent.md](docs/cookie-consent.md)
 - **Mobile-Friendly Design:** Fully responsive and works seamlessly on mobile and desktop devices.
 - **Admin Tools:** Advanced admin panel for managing quizzes, participants, and results.
 - **API Documentation with Swagger:** Provides a visual interface for exploring API endpoints and testing requests, Useful for developers working with the API

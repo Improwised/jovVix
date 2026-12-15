@@ -27,18 +27,6 @@ func CalculatePointsAndScore(userAnswer structs.ReqAnswerSubmit, answers []int, 
 	}
 
 	points.Valid = true
-	// multiple answer: only the exact set of correct keys scores, as a single answer would
-	if questionType == constants.MultipleAnswer {
-		if sameKeySet(answers, userAnswer.AnswerKeys) {
-			points.Int16 = answerPoints
-			remainingTime = (answerDurationInSeconds * 1000) - userAnswer.ResponseTime
-			remainingTimeFloat = math.Round(float64(remainingTime) / 1000)
-			timePoints = int(math.Round((remainingTimeFloat * 400) / float64(answerDurationInSeconds)))
-			finalScore = timePoints + basePoint + int(points.Int16*100)
-		}
-		return points, finalScore
-	}
-
 	// for mcq type question
 	if actualAnswerLen == 1 {
 		if answers[0] == userAnswer.AnswerKeys[0] {
@@ -59,6 +47,25 @@ func CalculatePointsAndScore(userAnswer structs.ReqAnswerSubmit, answers []int, 
 		return points, finalScore
 	}
 
+	// logic for multiple correct answer to be used in future functionalities
+	// fetch options from db for that (make changes in questions.go )
+	// else if actualAnswerLen != len(options) {
+	// 	// if there are more than 1 correct answers
+	// 	for i := 0; i < actualAnswerLen; i++ {
+	// 		if answers[i] != userAnswer.AnswerKeys[0] {
+	// 			continue
+	// 		} else {
+	// 			// if answer selected by the user matches with any one of the correct answer (Partial evaluation)
+	// 			points.Int16 = answerPoints
+	// 			remainingTime = (answerDurationInSeconds * 1000) - userAnswer.ResponseTime
+	// 			remainingTimeFloat = math.Round(float64(remainingTime) / 1000)
+	// 			timePoints = int(math.Round((remainingTimeFloat * 400) / float64(answerDurationInSeconds)))
+	// 			finalScore = timePoints + basePoint + int(points.Int16*100)
+	// 			return points, finalScore, nil
+	// 		}
+	// 	}
+	// }
+
 	var noOfMatches int = 0
 	for _, actualAnswer := range answers {
 		for _, userAnswer := range userAnswer.AnswerKeys {
@@ -73,22 +80,6 @@ func CalculatePointsAndScore(userAnswer structs.ReqAnswerSubmit, answers []int, 
 
 	points.Int16 = int16(noOfMatches) * answerPoints
 	return points, finalScore
-}
-
-// sameKeySet reports whether both lists hold the same option keys, ignoring order and repeats.
-func sameKeySet(want, got []int) bool {
-	wantSet := map[int]bool{}
-	for _, key := range want {
-		wantSet[key] = true
-	}
-	gotSet := map[int]bool{}
-	for _, key := range got {
-		if !wantSet[key] {
-			return false
-		}
-		gotSet[key] = true
-	}
-	return len(gotSet) == len(wantSet)
 }
 
 func CalculateStreakScore(streakCount, score int) (int, int) {

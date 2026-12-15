@@ -103,7 +103,15 @@ func (ctrl *AuthController) DoKratosAuth(c *fiber.Ctx) error {
 	userStruct.Username = firstName
 	userStruct.Roles = "user"
 
-	err = ctrl.userModel.InsertKratosUser(userStruct)
+	// Choose insert function based on consent flow and trait.
+	insertKratosFn := ctrl.userModel.InsertKratosUser
+	if ctrl.config.Consent.Enabled() && kratosUser.Identity.Traits.ConsentVersion == ctrl.config.Consent.PolicyVersion {
+		insertKratosFn = func(user models.User) error {
+			return ctrl.userModel.InsertKratosUserWithConsent(user, ctrl.config.Consent.PolicyVersion, constants.ConsentChannelSignup)
+		}
+	}
+
+	err = insertKratosFn(userStruct)
 	if err != nil {
 		pqErr, ok := quizUtilsHelper.ConvertType[*pq.Error](err)
 		retrying := 0
@@ -125,7 +133,7 @@ func (ctrl *AuthController) DoKratosAuth(c *fiber.Ctx) error {
 					break
 				} else {
 					userStruct.Username = quizUtilsHelper.GenerateNewStringHavingSuffixName(userStruct.Username, 5, maxRegisteredUsernameLength)
-					err = ctrl.userModel.InsertKratosUser(userStruct)
+					err = insertKratosFn(userStruct)
 					if err != nil {
 						retrying++
 					} else {

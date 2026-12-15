@@ -103,7 +103,7 @@ func copyParticipantResponses(db responseCopyDB, userPlayedQuizId uuid.UUID, qui
 			"user_played_quiz_id": userPlayedQuizId,
 			"option_order":        nil,
 		}
-		if shufflesOptions(questionType) {
+		if questionType == constants.SingleAnswer {
 			var options map[string]string
 			if err := json.Unmarshal(rawOptions, &options); err != nil {
 				return err
@@ -291,11 +291,6 @@ func (model *UserQuizResponseModel) TranslateAnswerKeys(userPlayedQuizId, questi
 		return nil, err
 	}
 
-	return translateKeys(optionOrder, answerKeys)
-}
-
-// translateKeys maps displayed option keys back to the stored option keys.
-func translateKeys(optionOrder map[string]int, answerKeys []int) ([]int, error) {
 	translatedKeys := make([]int, len(answerKeys))
 	for index, displayedKey := range answerKeys {
 		originalKey, ok := optionOrder[strconv.Itoa(displayedKey)]
@@ -305,11 +300,6 @@ func translateKeys(optionOrder map[string]int, answerKeys []int) ([]int, error) 
 		translatedKeys[index] = originalKey
 	}
 	return translatedKeys, nil
-}
-
-// shufflesOptions reports whether each player sees the question's options in their own order.
-func shufflesOptions(questionType int) bool {
-	return questionType == constants.SingleAnswer || questionType == constants.MultipleAnswer
 }
 
 func (model *UserQuizResponseModel) SubmitAnswer(userPlayedQuizId uuid.UUID, answerStruct structs.ReqAnswerSubmit, points sql.NullInt16, score, streakCount int) error {

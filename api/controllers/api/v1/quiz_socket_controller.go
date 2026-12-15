@@ -393,7 +393,6 @@ func onConnectHandleUser(c *websocket.Conn, qc *quizSocketController, response *
 			"options_media":  currentQuestion.OptionsMedia,
 			"resource":       currentQuestion.Resource.String,
 		}
-		responseData["question_type_id"] = currentQuestion.Type
 		response.Data = responseData
 		response.Component = constants.Question
 
@@ -1460,7 +1459,6 @@ func sendSingleQuestion(c *websocket.Conn, qc *quizSocketController, wg *sync.Wa
 		"totalQuestions": totalQuestions,
 		"totalJoinUser":  totalUserJoin,
 	}
-	responseData["question_type_id"] = question.Type
 
 	response.Data = responseData
 	if !lastQuestionTimeStamp.Valid { // handling new question

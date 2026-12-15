@@ -11,6 +11,8 @@ const (
 	ContextUid            = "userId"
 	ContextUser           = "userContext"
 	ContextQuizPermission = "quiz_permission"
+	ContextConsentExempt  = "consent_exempt"
+	ContextConsentChecked = "consent_checked"
 )
 
 // kratos
@@ -53,6 +55,7 @@ const (
 // Error messages
 const (
 	ErrGetUser                     = "error while getting user"
+	ErrCookieConsent               = "error while saving the cookie choice"
 	ErrLoginUser                   = "error while logging in the user"
 	ErrInsertUser                  = "error while creating user, please try after sometime"
 	ErrDeleteUser                  = "error while deleting user, please try after sometime"
@@ -91,6 +94,21 @@ const (
 	ErrCategoryAlreadyExists       = "a category with this name already exists"
 	ErrInvalidCoverImage           = "cover image must be an image"
 	ErrCoverImageTooLarge          = "cover image is too large"
+	ErrConsentRequired             = "consent_required"
+)
+
+// Consent records: the purpose, the actions and the channels (where the
+// consent was given or withdrawn). Each consent_records row uses one of each.
+const (
+	ConsentPurposeTermsAndPrivacy = "terms_and_privacy"
+
+	ConsentActionGiven     = "given"
+	ConsentActionWithdrawn = "withdrawn"
+
+	ConsentChannelSignup   = "signup"
+	ConsentChannelJoin     = "join"
+	ConsentChannelGate     = "gate"
+	ConsentChannelSettings = "settings"
 )
 
 // Bad Request Message
@@ -137,7 +155,6 @@ const (
 	ErrRowsReachesToMaxCount    = "rows limit exceed"
 	ErrSurveyAnswerLength       = "in survey correct answer should contain all the options as correct"
 	ErrSingleAnswerLength       = "in single answer there should be only one correct answer"
-	ErrMultipleAnswerLength     = "a multiple answer question needs two or more correct answers"
 	ErrQuestionType             = "please provide a proper question type"
 	ErrQuestionId               = "question type id not exists"
 	ErrEmptyFile                = "The uploaded file is empty. Please choose a file with content."
@@ -366,13 +383,11 @@ const (
 
 // Question Types
 const (
-	SingleAnswerString   = "single answer"
-	SurveyString         = "survey"
-	MultipleAnswerString = "multiple answer"
+	SingleAnswerString = "single answer"
+	SurveyString       = "survey"
 
-	SingleAnswer   = 1
-	Survey         = 2
-	MultipleAnswer = 3
+	SingleAnswer = 1
+	Survey       = 2
 )
 
 // Media Types

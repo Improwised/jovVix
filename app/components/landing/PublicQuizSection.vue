@@ -167,6 +167,10 @@ import {
   CarouselNext,
   CarouselPrevious,
 } from "@/components/ui/carousel";
+import {
+  handleConsentRequired,
+  isConsentRequired,
+} from "@/composables/apiError";
 import { useListUserstore } from "~/store/userlist";
 import { useSessionStore } from "~~/store/session";
 import { useUsersStore } from "~~/store/users";
@@ -310,6 +314,12 @@ const handleStartQuiz = async (quizId, solo = false) => {
       `/admin/arrange/${sessionId}?public=1${solo ? "&mode=solo" : ""}`
     );
   } catch (error) {
+    // A signed-in user who has not agreed to the current policy version
+    // (consent flow on) goes to the consent page, then back here.
+    if (isConsentRequired(error)) {
+      handleConsentRequired(true);
+      return;
+    }
     toast.error(
       error?.data?.message || error?.message || "Error while starting quiz."
     );

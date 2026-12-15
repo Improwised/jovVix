@@ -10,6 +10,7 @@
       <NuxtPage />
     </NuxtLayout>
     <RunningQuizBanner />
+    <CookieBanner />
     <Notivue v-slot="item">
       <Notification :item="item" :theme="pastelTheme">
         <NotificationProgress :item="item" :theme="pastelTheme" />
@@ -19,6 +20,7 @@
 </template>
 <script setup>
 import RunningQuizBanner from "@/components/common/RunningQuizBanner.vue";
+import CookieBanner from "@/components/common/CookieBanner.vue";
 
 // Global SEO defaults — inherited by every page and overridden per-page where set.
 // Keeps Open Graph / Twitter cards present site-wide so shared links always render

@@ -36,6 +36,8 @@ type AppConfig struct {
 	Quiz          QuizConfig
 	SMTP          SMTPConfig
 	AI            AIConfig
+	Consent       ConsentConfig
+	Cookie        CookieConsentConfig
 }
 
 // GetConfig Collects all configs
@@ -51,8 +53,16 @@ func GetConfig() AppConfig {
 	if err != nil {
 		log.Fatal(err)
 	}
+	AllConfig.shareSettings()
 
 	return AllConfig
+}
+
+// shareSettings copies settings that one feature reads from another, so each
+// environment variable is read in one place only.
+func (c *AppConfig) shareSettings() {
+	// The cookie pop-up links to the same privacy policy as the consent flow.
+	c.Cookie.PrivacyPolicyURL = c.Consent.PrivacyPolicyURL
 }
 
 // GetConfigByName Collects all configs

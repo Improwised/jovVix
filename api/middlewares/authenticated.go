@@ -67,6 +67,9 @@ func (m *Middleware) Authenticated(c *fiber.Ctx) error {
 	}
 
 	c.Locals(constants.ContextUid, claims.Subject())
+	if !m.enforceConsent(c, claims.Subject()) {
+		return nil
+	}
 	return c.Next()
 }
 
@@ -101,6 +104,9 @@ func (m *Middleware) KratosAuthenticated(c *fiber.Ctx) error {
 	c.Locals(constants.ContextUser, user)
 	c.Locals(constants.ContextUid, user.ID)
 	c.Locals(constants.KratosID, kratosUser.Identity.ID)
+	if !m.enforceConsent(c, user.ID) {
+		return nil
+	}
 	return c.Next()
 
 }

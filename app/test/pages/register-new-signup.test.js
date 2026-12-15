@@ -8,6 +8,13 @@ vi.mock("notivue", () => ({
   usePush: () => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
 }));
 
+// These tests are about the sign-up form, so keep the consent flow off.
+// Without this the page would ask a running API for its consent settings.
+vi.mock("@/composables/consent", async (importOriginal) => ({
+  ...(await importOriginal()),
+  loadConsentConfig: vi.fn(async () => ({ enabled: false, loaded: true })),
+}));
+
 const mountPage = async () => {
   // The page asks Kratos for a registration flow on load; answer with nothing.
   vi.stubGlobal(

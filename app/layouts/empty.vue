@@ -8,6 +8,7 @@
       class="lg:flex-1 lg:overflow-y-auto"
     >
       <slot></slot>
+      <AppFooter />
     </div>
   </div>
 </template>
@@ -15,6 +16,7 @@
 <script setup>
 import { computed, ref, watch } from "vue";
 import Sidebar from "@/components/common/Sidebar.vue";
+import AppFooter from "@/components/common/AppFooter.vue";
 
 const route = useRoute();
 const hideSidebar = computed(() => route.meta.hideSidebar === true);

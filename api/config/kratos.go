@@ -10,10 +10,11 @@ type KratosConfig struct {
 }
 
 type KratosUserDetails struct {
-	AuthenticatedAt string `json:"authenticated_at"`	
+	AuthenticatedAt string `json:"authenticated_at"`
 	Identity struct {
 		ID     string `json:"id"`
 		Traits struct {
+			ConsentVersion string `json:"consent_version"`
 			Name struct {
 				Last  string `json:"last"`
 				First string `json:"first"`
