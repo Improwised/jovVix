@@ -452,6 +452,78 @@ describe("CsvImportModal", () => {
     expect(calls).toHaveLength(2);
   });
 
+  // Choose a file and preview the given rows in a freshly opened dialog.
+  const previewIn = async (wrapper, previewRows) => {
+    replies.push({
+      data: {
+        fields: FIELDS,
+        headers: HEADERS,
+        mapping: MAPPED,
+        unmapped_required: [],
+        rows: [],
+      },
+    });
+    const input = wrapper.find('input[type="file"]');
+    Object.defineProperty(input.element, "files", {
+      configurable: true,
+      value: [new File(["Prompt,Kind\n"], "vendor.csv", { type: "text/csv" })],
+    });
+    await input.trigger("change");
+    await settle();
+    replies.push({ data: { rows: previewRows } });
+    await button(wrapper, "Preview rows").trigger("click");
+    await settle();
+  };
+  const twoRows = () => [row("Q2", []), { ...row("Q3", []), row: 3 }];
+  const reopen = async (wrapper) => {
+    await wrapper.setProps({ modelValue: false });
+    await wrapper.setProps({ modelValue: true });
+  };
+
+  it("ignores a Check edits response that finishes after a new preview", async () => {
+    const wrapper = mountModal();
+    await previewIn(wrapper, [row("Q1", [])]);
+    await wrapper.find('[aria-label="Row 2 Question Text"]').setValue("Q1 x");
+    let release;
+    replies.push(new Promise((resolve) => (release = resolve)));
+    await button(wrapper, "Check edits").trigger("click");
+    await settle();
+
+    await reopen(wrapper);
+    await previewIn(wrapper, twoRows());
+    release({ data: { rows: [row("Q1 x", [])] } });
+    await settle();
+    expect(
+      wrapper.find('[aria-label="Row 2 Question Text"]').element.value
+    ).toBe("Q2");
+    expect(
+      wrapper.find('[aria-label="Row 3 Question Text"]').element.value
+    ).toBe("Q3");
+    expect(
+      button(wrapper, "Import 2 questions").attributes("disabled")
+    ).toBeUndefined();
+  });
+
+  // The old import saved its questions, so it reports them, but the new dialog stays open.
+  it("reports a late import once without closing the new dialog", async () => {
+    const wrapper = mountModal();
+    await previewIn(wrapper, [row("Q1", [])]);
+    let release;
+    replies.push(new Promise((resolve) => (release = resolve)));
+    await button(wrapper, "Import 1 questions").trigger("click");
+    await settle();
+
+    await reopen(wrapper);
+    await previewIn(wrapper, twoRows());
+    release({ data: ["id-1"] });
+    await settle();
+    expect(wrapper.emitted("imported")).toEqual([[1]]);
+    expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+    expect(
+      button(wrapper, "Import 2 questions").attributes("disabled")
+    ).toBeUndefined();
+  });
+
   // display:none drops the input from the tab order; sr-only keeps it reachable by keyboard.
   it("keeps the file input reachable by keyboard", () => {
     const input = mountModal().find('input[type="file"]');
