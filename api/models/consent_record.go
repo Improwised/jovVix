@@ -133,15 +133,36 @@ func (m *ConsentRecordModel) IsWithdrawnBefore(userID string, cutoff time.Time) 
 	return m.withdrawnBefore(cutoff).Where(goqu.Ex{"u.id": userID}).ScanStruct(&account)
 }
 
-// withdrawnBefore looks only at "withdrawn" rows with no later "given" row, so agreeing again cancels
-// the withdrawal. The time counts from the first of them: withdrawing again after a policy version
-// change adds a row, and that must not start the wait over.
-func (m *ConsentRecordModel) withdrawnBefore(cutoff time.Time) *goqu.SelectDataset {
+// WithdrawnAt returns when the user withdrew consent, as AccountsWithdrawnBefore counts it. It
+// returns false when the user has not withdrawn or has agreed again.
+func (m *ConsentRecordModel) WithdrawnAt(userID string) (time.Time, bool, error) {
+	var withdrawnAt time.Time
+	found, err := m.db.From(goqu.T(ConsentRecordsTable).As("w")).
+		Select("w.created_at").
+		Where(goqu.Ex{"w.user_id": userID}, m.openWithdrawal()).
+		Order(goqu.I("w.created_at").Asc()).
+		Limit(1).
+		ScanVal(&withdrawnAt)
+	return withdrawnAt, found, err
+}
+
+// openWithdrawal matches the "withdrawn" rows (alias w) with no later "given" row, so agreeing again
+// cancels a withdrawal. The wait counts from the first of them: withdrawing again after a policy
+// version change adds a row, and that must not start the wait over.
+func (m *ConsentRecordModel) openWithdrawal() goqu.Expression {
 	givenLater := m.db.From(goqu.T(ConsentRecordsTable).As("g")).Select(goqu.L("1")).Where(
 		goqu.Ex{"g.user_id": goqu.I("w.user_id"), "g.purpose": goqu.I("w.purpose"), "g.action": constants.ConsentActionGiven},
 		// The same order as LatestRecord.
 		goqu.L("(g.created_at, g.id) > (w.created_at, w.id)"),
 	)
+	return goqu.And(
+		goqu.Ex{"w.purpose": constants.ConsentPurposeTermsAndPrivacy, "w.action": constants.ConsentActionWithdrawn},
+		goqu.L("NOT EXISTS ?", givenLater),
+	)
+}
+
+// withdrawnBefore is the query behind AccountsWithdrawnBefore and IsWithdrawnBefore.
+func (m *ConsentRecordModel) withdrawnBefore(cutoff time.Time) *goqu.SelectDataset {
 	withdrawnAt := goqu.MIN("w.created_at")
 
 	return m.db.From(goqu.T(UserTable).As("u")).
@@ -154,8 +175,7 @@ func (m *ConsentRecordModel) withdrawnBefore(cutoff time.Time) *goqu.SelectDatas
 		).
 		Where(
 			goqu.I("u.kratos_id").IsNotNull(),
-			goqu.Ex{"w.purpose": constants.ConsentPurposeTermsAndPrivacy, "w.action": constants.ConsentActionWithdrawn},
-			goqu.L("NOT EXISTS ?", givenLater),
+			m.openWithdrawal(),
 		).
 		GroupBy("u.id", "u.kratos_id", "u.email").
 		Having(withdrawnAt.Lte(cutoff)).

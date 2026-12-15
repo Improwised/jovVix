@@ -96,6 +96,9 @@ func (ctrl *ConsentController) GetConsentStatus(c *fiber.Ctx) error {
 		"has_previous":    false,
 		"current_version": ctrl.config.Consent.PolicyVersion,
 		"withdrawn_at":    nil,
+		"delete_on":       nil,
+		// So the app can name the waiting time before the user withdraws.
+		"withdrawal_grace_days": constants.ConsentWithdrawalGraceDays,
 	}
 
 	if record != nil {
@@ -105,6 +108,18 @@ func (ctrl *ConsentController) GetConsentStatus(c *fiber.Ctx) error {
 		}
 		if record.Action == constants.ConsentActionWithdrawn {
 			resp["withdrawn_at"] = record.CreatedAt
+
+			// Only registered accounts are deleted by the delete-withdrawn command, not guests.
+			if kratosID, ok := c.Locals(constants.KratosID).(string); ok && kratosID != "" {
+				withdrawnAt, found, err := ctrl.consentModel.WithdrawnAt(userID)
+				if err != nil {
+					ctrl.logger.Error("error fetching the withdrawal date", zap.Error(err))
+					return utils.JSONError(c, http.StatusInternalServerError, constants.ErrGetUser)
+				}
+				if found {
+					resp["delete_on"] = withdrawnAt.AddDate(0, 0, constants.ConsentWithdrawalGraceDays)
+				}
+			}
 		}
 	}
 

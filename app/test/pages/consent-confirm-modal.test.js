@@ -1,6 +1,14 @@
 import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { flushPromises, mount } from "@vue/test-utils";
-import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
+import {
+  afterAll,
+  describe,
+  it,
+  expect,
+  beforeAll,
+  beforeEach,
+  vi,
+} from "vitest";
 import { defineComponent, h, Suspense } from "vue";
 import { useRuntimeConfig } from "#imports";
 import AdminProfile from "~/pages/admin/index.vue";
@@ -92,8 +100,22 @@ describe("Profile: Withdraw Consent", () => {
     await flushPromises();
     // ConfirmModal teleports to <body>.
     expect(document.body.textContent).toContain("Withdraw your consent?");
+    // An API that does not send the waiting time also deletes nothing.
+    expect(document.body.textContent).not.toContain("will be deleted");
     expect(withdrawMock).not.toHaveBeenCalled();
     await page.vm.confirmWithdrawConsent(false);
+  });
+
+  it("says the account will be deleted after the waiting time", async () => {
+    consentStatus.withdrawal_grace_days = 30;
+    const page = await mountPage(AdminProfile);
+    page.vm.handleWithdrawConsent();
+    await flushPromises();
+    expect(document.body.textContent).toContain(
+      "If you do not agree again within 30 days, your account and its data will be deleted."
+    );
+    await page.vm.confirmWithdrawConsent(false);
+    delete consentStatus.withdrawal_grace_days;
   });
 
   it("does nothing when the user cancels", async () => {
@@ -111,6 +133,41 @@ describe("Profile: Withdraw Consent", () => {
     await page.vm.confirmWithdrawConsent(true);
     expect(withdrawMock).toHaveBeenCalledOnce();
     expect(logoutMock).toHaveBeenCalledOnce();
+  });
+});
+
+describe("Consent page: after a withdrawal", () => {
+  const withdrawnAt = "2026-01-01T10:00:00Z";
+  const deleteOn = "2026-01-31T10:00:00Z";
+  const shown = (date) => new Date(date).toLocaleDateString();
+
+  beforeEach(() => {
+    consentStatus.accepted = false;
+    consentStatus.withdrawn_at = withdrawnAt;
+  });
+  afterAll(() => {
+    delete consentStatus.withdrawn_at;
+    delete consentStatus.delete_on;
+  });
+
+  it("shows the date until which the user can keep the account", async () => {
+    consentStatus.delete_on = deleteOn;
+    const page = await mountPage(ConsentPage);
+    expect(page.text()).toContain(
+      `You withdrew consent on ${shown(withdrawnAt)}.`
+    );
+    expect(page.text()).toContain(
+      `Agree again before ${shown(deleteOn)} to keep your account.`
+    );
+  });
+
+  it("promises no deletion when the API sends no date", async () => {
+    consentStatus.delete_on = null;
+    const page = await mountPage(ConsentPage);
+    expect(page.text()).toContain(
+      "Agree to continue, or delete your account now."
+    );
+    expect(page.text()).not.toContain("will be deleted");
   });
 });
 

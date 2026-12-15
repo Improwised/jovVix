@@ -52,7 +52,17 @@ const withdrawnOn = computed(() =>
     : ""
 );
 
+// The API sends this only for accounts it will delete.
+const deleteOn = computed(() =>
+  status.value?.delete_on
+    ? new Date(status.value.delete_on).toLocaleDateString()
+    : ""
+);
+
 const message = computed(() => {
+  if (withdrawnOn.value && deleteOn.value) {
+    return `You withdrew consent on ${withdrawnOn.value}. Agree again before ${deleteOn.value} to keep your account. After that, your account and its data will be deleted. You can also delete it now.`;
+  }
   if (withdrawnOn.value) {
     return `You withdrew consent on ${withdrawnOn.value}. Agree to continue, or delete your account now.`;
   }

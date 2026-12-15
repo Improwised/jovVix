@@ -141,6 +141,11 @@ func TestDeleteWithdrawnAccountAfter30Days(t *testing.T) {
 	f.consent(user, constants.ConsentActionGiven, -5)
 	f.consent(user, constants.ConsentActionWithdrawn, 0)
 
+	// The date shown to the user (delete_on) counts from the same moment as the job.
+	withdrawnAt, found, err := models.InitConsentRecordModel(goqu.New("postgres", f.db), zap.NewNop()).WithdrawnAt(user)
+	require.NoError(t, err)
+	assert.True(t, found && withdrawnAt.Equal(withdrawnDay0), "withdrawn at %s", withdrawnAt)
+
 	deleted, failed := f.run(29)
 	assert.Equal(t, []int{0, 0}, []int{deleted, failed}, "day 29")
 	assert.Equal(t, 1, f.users(user))

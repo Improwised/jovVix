@@ -192,6 +192,9 @@ func newTestApp(t *testing.T, db *goqu.Database, flowEnabled bool) (*fiber.App, 
 		app.Get("/consents/status", func(c *fiber.Ctx) error {
 			// Simulate Authenticated middleware setting ContextUid.
 			c.Locals(constants.ContextUid, c.Query("uid"))
+			if kratosID := c.Query("kratos"); kratosID != "" {
+				c.Locals(constants.KratosID, kratosID)
+			}
 			return ctrl.GetConsentStatus(c)
 		})
 		app.Post("/consents", func(c *fiber.Ctx) error {
@@ -297,6 +300,43 @@ func TestGetConsentStatusWithdrawn(t *testing.T) {
 	require.False(t, data["accepted"].(bool))
 	require.True(t, data["has_previous"].(bool))
 	require.NotNil(t, data["withdrawn_at"])
+}
+
+// delete_on is the day the delete-withdrawn command deletes the account.
+func TestGetConsentStatusDeleteOn(t *testing.T) {
+	type row struct{ version, action, at string }
+	withdrawn := row{"1", "withdrawn", "2026-01-01 10:00:00"}
+	tests := []struct {
+		name   string
+		rows   []row
+		kratos string
+		want   any
+	}{
+		{"withdrawn", []row{withdrawn}, "kratos-1", "2026-01-31T10:00:00Z"},
+		{"withdrawn again for a new version", []row{withdrawn, {"2", "withdrawn", "2026-01-20 10:00:00"}}, "kratos-1", "2026-01-31T10:00:00Z"},
+		{"agreed in between", []row{withdrawn, {"1", "given", "2026-01-10 10:00:00"}, {"1", "withdrawn", "2026-02-01 10:00:00"}}, "kratos-1", "2026-03-03T10:00:00Z"},
+		{"agreed again", []row{withdrawn, {"1", "given", "2026-01-10 10:00:00"}}, "kratos-1", nil},
+		{"never agreed", nil, "kratos-1", nil},
+		{"guest", []row{withdrawn}, "", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := newTestDB(t)
+			app, _ := newTestApp(t, db, true)
+			uid := xid.New().String()
+			for _, r := range tt.rows {
+				insertConsentRow(t, db, uid, "terms_and_privacy", r.version, r.action, "settings", r.at)
+			}
+			resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/consents/status?uid="+uid+"&kratos="+tt.kratos, nil))
+			require.NoError(t, err)
+			require.Equal(t, http.StatusOK, resp.StatusCode)
+			var body map[string]any
+			require.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
+			data := body["data"].(map[string]any)
+			require.Equal(t, tt.want, data["delete_on"])
+			require.EqualValues(t, 30, data["withdrawal_grace_days"])
+		})
+	}
 }
 
 // ---------- POST /consents tests ----------

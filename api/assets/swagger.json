@@ -2468,9 +2468,20 @@
                 "type": "string",
                 "x-go-name": "CurrentVersion"
               },
+              "delete_on": {
+                "description": "The day the account is deleted unless the user agrees again. Empty for guests.",
+                "type": "string",
+                "x-go-name": "DeleteOn"
+              },
               "has_previous": {
                 "type": "boolean",
                 "x-go-name": "HasPrevious"
+              },
+              "withdrawal_grace_days": {
+                "description": "How many days an account is kept after a withdrawal.",
+                "type": "integer",
+                "format": "int64",
+                "x-go-name": "WithdrawalGraceDays"
               },
               "withdrawn_at": {
                 "type": "string",
