@@ -505,6 +505,20 @@ func TestParseCSVKeepsDistinctUnicodeHeaders(t *testing.T) {
 
 	_, err = ParseCSV([]byte("问题1,问题1\nA,B\n"), nil)
 	assert.ErrorContains(t, err, constants.ErrDuplicateCSVHeader)
+
+	// दिन and दान differ only in a vowel sign (a combining mark), so they are distinct headers.
+	data = "दिन,दान,Question Type,Option 1,Option 2,Correct Answer\nQ1,note,single answer,A,B,1\n"
+	parsed, err = ParseCSV([]byte(data), map[string]string{
+		"Question Text": "दिन", "Resource": "दान", "Question Type": "Question Type",
+		"Option 1": "Option 1", "Option 2": "Option 2", "Correct Answer": "Correct Answer",
+	})
+	assert.NoError(t, err)
+	if assert.Len(t, parsed.Questions, 1) {
+		assert.Equal(t, "Q1", parsed.Questions[0].Question)
+	}
+
+	_, err = ParseCSV([]byte("दिन,दिन\nA,B\n"), nil)
+	assert.ErrorContains(t, err, constants.ErrDuplicateCSVHeader)
 }
 
 // One column can't feed two fields: an edit to one would overwrite the other.

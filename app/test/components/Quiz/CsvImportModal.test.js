@@ -302,6 +302,87 @@ describe("CsvImportModal", () => {
     expect(wrapper.text()).toContain("Match your columns");
   });
 
+  // A slow preview must not let the mapping change under it: import sends what was checked.
+  it("locks the mapping while a preview runs and imports the checked mapping", async () => {
+    const wrapper = mountModal();
+    replies.push({
+      data: {
+        fields: [...FIELDS, { name: "Points", required: false }],
+        headers: [...HEADERS, "Pts", "Alt"],
+        mapping: { ...MAPPED, Points: "Pts" },
+        unmapped_required: [],
+        rows: [],
+      },
+    });
+    const input = wrapper.find('input[type="file"]');
+    Object.defineProperty(input.element, "files", {
+      value: [new File(["Prompt,Kind\n"], "vendor.csv", { type: "text/csv" })],
+    });
+    await input.trigger("change");
+    await settle();
+
+    let release;
+    replies.push(new Promise((resolve) => (release = resolve)));
+    await button(wrapper, "Preview rows").trigger("click");
+    await settle();
+    const points = wrapper
+      .findAll("label select")
+      .find((s) => s.element.closest("label").textContent.includes("Points"));
+    expect(points.attributes("disabled")).toBeDefined();
+    expect(button(wrapper, "Apply").attributes("disabled")).toBeDefined();
+    await points.setValue("Alt");
+
+    release({ data: { rows: [row("Q1", [])] } });
+    await settle();
+    replies.push({ data: ["id-1"] });
+    await button(wrapper, "Import 1 questions").trigger("click");
+    await settle();
+    expect(calls[2].path).toBe(`${BASE}/upload`);
+    expect(calls[2].mapping).toEqual(calls[1].mapping);
+    expect(calls[2].mapping.Points).toBe("Pts");
+  });
+
+  // A slow Check edits must not let a newer edit in, or the response would silently drop it.
+  it("locks the cells while Check edits runs", async () => {
+    const wrapper = mountModal();
+    replies.push({
+      data: {
+        fields: FIELDS,
+        headers: HEADERS,
+        mapping: MAPPED,
+        unmapped_required: [],
+        rows: [],
+      },
+    });
+    const input = wrapper.find('input[type="file"]');
+    Object.defineProperty(input.element, "files", {
+      value: [new File(["Prompt,Kind\n"], "vendor.csv", { type: "text/csv" })],
+    });
+    await input.trigger("change");
+    await settle();
+    replies.push({ data: { rows: [row("Q1", [])] } });
+    await button(wrapper, "Preview rows").trigger("click");
+    await settle();
+
+    const cell = () => wrapper.find('[aria-label="Row 2 Question Text"]');
+    await cell().setValue("Q1 edited");
+    let release;
+    replies.push(new Promise((resolve) => (release = resolve)));
+    await button(wrapper, "Check edits").trigger("click");
+    await settle();
+    expect(cell().attributes("disabled")).toBeDefined();
+    await cell().setValue("Q1 newer");
+
+    release({ data: { rows: [row("Q1 edited", [])] } });
+    await settle();
+    expect(cell().element.value).toBe("Q1 edited");
+    replies.push({ data: ["id-1"] });
+    await button(wrapper, "Import 1 questions").trigger("click");
+    await settle();
+    expect(calls[3].attachment).toBe(calls[2].attachment);
+    expect(calls[3].attachment).toContain("Q1 edited");
+  });
+
   // display:none drops the input from the tab order; sr-only keeps it reachable by keyboard.
   it("keeps the file input reachable by keyboard", () => {
     const input = mountModal().find('input[type="file"]');
