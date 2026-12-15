@@ -23,11 +23,9 @@
         v-model.number="form.type"
         aria-label="Question type"
         class="h-10 rounded-md border border-jv-ink/30 bg-jv-white px-3 text-[14px] font-semibold text-jv-ink focus:border-jv-ink"
-        @change="resetCorrectMarks"
       >
         <option :value="1">Multiple Choice</option>
         <option :value="2">Survey</option>
-        <option :value="3">Multiple answer</option>
       </select>
     </div>
 
@@ -125,7 +123,7 @@
           :key="key"
           class="flex min-w-0 items-center gap-3 border-b border-jv-ink/10 py-2.5 pl-2 pr-1 last:border-b-0"
           :class="
-            isMarkedCorrect(key)
+            form.type === 1 && Number(key) === Number(correctAnswer)
               ? 'border-l-4 border-l-jv-accent-green bg-jv-accent-green/25 pl-1'
               : 'border-l-4 border-l-transparent'
           "
@@ -134,14 +132,6 @@
             v-if="form.type === 1"
             v-model.number="correctAnswer"
             type="radio"
-            :value="Number(key)"
-            class="size-5 shrink-0 accent-jv-accent-green"
-            :aria-label="`Correct answer option ${key}`"
-          />
-          <input
-            v-else-if="form.type === 3"
-            v-model="correctAnswers"
-            type="checkbox"
             :value="Number(key)"
             class="size-5 shrink-0 accent-jv-accent-green"
             :aria-label="`Correct answer option ${key}`"
@@ -188,14 +178,6 @@
         </div>
       </div>
     </div>
-
-    <p
-      v-if="answersError"
-      role="alert"
-      class="mt-4 text-[14px] font-bold text-jv-coral"
-    >
-      {{ answersError }}
-    </p>
 
     <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
       <NavigationLink
@@ -256,10 +238,7 @@ const form = reactive({
   },
 });
 
-const MULTIPLE_ANSWER = 3;
 const correctAnswer = ref(1);
-const correctAnswers = ref([]); // multiple answer: every ticked option
-const answersError = ref("");
 const questionFileName = ref("");
 const optionFileNames = ref({});
 const processingImage = ref(false);
@@ -295,9 +274,6 @@ const resetForm = () => {
 
   const answers = parseAnswers(question?.correct_answer);
   correctAnswer.value = Number(answers[0] || 1);
-  correctAnswers.value =
-    form.type === MULTIPLE_ANSWER ? answers.map(Number) : [];
-  answersError.value = "";
   questionFileName.value = "";
   optionFileNames.value = {};
 };
@@ -315,18 +291,6 @@ const optionKeys = computed(() =>
 );
 
 const optionLetter = (key) => String.fromCharCode(64 + Number(key));
-
-const isMarkedCorrect = (key) =>
-  form.type === MULTIPLE_ANSWER
-    ? correctAnswers.value.includes(Number(key))
-    : form.type === 1 && Number(key) === Number(correctAnswer.value);
-
-// Switching type keeps the options but not the old correct marks.
-const resetCorrectMarks = () => {
-  correctAnswer.value = 1;
-  correctAnswers.value = [];
-  answersError.value = "";
-};
 
 const title = computed(() =>
   props.mode === "edit" ? "Edit Question" : "New Question"
@@ -380,15 +344,10 @@ const submitForm = () => {
   const nonEmptyOptionKeys = optionKeys.value.filter(
     (key) => form.options[key] || form.options_media === "image"
   );
-  if (form.type === MULTIPLE_ANSWER && correctAnswers.value.length < 2) {
-    answersError.value = "Tick two or more correct answers.";
-    return;
-  }
-  answersError.value = "";
-  let answers = nonEmptyOptionKeys.map((key) => Number(key));
-  if (form.type === 1) answers = [Number(correctAnswer.value)];
-  if (form.type === MULTIPLE_ANSWER)
-    answers = [...correctAnswers.value].sort((a, b) => a - b);
+  const answers =
+    form.type === 1
+      ? [Number(correctAnswer.value)]
+      : nonEmptyOptionKeys.map((key) => Number(key));
 
   emit("save", {
     payload: {

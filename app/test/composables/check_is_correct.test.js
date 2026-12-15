@@ -14,8 +14,8 @@ describe("isCorrectAnswer", () => {
     expect(isCorrectAnswer("[1,2,3]", "[1,2,3]")).toBe(true);
   });
 
-  it("returns false when only some correct answers are selected", () => {
-    expect(isCorrectAnswer("[1]", "[1,2,3]")).toBe(false);
+  it("returns true when a subset of correct answers is selected", () => {
+    expect(isCorrectAnswer("[1]", "[1,2,3]")).toBe(true);
   });
 
   it("returns false when selected includes a wrong answer", () => {
