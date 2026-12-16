@@ -302,7 +302,7 @@ func (ctrl *CookieConsentController) setCookie(c *fiber.Ctx, name, value string,
 
 // cookieDomain returns COOKIE_CONSENT_DOMAIN when the request host belongs to it.
 // Otherwise it returns "" (this host only): a browser silently drops a cookie whose
-// domain does not match the host (e.g. ".jovvix.com" on 127.0.0.1), and the
+// domain does not match the host (e.g. ".example.com" on 127.0.0.1), and the
 // visitor would be asked again on every page load.
 func (ctrl *CookieConsentController) cookieDomain(c *fiber.Ctx) string {
 	domain := ctrl.cookieConfig.Domain

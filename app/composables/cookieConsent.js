@@ -144,7 +144,7 @@ export const clearOptional = () => {
 };
 
 // deleteAnalyticsCookies removes _ga, _ga_<id>, _gid and _gat* on this host
-// and on every parent domain (e.g. app.jovvix.com, .app.jovvix.com, .jovvix.com).
+// and on every parent domain (e.g. app.example.com, .app.example.com, .example.com).
 export const deleteAnalyticsCookies = () => {
   if (typeof document === "undefined") {
     return;

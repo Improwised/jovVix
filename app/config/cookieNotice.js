@@ -8,7 +8,7 @@ export const COOKIE_BANNER_TEXT =
 export const COOKIE_PRIVACY_LINK_TEXT = "Read our Privacy Policy";
 
 // Shown only when the API sends shared_with (COOKIE_ALLOWED_ORIGINS is set),
-// naming the other websites that use the same choice, e.g. "jovvix.com".
+// naming the other websites that use the same choice, e.g. "example.com".
 export const COOKIE_SHARED_NOTE = (sites) =>
   `Your choice also applies on ${sites.join(" and ")}.`;
 

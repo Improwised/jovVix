@@ -16,11 +16,11 @@ type CookieConsentConfig struct {
 	GAID          string `envconfig:"COOKIE_GA_ID"`
 	// PolicyURL is an optional link to the part of the Privacy Policy that
 	// lists every cookie and browser item, for example
-	// https://jovvix.com/privacy-policy/#cookies-tracking. Empty = the pop-up
+	// https://example.com/privacy-policy/#cookies-tracking. Empty = the pop-up
 	// shows no "full list" link.
 	PolicyURL string `envconfig:"COOKIE_POLICY_URL"`
 	// AllowedOrigins lists other websites (comma-separated origins, for example
-	// https://jovvix.com) that may read the cookie settings and save a choice,
+	// https://example.com) that may read the cookie settings and save a choice,
 	// so one choice is shared with them. Only the two cookie routes allow them
 	// (see middlewares.CORS); every other route keeps WEB_URL alone.
 	AllowedOrigins string `envconfig:"COOKIE_ALLOWED_ORIGINS"`
@@ -52,7 +52,7 @@ func (c CookieConsentConfig) Origins() []string {
 }
 
 // SharedHosts returns the host (with any port) of each COOKIE_ALLOWED_ORIGINS
-// entry, for example "jovvix.com". The pop-up names these sites, so it says
+// entry, for example "example.com". The pop-up names these sites, so it says
 // the choice is shared only when it really is.
 func (c CookieConsentConfig) SharedHosts() []string {
 	var hosts []string
@@ -111,7 +111,7 @@ func (c CookieConsentConfig) Validate(isDevelopment bool) error {
 	}
 
 	if c.Domain != "" && !cookieDomainPattern.MatchString(c.Domain) {
-		return fmt.Errorf("COOKIE_CONSENT_DOMAIN must be a domain such as .jovvix.com")
+		return fmt.Errorf("COOKIE_CONSENT_DOMAIN must be a domain such as .example.com")
 	}
 
 	return nil
@@ -130,7 +130,7 @@ func validateOrigin(origin string, isDevelopment bool) error {
 	}
 	u, _ := url.Parse(origin)
 	if u.Path != "" || u.User != nil || strings.ContainsAny(origin, "?#") {
-		return fmt.Errorf("%q must be only scheme and host, such as https://jovvix.com (no path or trailing slash)", origin)
+		return fmt.Errorf("%q must be only scheme and host, such as https://example.com (no path or trailing slash)", origin)
 	}
 	return nil
 }

@@ -52,14 +52,14 @@ API routes:
 
 All settings live in `api/.env`. The defaults are in `api/.env.example`.
 
-| Key                      | Default   | Meaning                                                                                                                                                                                                                                                                                                                                                                                       |
-| ------------------------ | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `COOKIE_FLOW`            | `disable` | `enable` turns the pop-up on. Any other value means off.                                                                                                                                                                                                                                                                                                                                      |
-| `COOKIE_POLICY_VERSION`  | `1`       | The current cookie policy version, at most 50 characters, using only letters, numbers, `.`, `_` and `-`.                                                                                                                                                                                                                                                                                      |
-| `COOKIE_CONSENT_DOMAIN`  | _empty_   | Empty means this host only. Set it, for example to `.jovvix.com`, to share the choice across sub-domains.                                                                                                                                                                                                                                                                                     |
-| `COOKIE_GA_ID`           | _empty_   | Your Google Analytics ID (`G-XXXXXXX`). Empty means no Analytics option, and GA never loads.                                                                                                                                                                                                                                                                                                  |
-| `COOKIE_POLICY_URL`      | _empty_   | Optional link to the part of your Privacy Policy that lists every cookie, for example `https://jovvix.com/privacy-policy/#cookies-tracking`. When set, each category's **Details** ends with "See the full list in our Privacy Policy" (in the app and on any website sharing the choice). Empty means no link. Click it once after setting it: a wrong `#section` opens the top of the page. |
-| `COOKIE_ALLOWED_ORIGINS` | _empty_   | Other websites that share the choice, for example `https://jovvix.com`. See [Sharing the Choice With Another Website](#sharing-the-choice-with-another-website).                                                                                                                                                                                                                              |
+| Key                      | Default   | Meaning                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------ | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `COOKIE_FLOW`            | `disable` | `enable` turns the pop-up on. Any other value means off.                                                                                                                                                                                                                                                                                                                                       |
+| `COOKIE_POLICY_VERSION`  | `1`       | The current cookie policy version, at most 50 characters, using only letters, numbers, `.`, `_` and `-`.                                                                                                                                                                                                                                                                                       |
+| `COOKIE_CONSENT_DOMAIN`  | _empty_   | Empty means this host only. Set it, for example to `.example.com`, to share the choice across sub-domains.                                                                                                                                                                                                                                                                                     |
+| `COOKIE_GA_ID`           | _empty_   | Your Google Analytics ID (`G-XXXXXXX`). Empty means no Analytics option, and GA never loads.                                                                                                                                                                                                                                                                                                   |
+| `COOKIE_POLICY_URL`      | _empty_   | Optional link to the part of your Privacy Policy that lists every cookie, for example `https://example.com/privacy-policy/#cookies-tracking`. When set, each category's **Details** ends with "See the full list in our Privacy Policy" (in the app and on any website sharing the choice). Empty means no link. Click it once after setting it: a wrong `#section` opens the top of the page. |
+| `COOKIE_ALLOWED_ORIGINS` | _empty_   | Other websites that share the choice, for example `https://example.com`. See [Sharing the Choice With Another Website](#sharing-the-choice-with-another-website).                                                                                                                                                                                                                              |
 
 The pop-up links to `PRIVACY_POLICY_URL`, the same setting the [consent flow](consent-flow.md) uses, so it must be set when the pop-up is on. `COOKIE_POLICY_URL` is only an optional, deeper link to the cookie part of that page.
 
@@ -83,7 +83,7 @@ Every visitor sees the pop-up on their next visit. While the pop-up is off, the 
 
 ## Sharing the Choice With Another Website
 
-A visitor can make one choice that covers the web app and another website on the same domain, for example `app.jovvix.com` and `jovvix.com`. The choice is made once, on either site, and saved once in `cookie_consents`.
+A visitor can make one choice that covers the web app and another website on the same domain, for example `app.example.com` and `example.com`. The choice is made once, on either site, and saved once in `cookie_consents`.
 
 **How it works:**
 
@@ -94,20 +94,20 @@ A visitor can make one choice that covers the web app and another website on the
 
 Both sites send the same `jovvix_consent_id`, so all rows share one `anon_id`.
 
-The app's pop-up says "Your choice also applies on jovvix.com" (naming each host in `COOKIE_ALLOWED_ORIGINS`) only when that setting is set. With it empty, the pop-up mentions no other site.
+The app's pop-up says "Your choice also applies on example.com" (naming each host in `COOKIE_ALLOWED_ORIGINS`) only when that setting is set. With it empty, the pop-up mentions no other site.
 
 **Settings in `api/.env`:**
 
-| Key                      | Example              | Why                                                                                                                                                                                                       |
-| ------------------------ | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `COOKIE_CONSENT_DOMAIN`  | `.jovvix.com`        | Sets both cookies for the whole domain. The API must run on a host inside that domain (for example `app.jovvix.com/api`). Otherwise the browser drops the cookies, and the other site asks on every page. |
-| `COOKIE_ALLOWED_ORIGINS` | `https://jovvix.com` | Lets the other site call the API from the browser.                                                                                                                                                        |
-| `COOKIE_GA_ID`           | `G-XXXXXXX`          | One Google Analytics ID for both sites, so `_ga` is the same cookie on both.                                                                                                                              |
+| Key                      | Example               | Why                                                                                                                                                                                                        |
+| ------------------------ | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `COOKIE_CONSENT_DOMAIN`  | `.example.com`        | Sets both cookies for the whole domain. The API must run on a host inside that domain (for example `app.example.com/api`). Otherwise the browser drops the cookies, and the other site asks on every page. |
+| `COOKIE_ALLOWED_ORIGINS` | `https://example.com` | Lets the other site call the API from the browser.                                                                                                                                                         |
+| `COOKIE_GA_ID`           | `G-XXXXXXX`           | One Google Analytics ID for both sites, so `_ga` is the same cookie on both.                                                                                                                               |
 
 `COOKIE_ALLOWED_ORIGINS` rules:
 
 - **Two routes only:** the listed websites may call only `GET /v1/cookie-consents/config` and `POST /v1/cookie-consents`. Every other route, including `/link` and everything that needs sign-in, still accepts only `WEB_URL`.
-- **Same shared domain:** every listed website must be on `COOKIE_CONSENT_DOMAIN` (for example `https://jovvix.com` with `.jovvix.com`). Otherwise the cookie isn't shared with it, even though the app's pop-up names it. List every host the site is served on, for example also `https://www.jovvix.com` if that serves pages.
+- **Same shared domain:** every listed website must be on `COOKIE_CONSENT_DOMAIN` (for example `https://example.com` with `.example.com`). Otherwise the cookie isn't shared with it, even though the app's pop-up names it. List every host the site is served on, for example also `https://www.example.com` if that serves pages.
 - **Exact origins:** each entry must be scheme and host only, with no path, no trailing slash and no `*`. `https` is required outside development.
 - **Empty by default, and empty is never checked:** only the web app can call the API, exactly as before. Leave it empty if you have one site.
 - **When set, it is checked even with the flow off,** because the other site reads the settings to learn that the pop-up is off. A bad value stops the API at start-up.
@@ -146,7 +146,7 @@ Use `127.0.0.1` for both sites, not `localhost`: they are different hosts.
 
 Set `COOKIE_CONSENT_DOMAIN` **before** turning the pop-up on, and **don't change it afterwards**.
 
-Changing it later leaves the old cookies in visitors' browsers, on the old domain. A browser with two cookies of the same name sends the older one first, so an old choice could be read instead of the new one. The API doesn't delete cookies on other domains automatically, because a parent domain such as `jovvix.com` may hold another site's current cookie (for example production's, when staging also runs under `jovvix.com`).
+Changing it later leaves the old cookies in visitors' browsers, on the old domain. A browser with two cookies of the same name sends the older one first, so an old choice could be read instead of the new one. The API doesn't delete cookies on other domains automatically, because a parent domain such as `example.com` may hold another site's current cookie (for example production's, when staging also runs under `example.com`).
 
 ## Changing the Policy Version
 

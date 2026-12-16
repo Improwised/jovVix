@@ -12,7 +12,7 @@ import (
 
 const (
 	testWebURL  = "http://127.0.0.1:5000"
-	testWebsite = "https://jovvix.com"
+	testWebsite = "https://example.com"
 )
 
 // corsApp has the cookie routes, the link route and one signed-in route, all
@@ -79,7 +79,7 @@ func TestCORS_WebsiteIsRefusedEverywhereElse(t *testing.T) {
 
 func TestCORS_UnknownWebsiteIsRefused(t *testing.T) {
 	app := corsApp([]string{testWebsite})
-	for _, origin := range []string{"https://evil.example", "https://app.jovvix.com.evil.example", "https://sub.jovvix.com"} {
+	for _, origin := range []string{"https://evil.example", "https://app.example.com.evil.example", "https://sub.example.com"} {
 		resp := corsRequest(t, app, http.MethodGet, "/api/v1/cookie-consents/config", origin)
 		assert.Empty(t, allowedOrigin(resp), origin)
 	}

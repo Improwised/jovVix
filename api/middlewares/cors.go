@@ -25,7 +25,7 @@ var sharedCookiePaths = map[string]bool{
 
 // CORS returns the API's CORS middleware. Every route allows WEB_URL, as
 // before. The cookie routes in sharedCookiePaths also allow cookieOrigins
-// (COOKIE_ALLOWED_ORIGINS), so a website such as jovvix.com can share the
+// (COOKIE_ALLOWED_ORIGINS), so a website such as example.com can share the
 // cookie choice. With no cookieOrigins, it is exactly the old middleware.
 func CORS(webURL string, cookieOrigins []string) fiber.Handler {
 	newCORS := func(origins string) fiber.Handler {

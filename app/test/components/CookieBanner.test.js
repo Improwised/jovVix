@@ -291,10 +291,10 @@ describe("CookieBanner", () => {
 
   it("names the sites that share the choice only when the API sends them", async () => {
     let wrapper = await mountBanner({
-      config: { ...enabledConfig(), shared_with: ["jovvix.com"] },
+      config: { ...enabledConfig(), shared_with: ["example.com"] },
     });
     expect(wrapper.find("[data-test='cookie-shared-note']").text()).toBe(
-      "Your choice also applies on jovvix.com."
+      "Your choice also applies on example.com."
     );
     wrapper.unmount();
 
@@ -307,7 +307,7 @@ describe("CookieBanner", () => {
     await wrapper
       .find("[data-test='cookie-details-analytics']")
       .trigger("click");
-    expect(wrapper.text()).not.toContain("jovvix.com");
+    expect(wrapper.text()).not.toContain("example.com");
   });
 
   it("shows no cookie-list link when COOKIE_POLICY_URL is empty", async () => {
