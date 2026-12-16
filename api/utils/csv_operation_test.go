@@ -343,3 +343,193 @@ func TestExtractQuestionsFromCSV(t *testing.T) {
 		assert.Contains(t, err.Error(), "row 4")
 	})
 }
+
+func TestParseCSVMapping(t *testing.T) {
+	t.Run("auto-matches headers loosely and strips a BOM", func(t *testing.T) {
+		data := "\xef\xbb\xbfquestion_text,QUESTION TYPE,option-1,Option 2,correct answer\nQ1,single answer,A,B,1\n"
+		parsed, err := ParseCSV([]byte(data), nil)
+		assert.NoError(t, err)
+		assert.Empty(t, parsed.UnmappedRequired)
+		assert.Equal(t, "question_text", parsed.Mapping["Question Text"])
+		assert.Equal(t, "Q1", parsed.Questions[0].Question)
+		assert.Equal(t, "1", parsed.Questions[0].CorrectAnswer)
+	})
+
+	t.Run("applies a user mapping and reports unmapped required fields", func(t *testing.T) {
+		data := "Prompt,Kind,First,Second,Right,Notes\nQ1,survey,A,B,1|2,n\n"
+		parsed, err := ParseCSV([]byte(data), nil)
+		assert.NoError(t, err)
+		assert.Equal(t, []string{"Question Text", "Question Type", "Option 1", "Option 2", "Correct Answer"}, parsed.UnmappedRequired)
+
+		parsed, err = ParseCSV([]byte(data), map[string]string{
+			"Question Text": "Prompt", "Question Type": "Kind", "Option 1": "First", "Option 2": "Second",
+			"Correct Answer": "Right", "Resource": "Notes", "Points": "",
+		})
+		assert.NoError(t, err)
+		assert.Empty(t, parsed.UnmappedRequired)
+		assert.Equal(t, Question{Question: "Q1", Type: "survey", Option1: "A", Option2: "B", CorrectAnswer: "1|2", Resource: "n", Row: 2,
+			Cells: []string{"Q1", "survey", "A", "B", "1|2", "n"}}, parsed.Questions[0])
+	})
+
+	t.Run("rejects a mapping to a missing column or unknown field", func(t *testing.T) {
+		data := "A,B\n1,2\n"
+		_, err := ParseCSV([]byte(data), map[string]string{"Question Text": "Nope"})
+		assert.ErrorContains(t, err, constants.ErrInvalidCSVMapping)
+		_, err = ParseCSV([]byte(data), map[string]string{"Bogus": "A"})
+		assert.ErrorContains(t, err, constants.ErrInvalidCSVMapping)
+	})
+
+	t.Run("short rows read as blank cells and blank lines are skipped", func(t *testing.T) {
+		data := "Question Text,Question Type,Option 1,Option 2,Correct Answer,Question Media\nQ1,single answer,A,B,1\n,,,,,\n"
+		parsed, err := ParseCSV([]byte(data), nil)
+		assert.NoError(t, err)
+		assert.Len(t, parsed.Questions, 1)
+		assert.Equal(t, "", parsed.Questions[0].QuestionMedia)
+	})
+
+	t.Run("preview validates every row without stopping", func(t *testing.T) {
+		data := "Question Text,Question Type,Option 1,Option 2,Correct Answer,Question Media\n" +
+			"Q1,single answer,A,B,1,\n" +
+			",single answer,A,B,3,video\n"
+		parsed, err := ParseCSV([]byte(data), nil)
+		assert.NoError(t, err)
+		rows := PreviewCSVRows(parsed.Questions)
+		assert.Len(t, rows, 2)
+		assert.Equal(t, 2, rows[0].Row)
+		assert.Empty(t, rows[0].Errors)
+		assert.Equal(t, 3, rows[1].Row)
+		assert.Len(t, rows[1].Errors, 4) // empty text, option 3 missing, so no single answer, bad media
+		assert.Equal(t, "video", rows[1].Values["Question Media"])
+	})
+
+	t.Run("ParseCSVFile refuses unmapped required fields", func(t *testing.T) {
+		tempFile, err := createTempCSV("Prompt,Kind\nQ1,survey\n")
+		assert.NoError(t, err)
+		defer os.Remove(tempFile.Name())
+		_, err = ParseCSVFile(tempFile.Name(), nil)
+		assert.ErrorContains(t, err, constants.ErrUnmappedCSVColumns)
+	})
+}
+
+// Blank lines are skipped, but later rows keep their row number in the file (header is row 1).
+func TestCSVRowNumbersSurviveBlankLines(t *testing.T) {
+	data := "Question Text,Question Type,Option 1,Option 2,Correct Answer\n" +
+		"Good,single answer,A,B,1\n" +
+		",,,,\n" +
+		",,,,\n" +
+		"Bad answer,single answer,A,B,9\n"
+	parsed, err := ParseCSV([]byte(data), nil)
+	assert.NoError(t, err)
+
+	preview := PreviewCSVRows(parsed.Questions)
+	assert.Len(t, preview, 2)
+	assert.Equal(t, 2, preview[0].Row)
+	assert.Equal(t, 5, preview[1].Row)
+	assert.NotEmpty(t, preview[1].Errors)
+
+	_, err = ExtractQuestionsFromCSV(parsed.Questions, "30")
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "row 5:")
+	assert.NotContains(t, err.Error(), "row 3:")
+}
+
+// Preview and upload both read the file with ParseCSV, so a repeated header is refused for both.
+func TestParseCSVRejectsDuplicateHeaders(t *testing.T) {
+	data := "Question Text,Question Type,Option 1,Option 2,Correct Answer,Correct Answer\nQ1,single answer,A,B,1,2\n"
+	for name, mapping := range map[string]map[string]string{
+		"auto-matched": nil,
+		"user mapping": {"Question Text": "Question Text", "Question Type": "Question Type", "Option 1": "Option 1",
+			"Option 2": "Option 2", "Correct Answer": "Correct Answer"},
+	} {
+		_, err := ParseCSV([]byte(data), mapping)
+		if assert.Error(t, err, name) {
+			assert.Contains(t, err.Error(), constants.ErrDuplicateCSVHeader, name)
+			assert.Contains(t, err.Error(), `"Correct Answer"`, name)
+		}
+	}
+
+	// Headers that only normalize to the same name are just as ambiguous for auto-matching.
+	_, err := ParseCSV([]byte("Question Text,question_text\nA,B\n"), nil)
+	assert.ErrorContains(t, err, constants.ErrDuplicateCSVHeader)
+}
+
+// #29: an image resource must be a .jpg, .jpeg, .png or .webp file, or an inline image (data:image/...).
+// A blank resource stays allowed, as before.
+func TestCSVImageResourceFormat(t *testing.T) {
+	row := func(questionMedia, optionsMedia, resource, option1 string) Question {
+		return Question{Question: "Which logo?", Type: "single answer", Option1: option1, Option2: "logo-b.png",
+			CorrectAnswer: "1", QuestionMedia: questionMedia, OptionsMedia: optionsMedia, Resource: resource}
+	}
+	valid := []Question{
+		row("image", "text", "https://example.com/logo.PNG", "A"),
+		row("image", "text", "flag.jpeg", "A"),
+		row("image", "text", "data:image/webp;base64,UklGRg==", "A"),
+		row("image", "text", "data:image/jpeg;base64,/9j/", "A"),
+		row("text", "image", "", "logo-a.webp"),
+		row("text", "image", "", "data:image/png;base64,iVBORw=="),
+	}
+	for _, r := range PreviewCSVRows(valid) {
+		assert.Empty(t, r.Errors, r.Values)
+	}
+	_, err := ExtractQuestionsFromCSV(valid, "30")
+	assert.NoError(t, err)
+
+	bad := []Question{
+		row("image", "text", "photo.gif", "A"),
+		row("text", "image", "", "logo-a.svg"),
+		row("image", "text", "data:image/gif;base64,R0lGOD", "A"),
+		row("text", "image", "", "data:image/svg+xml;base64,PHN2Zz4="),
+	}
+	rows := PreviewCSVRows(bad)
+	for i, r := range rows {
+		if assert.Len(t, r.Errors, 1, i) {
+			assert.Contains(t, r.Errors[0], constants.ErrInvalidImageFormat, i)
+		}
+	}
+	_, err = ExtractQuestionsFromCSV(bad, "30")
+	if assert.Error(t, err) {
+		assert.Contains(t, err.Error(), `"photo.gif"`)
+		assert.Contains(t, err.Error(), `"logo-a.svg"`)
+	}
+}
+
+// Headers in any script are distinct when their letters differ; only real repeats are refused.
+func TestParseCSVKeepsDistinctUnicodeHeaders(t *testing.T) {
+	data := "问题1,类型,选项1,选项2,答案1\nQ1,single answer,A,B,1\n"
+	parsed, err := ParseCSV([]byte(data), map[string]string{
+		"Question Text": "问题1", "Question Type": "类型", "Option 1": "选项1", "Option 2": "选项2", "Correct Answer": "答案1",
+	})
+	assert.NoError(t, err)
+	assert.Empty(t, parsed.UnmappedRequired)
+	assert.Equal(t, "1", parsed.Questions[0].CorrectAnswer)
+
+	_, err = ParseCSV([]byte("问题1,问题1\nA,B\n"), nil)
+	assert.ErrorContains(t, err, constants.ErrDuplicateCSVHeader)
+
+	// दिन and दान differ only in a vowel sign (a combining mark), so they are distinct headers.
+	data = "दिन,दान,Question Type,Option 1,Option 2,Correct Answer\nQ1,note,single answer,A,B,1\n"
+	parsed, err = ParseCSV([]byte(data), map[string]string{
+		"Question Text": "दिन", "Resource": "दान", "Question Type": "Question Type",
+		"Option 1": "Option 1", "Option 2": "Option 2", "Correct Answer": "Correct Answer",
+	})
+	assert.NoError(t, err)
+	if assert.Len(t, parsed.Questions, 1) {
+		assert.Equal(t, "Q1", parsed.Questions[0].Question)
+	}
+
+	_, err = ParseCSV([]byte("दिन,दिन\nA,B\n"), nil)
+	assert.ErrorContains(t, err, constants.ErrDuplicateCSVHeader)
+}
+
+// One column can't feed two fields: an edit to one would overwrite the other.
+func TestParseCSVRejectsSharedColumn(t *testing.T) {
+	data := "Q,Type,A,B,Answer\nQ1,single answer,A,B,1\n"
+	_, err := ParseCSV([]byte(data), map[string]string{
+		"Question Text": "Q", "Question Type": "Type", "Option 1": "A", "Option 2": "B",
+		"Correct Answer": "Answer", "Points": "Answer",
+	})
+	if assert.Error(t, err) {
+		assert.Contains(t, err.Error(), constants.ErrInvalidCSVMapping)
+		assert.Contains(t, err.Error(), `"Answer"`)
+	}
+}
