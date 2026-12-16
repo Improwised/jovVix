@@ -100,6 +100,17 @@ func (ctrl *CookieConsentController) GetCookieConsentConfig(c *fiber.Ctx) error 
 		"ga_id":       ctrl.cookieConfig.GAID,
 		"privacy_url": ctrl.cookieConfig.PrivacyPolicyURL,
 	}
+	// Optional "full list" link (COOKIE_POLICY_URL). Sent only when set, so
+	// the pop-ups show the link only then.
+	if ctrl.cookieConfig.PolicyURL != "" {
+		data["policy_url"] = ctrl.cookieConfig.PolicyURL
+	}
+	// The other websites that share this choice (COOKIE_ALLOWED_ORIGINS), so
+	// the pop-up can name them. Sent only when there are some: otherwise the
+	// choice covers this app alone and the pop-up must not say otherwise.
+	if hosts := ctrl.cookieConfig.SharedHosts(); len(hosts) > 0 {
+		data["shared_with"] = hosts
+	}
 	// Send back the visitor's current choice from the jovvix_consent cookie.
 	// When the web app runs on another host than the API, the page cannot read
 	// that cookie itself, so it uses this copy instead.
@@ -126,8 +137,9 @@ func (ctrl *CookieConsentController) GetCookieConsentConfig(c *fiber.Ctx) error 
 //	  500: GenericResError
 func (ctrl *CookieConsentController) SaveCookieConsent(c *fiber.Ctx) error {
 	// Only JSON is accepted. A browser sends JSON from another website only
-	// after a CORS check, which the API allows for WEB_URL alone, so another
-	// site cannot save a choice for a visitor (a plain HTML form cannot send JSON).
+	// after a CORS check, which the API allows for WEB_URL and the websites in
+	// COOKIE_ALLOWED_ORIGINS alone (middlewares.CORS), so any other site cannot
+	// save a choice for a visitor (a plain HTML form cannot send JSON).
 	if !strings.HasPrefix(strings.ToLower(c.Get(fiber.HeaderContentType)), fiber.MIMEApplicationJSON) {
 		return utils.JSONFail(c, http.StatusBadRequest, "the request body must be JSON")
 	}
@@ -290,7 +302,7 @@ func (ctrl *CookieConsentController) setCookie(c *fiber.Ctx, name, value string,
 
 // cookieDomain returns COOKIE_CONSENT_DOMAIN when the request host belongs to it.
 // Otherwise it returns "" (this host only): a browser silently drops a cookie whose
-// domain does not match the host (e.g. ".jovvix.com" on 127.0.0.1), and the
+// domain does not match the host (e.g. ".example.com" on 127.0.0.1), and the
 // visitor would be asked again on every page load.
 func (ctrl *CookieConsentController) cookieDomain(c *fiber.Ctx) string {
 	domain := ctrl.cookieConfig.Domain

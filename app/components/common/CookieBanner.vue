@@ -33,6 +33,13 @@
       <p class="text-sm leading-relaxed mb-1">
         {{ COOKIE_BANNER_TEXT }}
       </p>
+      <p
+        v-if="sharedSites.length"
+        data-test="cookie-shared-note"
+        class="text-xs leading-relaxed mb-1 text-jv-ink/70"
+      >
+        {{ COOKIE_SHARED_NOTE(sharedSites) }}
+      </p>
       <a
         v-if="config.privacy_url"
         :href="config.privacy_url"
@@ -117,6 +124,16 @@
             <template v-if="category.note"
               ><br /><b>Note:</b> {{ category.note }}</template
             >
+            <template v-if="config.policy_url"
+              ><br /><a
+                :href="config.policy_url"
+                target="_blank"
+                rel="noopener noreferrer"
+                :data-test="`cookie-full-list-${category.key}`"
+                class="font-semibold text-jv-coral underline underline-offset-2"
+                >{{ COOKIE_FULL_LIST_TEXT }} &rarr;</a
+              ></template
+            >
           </p>
         </li>
       </ul>
@@ -188,7 +205,9 @@ import {
   COOKIE_BANNER_TITLE,
   COOKIE_BUTTONS,
   COOKIE_CATEGORIES,
+  COOKIE_FULL_LIST_TEXT,
   COOKIE_PRIVACY_LINK_TEXT,
+  COOKIE_SHARED_NOTE,
   COOKIE_STATUS,
   GUEST_DATA_RETENTION,
   GUEST_NOTICE,
@@ -245,6 +264,13 @@ const categories = computed(() =>
 );
 
 const isJoinPage = computed(() => route.path.startsWith("/join"));
+
+// Other websites sharing this choice, sent by the API only when they exist.
+const sharedSites = computed(() =>
+  Array.isArray(config.value.shared_with)
+    ? config.value.shared_with.filter((site) => typeof site === "string")
+    : []
+);
 
 // Show the visitor's current choice (Off when there is none).
 const loadSelected = () => {

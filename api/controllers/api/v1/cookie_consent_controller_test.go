@@ -181,6 +181,52 @@ func TestCookieConfigFlowOn(t *testing.T) {
 	require.Equal(t, "https://example.com/privacy", data["privacy_url"])
 }
 
+func TestCookieConfigPolicyURLOnlyWhenSet(t *testing.T) {
+	// Empty COOKIE_POLICY_URL: no policy_url, so the pop-ups show no
+	// "full list" link.
+	app := newCookieTestApp(t, newCookieTestDB(t), cookieTestConfig("enable", ""), false)
+	resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/cookie-consents/config", nil))
+	require.NoError(t, err)
+	require.NotContains(t, responseData(t, resp), "policy_url")
+
+	cfg := cookieTestConfig("enable", "")
+	cfg.PolicyURL = "https://example.com/privacy#cookies-tracking"
+	app = newCookieTestApp(t, newCookieTestDB(t), cfg, false)
+	resp, err = app.Test(httptest.NewRequest(http.MethodGet, "/cookie-consents/config", nil))
+	require.NoError(t, err)
+	require.Equal(t, "https://example.com/privacy#cookies-tracking", responseData(t, resp)["policy_url"])
+
+	// Flow off: still nothing but "enabled".
+	cfg.Flow = "disable"
+	app = newCookieTestApp(t, newCookieTestDB(t), cfg, false)
+	resp, err = app.Test(httptest.NewRequest(http.MethodGet, "/cookie-consents/config", nil))
+	require.NoError(t, err)
+	require.Len(t, responseData(t, resp), 1)
+}
+
+func TestCookieConfigSharedWithOnlyWhenSet(t *testing.T) {
+	// No COOKIE_ALLOWED_ORIGINS: the choice covers this app alone, so the
+	// pop-up must not name another site.
+	app := newCookieTestApp(t, newCookieTestDB(t), cookieTestConfig("enable", ""), false)
+	resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/cookie-consents/config", nil))
+	require.NoError(t, err)
+	require.NotContains(t, responseData(t, resp), "shared_with")
+
+	cfg := cookieTestConfig("enable", "")
+	cfg.AllowedOrigins = "https://example.com"
+	app = newCookieTestApp(t, newCookieTestDB(t), cfg, false)
+	resp, err = app.Test(httptest.NewRequest(http.MethodGet, "/cookie-consents/config", nil))
+	require.NoError(t, err)
+	require.Equal(t, []any{"example.com"}, responseData(t, resp)["shared_with"])
+
+	// Flow off: still nothing but "enabled".
+	cfg.Flow = "disable"
+	app = newCookieTestApp(t, newCookieTestDB(t), cfg, false)
+	resp, err = app.Test(httptest.NewRequest(http.MethodGet, "/cookie-consents/config", nil))
+	require.NoError(t, err)
+	require.Len(t, responseData(t, resp), 1)
+}
+
 func TestCookieConfigReturnsChoiceFromCookie(t *testing.T) {
 	db := newCookieTestDB(t)
 	app := newCookieTestApp(t, db, cookieTestConfig("enable", "G-ABC1234"), false)
@@ -267,21 +313,21 @@ func TestSaveChoiceNotSecureInDevelopment(t *testing.T) {
 
 func TestSaveChoiceUsesConfiguredDomain(t *testing.T) {
 	cfg := cookieTestConfig("enable", "")
-	cfg.Domain = ".jovvix.com"
+	cfg.Domain = ".example.com"
 	app := newCookieTestApp(t, newCookieTestDB(t), cfg, false)
 	req := httptest.NewRequest(http.MethodPost, "/cookie-consents", strings.NewReader(`{"functional":false,"analytics":false}`))
 	req.Header.Set("Content-Type", "application/json")
-	req.Host = "api.jovvix.com"
+	req.Host = "api.example.com"
 	resp, err := app.Test(req)
 	require.NoError(t, err)
 	ck, _ := choiceCookie(t, resp)
-	require.Equal(t, "jovvix.com", strings.TrimPrefix(ck.Domain, "."))
+	require.Equal(t, "example.com", strings.TrimPrefix(ck.Domain, "."))
 	require.Equal(t, ck.Domain, anonIDCookie(t, resp).Domain)
 }
 
 func TestSaveChoiceDomainNotMatchingHostFallsBackToHostOnly(t *testing.T) {
 	cfg := cookieTestConfig("enable", "")
-	cfg.Domain = ".jovvix.com"
+	cfg.Domain = ".example.com"
 	app := newCookieTestApp(t, newCookieTestDB(t), cfg, true)
 	req := httptest.NewRequest(http.MethodPost, "/cookie-consents", strings.NewReader(`{"functional":true,"analytics":false}`))
 	req.Header.Set("Content-Type", "application/json")
@@ -297,14 +343,14 @@ func TestHostMatchesDomain(t *testing.T) {
 		host, domain string
 		want         bool
 	}{
-		{"jovvix.com", ".jovvix.com", true},
-		{"app.jovvix.com", ".jovvix.com", true},
-		{"api.jovvix.com:443", "jovvix.com", true},
-		{"APP.Jovvix.com", ".jovvix.com", true},
-		{"127.0.0.1:3000", ".jovvix.com", false},
-		{"localhost", ".jovvix.com", false},
-		{"evil-jovvix.com", ".jovvix.com", false},
-		{"jovvix.com.evil.io", ".jovvix.com", false},
+		{"example.com", ".example.com", true},
+		{"app.example.com", ".example.com", true},
+		{"api.example.com:443", "example.com", true},
+		{"APP.Example.com", ".example.com", true},
+		{"127.0.0.1:3000", ".example.com", false},
+		{"localhost", ".example.com", false},
+		{"evil-example.com", ".example.com", false},
+		{"example.com.evil.io", ".example.com", false},
 	}
 	for _, tc := range cases {
 		require.Equal(t, tc.want, hostMatchesDomain(tc.host, tc.domain), "host %q domain %q", tc.host, tc.domain)

@@ -13,6 +13,10 @@ import {
 
 export const GA_SCRIPT_ID = "jovvix-google-analytics";
 // Set once the Google tag has been set up for a GA ID in this page.
+// How long Google keeps the _ga cookies: 13 months (395 days, in seconds), as
+// the cookie notice says. Google's own default is 2 years.
+export const GA_COOKIE_EXPIRES = 395 * 24 * 60 * 60;
+
 export const GA_READY_FLAG = "__jovvixGaReady";
 
 // enableAnalytics adds the Google tag once per page and lets it send data.
@@ -29,7 +33,7 @@ export const enableAnalytics = (gaId) => {
     window.dataLayer.push(arguments);
   };
   window.gtag("js", new Date());
-  window.gtag("config", gaId);
+  window.gtag("config", gaId, { cookie_expires: GA_COOKIE_EXPIRES });
 
   const script = document.createElement("script");
   script.id = GA_SCRIPT_ID;
