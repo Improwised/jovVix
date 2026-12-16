@@ -52,7 +52,25 @@ const withdrawnOn = computed(() =>
     : ""
 );
 
+// The API sends this only for accounts it will delete.
+const deleteOn = computed(() =>
+  status.value?.delete_on
+    ? new Date(status.value.delete_on).toLocaleDateString()
+    : ""
+);
+
+const isDeletionDue = computed(
+  () => new Date(status.value?.delete_on) <= new Date()
+);
+
 const message = computed(() => {
+  // The date can be in the past when the daily deletion runs late or is paused.
+  if (withdrawnOn.value && deleteOn.value && isDeletionDue.value) {
+    return `You withdrew consent on ${withdrawnOn.value}, so your account and its data are due to be deleted. Agree now to keep your account. You can also delete it now.`;
+  }
+  if (withdrawnOn.value && deleteOn.value) {
+    return `You withdrew consent on ${withdrawnOn.value}. Agree again before ${deleteOn.value} to keep your account. After that, your account and its data will be deleted. You can also delete it now.`;
+  }
   if (withdrawnOn.value) {
     return `You withdrew consent on ${withdrawnOn.value}. Agree to continue, or delete your account now.`;
   }
@@ -97,6 +115,13 @@ async function agree() {
     navigateTo(nextPath.value);
   } catch (error) {
     console.error("unable to save consent", error);
+    // The account was deleted while the user was agreeing: trying again can't work.
+    if (error?.status === 404) {
+      toast.error("Your account has already been deleted.");
+      setUserData(null);
+      navigateTo("/");
+      return;
+    }
     saveFailed.value = true;
     toast.error("Could not save your consent. Please try again.");
   } finally {

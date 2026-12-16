@@ -14,7 +14,7 @@ When `CONSENT_FLOW=enable`:
 | Join page (guests)     | An unticked box above **Enter Lobby**. The button stays disabled until it is ticked. Registered users do not see it.                                                                                                                                                                   |
 | Host name box (guests) | When a guest picks **Host Live** or **Play solo** on a public quiz, the name box shows the same unticked box. **Start Hosting** (or **Play solo**) stays disabled until it is ticked. A signed-in user who has not agreed to the current version is taken to the consent page instead. |
 | Any app page           | Registered users who have not agreed to the current version are taken to the consent page (`/consent`). From there they can agree, sign out, or delete their account.                                                                                                                  |
-| Profile page           | A **Privacy & consent** section shows the agreed version and has a **Withdraw Consent** button. Withdrawing signs the user out.                                                                                                                                                        |
+| Profile page           | A **Privacy & consent** section shows the agreed version and has a **Withdraw Consent** button. Withdrawing signs the user out, and the account is deleted 30 days later unless they agree again (see [Deleting Accounts After a Withdrawal](#deleting-accounts-after-a-withdrawal)).  |
 | Footer                 | Terms of Use and Privacy Policy links.                                                                                                                                                                                                                                                 |
 
 The server also enforces consent, so the browser alone cannot skip it:
@@ -121,12 +121,56 @@ SELECT user_id, policy_version, action, channel, created_at
 FROM consent_records ORDER BY created_at DESC;
 ```
 
+## Deleting Accounts After a Withdrawal
+
+When a registered user withdraws consent, their account is kept for 30 days. If they have not agreed again by then, this command deletes it:
+
+```bash
+cd api
+go run app.go delete-withdrawn --dry-run   # only list the accounts that would be deleted
+go run app.go delete-withdrawn             # delete them
+```
+
+In the Docker image the command is `./jovvix delete-withdrawn`.
+
+**jovVix does not run it for you. Schedule it once a day**, for example with cron or a Kubernetes CronJob. The withdraw pop-up and the consent page tell users that their account will be deleted, so do not turn the flow on without it. Give it the same settings as the API: it needs the database, `SERVE_ADMIN_BASE_URL` (with the `/admin` prefix) and the SMTP keys.
+
+How the 30 days are counted:
+
+- They start at the first withdrawal since the user last agreed. Withdrawing a second time does not start them over.
+- Agreeing again at any time before the deletion cancels it.
+- The consent page shows the date, which comes from `delete_on` in `GET /consents/status`. Someone who withdrew and signs in again is taken from the home page to the consent page, so they see it. If the date has passed and the account still exists, the page asks them to agree now.
+- The number is `ConsentWithdrawalGraceDays` in `api/constants/constant.go`, not a setting. Your Privacy Policy must state the same number.
+
+What is deleted is the same as for **Delete my account**: the profile, the login (Kratos identity), private quizzes, sessions and answers. The user gets an email that says the account was deleted and why.
+
+What is kept:
+
+- **Public quizzes**, without a link to the creator.
+- **`consent_records` rows**, as proof of when consent was given and withdrawn.
+- **`cookie_consents` rows**, the log of cookie choices.
+- **`kratos.courier_messages` rows**, the emails Kratos has sent, for example to verify an address.
+
+Running the command again is safe: deleted accounts are no longer found. If an account cannot be deleted, for example because Kratos is down, the others are still deleted, the command exits with code 1, and the next run tries that account again. The log names accounts by user ID, never by email.
+
+While `CONSENT_FLOW` is not `enable`, the command does nothing.
+
 ## Turning It Off
 
 1. Set `CONSENT_FLOW=disable`.
 2. Restart the API and the web app.
 
 jovVix then behaves as it did before the flow existed. The `consent_records` table is created by a normal migration, so it always exists. Its rows are kept, which means turning the flow back on later restores everyone's history.
+
+While the flow is off, people who withdrew earlier can use jovVix normally, but their withdrawal still counts. Before you turn the flow back on, run `delete-withdrawn --dry-run` with `CONSENT_FLOW=enable` set for that command only, and check the list: accounts that withdrew more than 30 days ago are deleted on the next daily run. If it lists any, tell those users and keep the daily job off for 30 days after turning the flow on, so they have time to agree again.
+
+## Upgrading With the Flow Already On
+
+Older versions did not delete accounts, and their withdraw pop-up did not mention it. If your flow is already on when you upgrade to the version with `delete-withdrawn`, do not schedule the command yet:
+
+1. After the upgrade, run `delete-withdrawn --dry-run`. It lists the accounts that withdrew 30 or more days ago. To see everyone who withdrew, read `consent_records`.
+2. If anyone withdrew before the upgrade, tell them that their account will be deleted unless they agree again.
+3. Schedule the command 30 days after you told them. If nobody withdrew, schedule it straight away.
 
 ## Releasing to Production
 
@@ -137,12 +181,13 @@ Release in this order. Every part must be live before the flow is switched on:
 3. Set the consent keys and run `consent-check`.
 4. Deploy the web app. While the flow is off it behaves exactly as before.
 5. Switch to `CONSENT_FLOW=enable` at a quiet time (users are asked to agree straight away), then restart the API.
+6. Run `delete-withdrawn --dry-run`, check the list, and schedule `delete-withdrawn` once a day. Do this on the same day as step 5.
 
 Do not switch the flow on before the new web app is live. The old web app does not send consent, so while the flow is on every guest join and guest host would fail with `consent_required`, and new sign-ups would be saved without a consent record.
 
 ## Known Limits
 
-- **No automatic deletion.** Withdrawing consent signs the user out and blocks the app until they agree again. Their account is **not** deleted automatically, and no screen promises a deletion date. Users can delete their account themselves from the consent page or the profile page.
+- **Guests are not deleted automatically.** They have no withdraw button and no login, so `delete-withdrawn` covers registered accounts only.
 - **Change the version outside live quizzes.** With the flow on, every signed-in API call checks the user's consent. A "yes" is remembered for 60 seconds, so a classroom answering questions does not query the database on every answer. If `CONSENT_POLICY_VERSION` changes while a quiz is running, everyone is sent to agree again on their next call or when the live connection drops. When the live connection drops, the page first asks `GET /consents/status`, so nobody sees a "problem connecting with server" message for this: the host goes straight to `/consent`, and a guest goes to `/join` (with the quiz code filled in) with the note "The privacy policy was updated. Please agree to continue." After agreeing, the guest joins again with the code. If that status check itself fails, the usual connection message is shown. So change the version at a quiet time.
 - **Withdrawal on several API servers.** A withdrawal takes effect at once on the server that saved it. Another API server can keep its remembered "yes" for up to 60 seconds, but withdrawing also signs the user out.
 - **Repeat clicks can add a second row.** Two "agree" calls at the very same moment (a double click or a retried request) can both save a `given` row. Both rows are true, so the history is still correct.

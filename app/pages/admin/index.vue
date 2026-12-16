@@ -257,7 +257,7 @@
           <UtilsConfirmModal
             v-if="withdrawConfirmOpen"
             modal-title="Withdraw your consent?"
-            modal-message="You will be signed out and will need to agree again to use jovVix."
+            :modal-message="withdrawMessage"
             model-positive-message="Withdraw"
             @confirm-message="confirmWithdrawConsent"
           />
@@ -576,6 +576,14 @@ const loadConsent = async () => {
 // The app's own confirm pop-up, like the rest of the app. The browser's
 // confirm() can be switched off by the user, which would block withdrawing.
 const withdrawConfirmOpen = ref(false);
+
+// The API decides the number of days. An older API does not send it and deletes nothing.
+const withdrawMessage = computed(() => {
+  const days = consentStatus.value?.withdrawal_grace_days;
+  return days
+    ? `You will be signed out. If you do not agree again within ${days} days, your account and its data will be deleted.`
+    : "You will be signed out and will need to agree again to use jovVix.";
+});
 
 const handleWithdrawConsent = () => {
   withdrawConfirmOpen.value = true;

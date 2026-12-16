@@ -688,6 +688,10 @@ type ResponseConsentStatus struct {
 			HasPrevious    bool   `json:"has_previous"`
 			CurrentVersion string `json:"current_version"`
 			WithdrawnAt    string `json:"withdrawn_at,omitempty"`
+			// The day the account is deleted unless the user agrees again. Empty for guests.
+			DeleteOn string `json:"delete_on,omitempty"`
+			// How many days an account is kept after a withdrawal.
+			WithdrawalGraceDays int `json:"withdrawal_grace_days"`
 		} `json:"data"`
 	} `json:"body"`
 }

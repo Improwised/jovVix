@@ -16,6 +16,7 @@ import HeroSection from "@/components/landing/HeroSection.vue";
 import JoinLiveQuiz from "@/components/Quiz/JoinLiveQuiz.vue";
 import LandingTopActions from "@/components/landing/LandingTopActions.vue";
 import PublicQuizSection from "@/components/landing/PublicQuizSection.vue";
+import { redirectIfAccountWillBeDeleted } from "@/composables/withdrawnAccount";
 
 definePageMeta({
   layout: "empty",
@@ -47,5 +48,6 @@ onMounted(() => {
   if (route.hash) {
     document.querySelector(route.hash)?.scrollIntoView({ behavior: "smooth" });
   }
+  redirectIfAccountWillBeDeleted();
 });
 </script>
