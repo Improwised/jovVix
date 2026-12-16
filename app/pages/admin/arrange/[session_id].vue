@@ -21,6 +21,10 @@ import {
 } from "@/composables/apiError";
 import { giveConsent } from "@/composables/consent";
 import { redirectIfConsentMissing } from "@/composables/consentConnection";
+import {
+  requestQuizLocation,
+  saveQuizLocation,
+} from "@/composables/quizLocation";
 const sessionStore = useSessionStore();
 const {
   setSession,
@@ -122,6 +126,9 @@ const updateHostParticipation = async (enabled, playerName = "") => {
       body: { enabled, player_name: playerName },
     });
     await loadParticipation();
+    if (isSolo.value && enabled && hostPlayedQuiz.value) {
+      void saveQuizLocation(session_id, hostPlayedQuiz.value, apiUrl);
+    }
   } catch (error) {
     const detail = error?.data?.data;
     if (
@@ -279,6 +286,12 @@ onMounted(async () => {
     if (!(await recoverHostRoom())) return;
     await loadParticipation();
     if (disposed) return;
+    if (isSolo.value) {
+      requestQuizLocation(session_id);
+      if (hostPlayedQuiz.value) {
+        void saveQuizLocation(session_id, hostPlayedQuiz.value, apiUrl);
+      }
+    }
     const lastRenderedComponent = getLastComponent();
     if (socketObject && lastRenderedComponent !== "Waiting") {
       adminOperationHandler.value = new AdminOperations(
@@ -750,6 +763,10 @@ useSeoMeta({
     >
       <h1 class="font-headings text-4xl">Getting your quiz ready</h1>
       <p class="font-bold">Your solo game will start automatically.</p>
+      <p class="text-sm">
+        Your browser may ask to share your location. If allowed, we store your
+        coordinates and approximate city and country with this quiz session.
+      </p>
     </div>
     <QuizWaitingSpaceSkeleton
       v-else-if="

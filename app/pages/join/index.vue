@@ -279,6 +279,12 @@
               :default-text="DEFAULT_JOIN_TEXT"
             />
 
+            <p class="text-sm text-jv-ink/70">
+              When you join, your browser may ask to share your location. If
+              allowed, we store your coordinates and approximate city and
+              country with this quiz session.
+            </p>
+
             <!-- Submit -->
             <NavigationLink
               type="submit"
@@ -354,6 +360,7 @@ import {
 import NavigationLink from "@/components/common/NavigationLink.vue";
 import AppFooter from "@/components/common/AppFooter.vue";
 import ConsentCheckbox from "@/components/common/ConsentCheckbox.vue";
+import { requestQuizLocation } from "@/composables/quizLocation";
 import {
   DEFAULT_JOIN_TEXT,
   giveConsent,
@@ -526,6 +533,8 @@ const join_quiz = async () => {
     toast.error("Quiz name must be a maximum of 12 characters long");
     return;
   }
+
+  requestQuizLocation(code.value);
 
   // create quick user
   if (!isUserLoggedIn.value) {

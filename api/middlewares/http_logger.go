@@ -45,6 +45,14 @@ func headerLine(visitAll func(func(key, value []byte))) string {
 	return builder.String()
 }
 
+func requestBodyForLog(ctx *fiber.Ctx) string {
+	path := strings.ToLower(strings.TrimRight(ctx.Path(), "/"))
+	if strings.HasPrefix(path, "/api/v1/user_played_quizes/") && strings.HasSuffix(path, "/location") {
+		return "<redacted>"
+	}
+	return string(ctx.Request().Body())
+}
+
 // Handler will log each request
 func LogHandler(logger *zap.Logger, pMetrics *pMetrics.PrometheusMetrics) fiber.Handler {
 	return func(ctx *fiber.Ctx) error {
@@ -63,7 +71,7 @@ func LogHandler(logger *zap.Logger, pMetrics *pMetrics.PrometheusMetrics) fiber.
 				zap.String("username", string(ctx.Request().URI().Username())),
 				zap.String("requestHeaders", headerLine(ctx.Request().Header.VisitAll)),
 				zap.String("responseHeaders", headerLine(ctx.Response().Header.VisitAll)),
-				zap.String("request", string(ctx.Request().Body())),
+				zap.String("request", requestBodyForLog(ctx)),
 				zap.String("response", ctx.Response().String()),
 				zap.Int("status", ctx.Response().Header.StatusCode()),
 				zap.Int("size", ctx.Response().Header.ContentLength()),

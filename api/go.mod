@@ -4,6 +4,7 @@ go 1.27.3
 
 require (
 	clevergo.tech/jsend v1.1.3
+	github.com/andreiashu/geobed v0.0.0-20260212135017-f4489445fc48
 	github.com/doug-martin/goqu/v9 v9.18.0
 	github.com/fasthttp/websocket v1.5.7
 	github.com/getsentry/sentry-go v0.27.0
@@ -36,6 +37,7 @@ require (
 )
 
 require (
+	github.com/agnivade/levenshtein v1.2.1 // indirect
 	github.com/asaskevich/govalidator v0.0.0-20230301143203-a9d515a09cc2 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
@@ -54,6 +56,7 @@ require (
 	github.com/go-playground/locales v0.14.1 // indirect
 	github.com/go-playground/universal-translator v0.18.1 // indirect
 	github.com/goccy/go-json v0.10.2 // indirect
+	github.com/golang/geo v0.0.0-20260129164528-943061e2742c // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/josharian/intern v1.0.0 // indirect
 	github.com/klauspost/compress v1.20.3 // indirect
