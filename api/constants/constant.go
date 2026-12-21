@@ -111,6 +111,10 @@ const (
 	ConsentChannelSettings = "settings"
 )
 
+// ConsentWithdrawalGraceDays is how long an account is kept after its user withdrew consent. The
+// Privacy Policy promises this number, so it is not a setting: change both together.
+const ConsentWithdrawalGraceDays = 30
+
 // Bad Request Message
 const (
 	BadRequestSharedQuizIdNotFound = "no shared_quiz_id found"

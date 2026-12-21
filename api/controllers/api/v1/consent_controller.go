@@ -96,6 +96,9 @@ func (ctrl *ConsentController) GetConsentStatus(c *fiber.Ctx) error {
 		"has_previous":    false,
 		"current_version": ctrl.config.Consent.PolicyVersion,
 		"withdrawn_at":    nil,
+		"delete_on":       nil,
+		// So the app can name the waiting time before the user withdraws.
+		"withdrawal_grace_days": constants.ConsentWithdrawalGraceDays,
 	}
 
 	if record != nil {
@@ -105,6 +108,18 @@ func (ctrl *ConsentController) GetConsentStatus(c *fiber.Ctx) error {
 		}
 		if record.Action == constants.ConsentActionWithdrawn {
 			resp["withdrawn_at"] = record.CreatedAt
+
+			// Only registered accounts are deleted by the delete-withdrawn command, not guests.
+			if kratosID, ok := c.Locals(constants.KratosID).(string); ok && kratosID != "" {
+				withdrawnAt, found, err := ctrl.consentModel.WithdrawnAt(userID)
+				if err != nil {
+					ctrl.logger.Error("error fetching the withdrawal date", zap.Error(err))
+					return utils.JSONError(c, http.StatusInternalServerError, constants.ErrGetUser)
+				}
+				if found {
+					resp["delete_on"] = withdrawnAt.AddDate(0, 0, constants.ConsentWithdrawalGraceDays)
+				}
+			}
 		}
 	}
 
@@ -126,6 +141,7 @@ func (ctrl *ConsentController) GetConsentStatus(c *fiber.Ctx) error {
 //	Responses:
 //	  200: ResponseOkWithMessage
 //	  400: GenericResFailBadRequest
+//	  404: GenericResError
 func (ctrl *ConsentController) GiveConsent(c *fiber.Ctx) error {
 	var body struct {
 		Channel string `json:"channel"`
@@ -155,10 +171,14 @@ func (ctrl *ConsentController) GiveConsent(c *fiber.Ctx) error {
 		return utils.JSONSuccess(c, http.StatusOK, map[string]any{"status": "already_given"})
 	}
 
-	_, err = ctrl.consentModel.InsertRecord(userID, constants.ConsentPurposeTermsAndPrivacy, version, constants.ConsentActionGiven, body.Channel)
+	saved, err := ctrl.consentModel.GiveConsent(userID, version, body.Channel)
 	if err != nil {
 		ctrl.logger.Error("error inserting consent record", zap.Error(err))
 		return utils.JSONError(c, http.StatusInternalServerError, constants.ErrGetUser)
+	}
+	// The account was deleted while the user was agreeing.
+	if !saved {
+		return utils.JSONError(c, http.StatusNotFound, "user not found")
 	}
 
 	return utils.JSONSuccess(c, http.StatusOK, map[string]any{"status": "ok"})
