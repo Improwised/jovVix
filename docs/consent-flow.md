@@ -153,7 +153,7 @@ What is kept:
 
 Running the command again is safe: deleted accounts are no longer found. If an account cannot be deleted, for example because Kratos is down, the others are still deleted, the command exits with code 1, and the next run tries that account again. The log names accounts by user ID, never by email.
 
-While `CONSENT_FLOW` is not `enable`, the command does nothing.
+The command does not look at `CONSENT_FLOW`. After the flow is turned off it still deletes accounts with an open withdrawal, because those users were told that their account will be deleted. If nobody ever withdrew, for example because the flow was never on, it deletes nothing.
 
 ## Turning It Off
 
@@ -162,14 +162,18 @@ While `CONSENT_FLOW` is not `enable`, the command does nothing.
 
 jovVix then behaves as it did before the flow existed. The `consent_records` table is created by a normal migration, so it always exists. Its rows are kept, which means turning the flow back on later restores everyone's history.
 
-While the flow is off, people who withdrew earlier can use jovVix normally, but their withdrawal still counts. Before you turn the flow back on, run `delete-withdrawn --dry-run` with `CONSENT_FLOW=enable` set for that command only, and check the list: accounts that withdrew more than 30 days ago are deleted on the next daily run. If it lists any, tell those users and keep the daily job off for 30 days after turning the flow on, so they have time to agree again.
+**Turning the flow off does not pause deletions.** Keep the daily `delete-withdrawn` job running: withdrawals made while the flow was on still count, and those accounts are deleted 30 days after the withdrawal.
 
-## Upgrading With the Flow Already On
+While the flow is off, people who withdrew can sign in and use jovVix, but they do not see the deletion date and cannot agree again, because the consent page needs the flow. So before you turn it off, check `consent_records` for people who withdrew and have not agreed again, and tell them that their account will still be deleted.
 
-Older versions did not delete accounts, and their withdraw pop-up did not mention it. If your flow is already on when you upgrade to the version with `delete-withdrawn`, do not schedule the command yet:
+To pause deletions, stop the daily job. Before you start it again, run `delete-withdrawn --dry-run`: every account it lists is deleted on the next run. If it lists any, turn the flow on, tell those users, and wait 30 days before you start the job, so they have time to agree again.
+
+## Upgrading When the Flow Is or Was On
+
+Older versions did not delete accounts, and their withdraw pop-up did not mention it. If your flow is on, or was on earlier, when you upgrade to the version with `delete-withdrawn`, do not schedule the command yet:
 
 1. After the upgrade, run `delete-withdrawn --dry-run`. It lists the accounts that withdrew 30 or more days ago. To see everyone who withdrew, read `consent_records`.
-2. If anyone withdrew before the upgrade, tell them that their account will be deleted unless they agree again.
+2. If anyone withdrew before the upgrade, tell them that their account will be deleted unless they agree again. They can agree only while the flow is on.
 3. Schedule the command 30 days after you told them. If nobody withdrew, schedule it straight away.
 
 ## Releasing to Production

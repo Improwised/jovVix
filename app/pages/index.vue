@@ -17,12 +17,14 @@ import JoinLiveQuiz from "@/components/Quiz/JoinLiveQuiz.vue";
 import LandingTopActions from "@/components/landing/LandingTopActions.vue";
 import PublicQuizSection from "@/components/landing/PublicQuizSection.vue";
 import { redirectIfAccountWillBeDeleted } from "@/composables/withdrawnAccount";
+import { useUsersStore } from "~~/store/users";
 
 definePageMeta({
   layout: "empty",
 });
 
 const showWelcome = ref(false);
+const usersStore = useUsersStore();
 const route = useRoute();
 const { baseUrl } = useRuntimeConfig().public;
 const canonicalUrl = new URL(route.path, baseUrl).href;
@@ -48,6 +50,18 @@ onMounted(() => {
   if (route.hash) {
     document.querySelector(route.hash)?.scrollIntoView({ behavior: "smooth" });
   }
-  redirectIfAccountWillBeDeleted();
+});
+
+// Asks only for a registered user, not for guests or signed-out visitors. Right
+// after sign-in the saved user is still empty; the sidebar fills it a moment
+// later, so this waits for it.
+onMounted(() => {
+  watch(
+    () => usersStore.getUserData()?.role,
+    (role) => {
+      if (role === "admin-user") redirectIfAccountWillBeDeleted();
+    },
+    { immediate: true }
+  );
 });
 </script>

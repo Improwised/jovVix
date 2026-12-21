@@ -43,7 +43,7 @@ func GenerateWithdrawnAccountDeletedEmail(graceDays int) string {
 				<h2>Hello,</h2>
 				<p>Your profile has been deleted, because you withdrew your consent and did not agree again within %d days.</p>
 				<p>Your account, your private quizzes and your quiz history have been removed. You can register again with this email address at any time.</p>
-				<p style="font-size: 12px; color: #888; margin-top: 20px;">If you have questions, please contact the administrator of this jovvix instance.</p>
+				<p style="font-size: 12px; color: #888; margin-top: 20px;">If you have questions, please contact the administrator of this jovVix instance.</p>
 			</div>
 		</body>
 		</html>`, graceDays)
@@ -59,7 +59,7 @@ func GenerateAccountDeletedEmail() string {
 				<h2>Hello,</h2>
 				<p>Your profile has been deleted successfully.</p>
 				<p>Your account, your private quizzes and your quiz history have been removed. You can register again with this email address at any time.</p>
-				<p style="font-size: 12px; color: #888; margin-top: 20px;">If you did not request this, please contact the administrator of this jovvix instance.</p>
+				<p style="font-size: 12px; color: #888; margin-top: 20px;">If you did not request this, please contact the administrator of this jovVix instance.</p>
 			</div>
 		</body>
 		</html>`

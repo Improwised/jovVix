@@ -22,7 +22,7 @@ func GetDeleteWithdrawnCommand(cfg config.AppConfig, logger *zap.Logger) cobra.C
 		Short: "Delete accounts whose users withdrew consent and did not agree again",
 		Long: fmt.Sprintf(`Deletes each registered account whose user withdrew consent at least %d days ago
 and has not agreed again, with its data and its Kratos identity. The consent records are kept.
-Run it once a day. It does nothing while CONSENT_FLOW is not "enable".
+Run it once a day, also after CONSENT_FLOW is turned off: a withdrawal still counts then.
 Exits with code 1 when an account could not be deleted; the next run tries it again.`,
 			constants.ConsentWithdrawalGraceDays),
 		// Without this, "delete-withdrawn dry-run" would ignore the extra word and delete for real.
@@ -42,11 +42,8 @@ Exits with code 1 when an account could not be deleted; the next run tries it ag
 }
 
 func deleteWithdrawn(cfg config.AppConfig, logger *zap.Logger, dryRun bool) error {
-	if !cfg.Consent.Enabled() {
-		fmt.Println("Consent flow is disabled. Nothing to delete.")
-		return nil
-	}
-
+	// CONSENT_FLOW is not checked on purpose: users who withdrew were told that their account will be
+	// deleted, and turning the flow off does not change that.
 	db, err := database.Connect(cfg.DB)
 	if err != nil {
 		return fmt.Errorf("cannot reach database: %w", err)
