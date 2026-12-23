@@ -280,9 +280,9 @@
             />
 
             <p class="text-sm text-jv-ink/70">
-              When you join, your browser may ask to share your location. If
-              allowed, we store your coordinates and approximate city and
-              country with this quiz session.
+              Your browser may ask for your location. If you allow it, we save
+              only your approximate location and city, to see where jovVix is
+              used. You can say no and still play.
             </p>
 
             <!-- Submit -->

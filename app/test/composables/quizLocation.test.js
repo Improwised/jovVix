@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   requestQuizLocation,
   saveQuizLocation,
+  waitForLocationNotice,
 } from "../../composables/quizLocation";
 
 afterEach(() => {
@@ -9,22 +10,20 @@ afterEach(() => {
 });
 
 describe("quiz location", () => {
-  it("saves a detected location after the participant joins", async () => {
+  it("saves a location rounded to one decimal after the participant joins", async () => {
     const fetch = vi.fn().mockResolvedValue({});
     let success;
-    vi.stubGlobal("$fetch", fetch);
-    vi.stubGlobal("navigator", {
-      geolocation: {
-        getCurrentPosition: vi.fn((callback) => {
-          success = callback;
-        }),
-      },
+    const getCurrentPosition = vi.fn((callback) => {
+      success = callback;
     });
+    vi.stubGlobal("$fetch", fetch);
+    vi.stubGlobal("navigator", { geolocation: { getCurrentPosition } });
     requestQuizLocation("123456");
     const saved = saveQuizLocation("123456", "participant", "/api", fetch);
     expect(fetch).not.toHaveBeenCalled();
+    expect(getCurrentPosition.mock.calls[0][2].enableHighAccuracy).toBe(false);
     success({
-      coords: { latitude: 22.3, longitude: 70.8, accuracy: 15 },
+      coords: { latitude: 22.30391, longitude: 70.80216, accuracy: 15 },
       timestamp: Date.parse("2026-12-15T00:00:00Z"),
     });
     await saved;
@@ -76,6 +75,25 @@ describe("quiz location", () => {
         body: expect.objectContaining({ latitude: 23 }),
       })
     );
+  });
+
+  it("leaves time to read the notice only when a pop-up will follow", async () => {
+    vi.useFakeTimers();
+    try {
+      const query = vi.fn().mockResolvedValue({ state: "prompt" });
+      vi.stubGlobal("navigator", { permissions: { query } });
+      const done = vi.fn();
+      const waiting = waitForLocationNotice().then(done);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(done).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(500);
+      await waiting;
+      query.mockResolvedValue({ state: "granted" });
+      await waitForLocationNotice();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not request another location after permission is revoked", async () => {

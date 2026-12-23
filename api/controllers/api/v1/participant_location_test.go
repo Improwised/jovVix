@@ -52,7 +52,7 @@ func TestParticipantLocationSave(t *testing.T) {
 		defer resp.Body.Close()
 		return resp.StatusCode
 	}
-	body := `{"latitude":22.3,"longitude":70.8,"detected_at":"2026-12-15T10:00:00Z"}`
+	body := `{"latitude":22.30391,"longitude":70.80216,"detected_at":"2026-12-15T10:00:00Z"}`
 	if status := post(host, "player", body); status != 404 {
 		t.Fatalf("host-only row: %d", status)
 	}
@@ -78,10 +78,10 @@ func TestParticipantLocationSave(t *testing.T) {
 	if err := db.QueryRow(`SELECT city, country FROM quiz_participant_locations WHERE user_played_quiz_id=?`, third).Scan(&offlineCity, &country); err != nil || offlineCity != "Rājkot" || country != "India" {
 		t.Fatalf("offline result: %q %q %v", offlineCity, country, err)
 	}
-	var lat float64
+	var lat, long float64
 	var city string
-	if err := db.QueryRow(`SELECT latitude, city FROM quiz_participant_locations WHERE user_played_quiz_id=?`, first).Scan(&lat, &city); err != nil || lat != 22.3 || city != "Rājkot" {
-		t.Fatalf("saved first location: %v %q %v", lat, city, err)
+	if err := db.QueryRow(`SELECT latitude, longitude, city FROM quiz_participant_locations WHERE user_played_quiz_id=?`, first).Scan(&lat, &long, &city); err != nil || lat != 22.3 || long != 70.8 || city != "Rājkot" {
+		t.Fatalf("saved first location: %v %v %q %v", lat, long, city, err)
 	}
 	var count int
 	if err := db.QueryRow(`SELECT count(*) FROM quiz_participant_locations`).Scan(&count); err != nil || count != 3 {

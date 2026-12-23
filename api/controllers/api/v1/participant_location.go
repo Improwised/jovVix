@@ -70,7 +70,13 @@ func (l participantLocation) valid() bool {
 		!l.DetectedAt.IsZero()
 }
 
+// roundCoordinate keeps one decimal (about 11 km): enough for a city, not an exact place.
+func roundCoordinate(value float64) float64 {
+	return math.Round(value*10) / 10
+}
+
 // SaveParticipantLocation stores the first location supplied for a participant.
+// Only rounded coordinates are saved, whatever precision the client sends.
 func (ctrl *UserPlayedQuizeController) SaveParticipantLocation(c *fiber.Ctx) error {
 	id, err := uuid.Parse(c.Params("participant_id"))
 	if err != nil {
@@ -80,6 +86,7 @@ func (ctrl *UserPlayedQuizeController) SaveParticipantLocation(c *fiber.Ctx) err
 	if err := json.Unmarshal(c.Body(), &location); err != nil || !location.valid() {
 		return utils.JSONFail(c, http.StatusBadRequest, "Invalid location")
 	}
+	latitude, longitude := roundCoordinate(*location.Latitude), roundCoordinate(*location.Longitude)
 	userID := quizUtilsHelper.GetString(c.Locals(constants.ContextUid))
 	var ownsParticipant bool
 	if err := ctrl.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM user_played_quizzes WHERE id=$1 AND user_id=$2 AND is_host=false)`, id, userID).Scan(&ownsParticipant); err != nil {
@@ -89,7 +96,7 @@ func (ctrl *UserPlayedQuizeController) SaveParticipantLocation(c *fiber.Ctx) err
 		return utils.JSONFail(c, http.StatusNotFound, "Participant not found")
 	}
 	result, err := ctrl.db.Exec(`INSERT INTO quiz_participant_locations (user_played_quiz_id, latitude, longitude, detected_at)
-        VALUES ($1,$2,$3,$4) ON CONFLICT (user_played_quiz_id) DO NOTHING`, id, *location.Latitude, *location.Longitude, location.DetectedAt)
+        VALUES ($1,$2,$3,$4) ON CONFLICT (user_played_quiz_id) DO NOTHING`, id, latitude, longitude, location.DetectedAt)
 	if err != nil {
 		return utils.JSONFail(c, http.StatusInternalServerError, "Unable to save location")
 	}
@@ -98,7 +105,7 @@ func (ctrl *UserPlayedQuizeController) SaveParticipantLocation(c *fiber.Ctx) err
 		ctrl.locationWarning("Unable to determine whether location was saved")
 	}
 	if err == nil && inserted == 1 {
-		city, country, lookupErr := reverseOfflineLocation(*location.Latitude, *location.Longitude)
+		city, country, lookupErr := reverseOfflineLocation(latitude, longitude)
 		if lookupErr != nil {
 			ctrl.locationWarning("Offline location lookup is unavailable")
 		} else if city != "" {

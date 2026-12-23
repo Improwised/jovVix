@@ -3,6 +3,9 @@ let pendingLocation;
 let pendingCode;
 let locationGranted = false;
 
+// One decimal (about 11 km) keeps the approximate city without the exact location.
+const roundCoordinate = (value) => Math.round(value * 10) / 10;
+
 function detectLocation() {
   return new Promise((resolve) => {
     if (!globalThis.navigator?.geolocation) return resolve(null);
@@ -11,8 +14,8 @@ function detectLocation() {
         (position) => {
           try {
             const location = {
-              latitude: position.coords.latitude,
-              longitude: position.coords.longitude,
+              latitude: roundCoordinate(position.coords.latitude),
+              longitude: roundCoordinate(position.coords.longitude),
               detected_at: new Date(position.timestamp).toISOString(),
             };
             locationGranted = true;
@@ -22,12 +25,25 @@ function detectLocation() {
           }
         },
         () => resolve(null),
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        { enableHighAccuracy: false, timeout: 10000, maximumAge: 0 }
       );
     } catch {
       resolve(null);
     }
   }).catch(() => null);
+}
+
+// Solo games start on their own, so leave time to read the notice when a pop-up will follow.
+export async function waitForLocationNotice() {
+  try {
+    const permission = await navigator.permissions?.query({
+      name: "geolocation",
+    });
+    if (["granted", "denied"].includes(permission?.state)) return;
+  } catch {
+    // The state is unknown, so assume the pop-up will appear.
+  }
+  await new Promise((resolve) => setTimeout(resolve, 2500));
 }
 
 export function requestQuizLocation(code) {
