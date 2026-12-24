@@ -181,7 +181,7 @@ Older versions did not delete accounts, and their withdraw pop-up did not mentio
 Release in this order. Every part must be live before the flow is switched on:
 
 1. Deploy the Kratos schema with `consent_version`, then restart Kratos.
-2. Deploy the API with `CONSENT_FLOW=disable`, then run `migrate up`.
+2. Deploy the API with `CONSENT_FLOW=disable` and `IS_DEVELOPMENT=false`, then run `migrate up`. With `IS_DEVELOPMENT=true`, the API accepts `http://` policy links and sends the cookie pop-up's cookies without `Secure`.
 3. Set the consent keys and run `consent-check`.
 4. Deploy the web app. While the flow is off it behaves exactly as before.
 5. Switch to `CONSENT_FLOW=enable` at a quiet time (users are asked to agree straight away), then restart the API.
