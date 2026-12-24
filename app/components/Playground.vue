@@ -38,7 +38,10 @@ watch(
 </script>
 
 <template>
-  <div class="full-screen">
+  <!-- A child marked data-fill-screen takes the height left in the window. -->
+  <div
+    class="full-screen has-[>[data-fill-screen]]:flex has-[>[data-fill-screen]]:min-h-screen has-[>[data-fill-screen]]:flex-col"
+  >
     <slot></slot>
   </div>
 </template>

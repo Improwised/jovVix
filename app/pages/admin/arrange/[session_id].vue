@@ -617,6 +617,7 @@ const handleAnalysisTabChange = (tab) => (analysisTab.value = tab);
 definePageMeta({
   layout: "empty",
   hideSidebar: true,
+  hideFooter: true,
   // Public-quiz guests transition from /admin/arrange/new?... to /admin/arrange/<sessionId>?...
   // — keying on fullPath forces a fresh mount so the captured `session_id` const picks up
   // the real session id and the admin socket connects against it.
@@ -746,7 +747,8 @@ useSeoMeta({
         (currentComponent === 'Loading' || currentComponent === 'Waiting')
       "
       role="status"
-      class="grid min-h-[60vh] place-content-center gap-3 text-center text-jv-ink"
+      data-fill-screen
+      class="grid flex-1 place-content-center gap-3 px-4 text-center text-jv-ink"
     >
       <h1 class="font-headings text-4xl">Getting your quiz ready</h1>
       <p class="font-bold">Your solo game will start automatically.</p>

@@ -8,7 +8,7 @@
       class="lg:flex-1 lg:overflow-y-auto"
     >
       <slot></slot>
-      <AppFooter />
+      <AppFooter v-if="!hideFooter" />
     </div>
   </div>
 </template>
@@ -20,6 +20,7 @@ import AppFooter from "@/components/common/AppFooter.vue";
 
 const route = useRoute();
 const hideSidebar = computed(() => route.meta.hideSidebar === true);
+const hideFooter = computed(() => route.meta.hideFooter === true);
 const mainContent = ref(null);
 
 // On desktop this div is the scroll container, so the router's window reset

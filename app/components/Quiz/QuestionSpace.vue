@@ -267,7 +267,8 @@ onUnmounted(() => {
   <!-- Countdown view -->
   <main
     v-if="question == null"
-    class="flex min-h-[75vh] flex-col items-center justify-center bg-jv-canvas px-4 py-10 text-jv-ink sm:py-14"
+    data-fill-screen
+    class="flex flex-1 flex-col items-center justify-center bg-jv-canvas px-4 py-10 text-jv-ink sm:py-14"
   >
     <article
       class="relative w-full max-w-[460px] -rotate-[0.4deg] jv-border-rough bg-jv-white px-6 py-9 shadow-brutal sm:px-10 sm:py-12"
