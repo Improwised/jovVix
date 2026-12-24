@@ -169,11 +169,12 @@ sed -i -e 's|http://127.0.0.1:5000|https://quiz.example.org|g' \
        -e 's|ws://127.0.0.1:3000|wss://quiz.example.org:3443|g' \
        -e 's|http://127.0.0.1:4433|https://quiz.example.org:4443|g' \
        -e 's|^COOKIES_DOMAIN=.*|COOKIES_DOMAIN=quiz.example.org|' \
+       -e 's|^IS_DEVELOPMENT=.*|IS_DEVELOPMENT=false|' \
        app/.env.docker api/.env.docker api/.env.kratos
 docker compose up -d
 ```
 
-This changes the web, API and Kratos URLs, the CORS origin (`SERVE_PUBLIC_CORS_ALLOWED_ORIGINS`) and the cookie domain (`COOKIES_DOMAIN`). When the proxy runs on the same host, you can also bind ports 5000, 3000 and 4433 to `127.0.0.1` in `docker-compose.yaml`, so that only the proxy reaches them.
+This changes the web, API and Kratos URLs, the CORS origin (`SERVE_PUBLIC_CORS_ALLOWED_ORIGINS`) and the cookie domain (`COOKIES_DOMAIN`). It also turns off development mode (`IS_DEVELOPMENT`), so the API marks its cookies `Secure` and accepts only `https://` policy links. When the proxy runs on the same host, you can also bind ports 5000, 3000 and 4433 to `127.0.0.1` in `docker-compose.yaml`, so that only the proxy reaches them.
 
 Mailpit's inbox is at `127.0.0.1:8025` on the server only. To send real email, set `COURIER_SMTP_CONNECTION_URI` in `api/.env.kratos` and `SMTP_HOST`, `SMTP_PORT` and `EMAIL_FROM` in `api/.env.docker`.
 

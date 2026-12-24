@@ -25,6 +25,8 @@ The API sets two cookies, both kept for 12 months:
 - `jovvix_consent`: the choice (version and categories). The page reads it to decide what may load.
 - `jovvix_consent_id`: a random ID for the browser. It is **HttpOnly**, so the page can neither read nor change it. Linking choices to an account uses only this ID, so nobody can claim another browser's choices.
 
+Outside development (`IS_DEVELOPMENT` not `true`), both cookies are marked `Secure`, so the browser sends them only over HTTPS. Never set `IS_DEVELOPMENT=true` on a live server.
+
 The browser never stores the choice in localStorage or sessionStorage.
 
 ## What Is Stored
@@ -76,10 +78,25 @@ All pop-up text is in one file, `app/config/cookieNotice.js`.
    go run app.go migrate up
    ```
 3. **Restart** the API (`go run app.go api`), then the web app.
+4. **Cloudflare.** If the site runs behind Cloudflare, check [Cloudflare Web Analytics](#cloudflare-web-analytics).
 
 > **Deploy the API before the web app.** The web app asks the API for the cookie settings when a page loads. If the new web app goes live first, that call fails, and no music or AI settings are saved for anyone, even with the pop-up off.
 
 Every visitor sees the pop-up on their next visit. While the pop-up is off, the browser reuses the "off" answer for up to 5 minutes instead of asking on every page load, so a visitor who already had the site open may see the pop-up up to 5 minutes later.
+
+## Cloudflare Web Analytics
+
+If the site runs behind Cloudflare, Cloudflare Web Analytics can add its own script (`static.cloudflareinsights.com/beacon.min.js`) to every page. Cloudflare adds it on the way to the browser, outside jovVix's code, so the pop-up can't control it:
+
+- It loads before the visitor chooses, and even after **Reject all**.
+- It sets no cookies, but it sends each page view (page, referrer, browser and load times) to Cloudflare.
+
+This applies to every site behind Cloudflare, including a website that shares the choice. Before turning the pop-up on, do one of these:
+
+- **Turn it off** (recommended if you don't use it): in the Cloudflare dashboard, open **Web Analytics**, pick the site and turn off the automatic setup.
+- **Keep it:** name Cloudflare Web Analytics in your Privacy Policy, saying what it collects and that it runs for every visitor.
+
+To check, open the site in a private window with the browser's Network tab open, and look for `cloudflareinsights` before you choose anything.
 
 ## Sharing the Choice With Another Website
 
