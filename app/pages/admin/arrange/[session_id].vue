@@ -21,6 +21,11 @@ import {
 } from "@/composables/apiError";
 import { giveConsent } from "@/composables/consent";
 import { redirectIfConsentMissing } from "@/composables/consentConnection";
+import {
+  requestQuizLocation,
+  saveQuizLocation,
+  waitForLocationNotice,
+} from "@/composables/quizLocation";
 const sessionStore = useSessionStore();
 const {
   setSession,
@@ -122,6 +127,9 @@ const updateHostParticipation = async (enabled, playerName = "") => {
       body: { enabled, player_name: playerName },
     });
     await loadParticipation();
+    if (isSolo.value && enabled && hostPlayedQuiz.value) {
+      void saveQuizLocation(session_id, hostPlayedQuiz.value, apiUrl);
+    }
   } catch (error) {
     const detail = error?.data?.data;
     if (
@@ -279,6 +287,16 @@ onMounted(async () => {
     if (!(await recoverHostRoom())) return;
     await loadParticipation();
     if (disposed) return;
+    if (isSolo.value) {
+      if (hostPlayedQuiz.value) {
+        // Resuming a game: the notice may not be on screen, so never prompt here.
+        void saveQuizLocation(session_id, hostPlayedQuiz.value, apiUrl);
+      } else {
+        await waitForLocationNotice();
+        if (disposed) return;
+        requestQuizLocation(session_id);
+      }
+    }
     const lastRenderedComponent = getLastComponent();
     if (socketObject && lastRenderedComponent !== "Waiting") {
       adminOperationHandler.value = new AdminOperations(
@@ -750,6 +768,11 @@ useSeoMeta({
     >
       <h1 class="font-headings text-4xl">Getting your quiz ready</h1>
       <p class="font-bold">Your solo game will start automatically.</p>
+      <p class="text-sm">
+        Your browser may ask for your location. If you allow it, we save only
+        your approximate location and city, to see where jovVix is used. You can
+        say no and still play.
+      </p>
     </div>
     <QuizWaitingSpaceSkeleton
       v-else-if="
