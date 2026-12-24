@@ -5,7 +5,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . ./
 RUN go build -o jovvix
-FROM alpine
+FROM alpine:3.25
 WORKDIR /jovvix
 COPY --from=build /jovvix/jovvix .
 COPY --from=build /jovvix/database ./database
