@@ -324,6 +324,10 @@ func (model *QuizModel) GetQuizById(quizId string) (QuizWithQuestions, error) {
 			"cover_image",
 			"created_at",
 			"updated_at",
+			model.db.From("quiz_questions").
+				Select(goqu.COUNT("question_id")).
+				Where(goqu.C("quiz_id").Eq(goqu.I("quizzes.id"))).
+				As("total_questions"),
 		).
 		Where(goqu.Ex{"id": quizId}).
 		Limit(1).
