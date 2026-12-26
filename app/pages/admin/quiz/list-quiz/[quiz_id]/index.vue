@@ -435,7 +435,7 @@
                   <NavigationLink
                     class="rounded-full bg-jv-coral text-white size-10 px-2 py-1 sm:px-2 sm:py-1 md:px-2 md:py-1"
                     aria-label="Delete question"
-                    @click.stop="deleteQuestion(question.question_id)"
+                    @click.stop="questionToDelete = question.question_id"
                   >
                     <Trash2 class="size-4" :stroke-width="2.4" />
                   </NavigationLink>
@@ -655,6 +655,14 @@
       confirm-label="Delete quiz"
       @confirm-delete="deleteQuiz"
     />
+    <DeleteDialog
+      :model-value="!!questionToDelete"
+      title="Delete question"
+      message="Once deleted, this question cannot be recovered."
+      confirm-label="Delete question"
+      @update:model-value="questionToDelete = ''"
+      @confirm-delete="deleteQuestion"
+    />
   </main>
 </template>
 
@@ -722,6 +730,7 @@ useDialogFocus(importForm, importModalOpen);
 const generateAiOpen = ref(false);
 const shareModalOpen = ref(false);
 const deleteModalOpen = ref(false);
+const questionToDelete = ref("");
 const importPending = ref(false);
 const csvFile = ref(null);
 const csvFileName = ref("");
@@ -1043,8 +1052,10 @@ const saveExistingQuestion = async (question, { payload }) => {
   }
 };
 
-const deleteQuestion = async (questionId) => {
-  if (!window.confirm("Delete this question?")) return;
+const deleteQuestion = async () => {
+  // Empty on a second click while the dialog fades out.
+  const questionId = questionToDelete.value;
+  if (!questionId) return;
 
   try {
     await $fetch(

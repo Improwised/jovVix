@@ -15,6 +15,9 @@ const focusableIn = (container) =>
     (el) => el.getClientRects().length > 0 && !el.closest("[inert]")
   );
 
+// Open dialogs, oldest first: only the last one, on top, holds Tab.
+const openDialogs = [];
+
 // Keyboard focus for a hand-rolled dialog: moves focus in when it opens, keeps
 // Tab / Shift+Tab inside it, and hands focus back to whatever opened it once it
 // closes or unmounts. Escape stays with each dialog, since they close differently.
@@ -25,7 +28,7 @@ export function useDialogFocus(containerRef, isOpen = true) {
   let active = false;
 
   const onKeydown = (e) => {
-    if (e.key !== "Tab") return;
+    if (e.key !== "Tab" || openDialogs.at(-1) !== onKeydown) return;
     const container = toValue(containerRef);
     if (!container) return;
     const items = focusableIn(container);
@@ -53,6 +56,7 @@ export function useDialogFocus(containerRef, isOpen = true) {
     if (active || typeof document === "undefined") return;
     active = true;
     returnTo = document.activeElement;
+    openDialogs.push(onKeydown);
     document.addEventListener("keydown", onKeydown);
     await nextTick();
     const container = toValue(containerRef);
@@ -73,6 +77,7 @@ export function useDialogFocus(containerRef, isOpen = true) {
   const deactivate = () => {
     if (!active) return;
     active = false;
+    openDialogs.splice(openDialogs.indexOf(onKeydown), 1);
     document.removeEventListener("keydown", onKeydown);
     if (returnTo?.isConnected && typeof returnTo.focus === "function") {
       returnTo.focus({ preventScroll: true });

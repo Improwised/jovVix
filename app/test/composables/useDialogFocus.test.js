@@ -65,6 +65,27 @@ describe("useDialogFocus", () => {
     opener.remove();
   });
 
+  it("leaves Tab to the dialog on top when two are open", async () => {
+    const mountOpen = () =>
+      mount(Dialog, { props: { mounted: true }, attachTo: document.body });
+    const below = mountOpen();
+    await flush();
+    const top = mountOpen();
+    await flush();
+    const first = top.find("#first").element;
+    expect(document.activeElement).toBe(first);
+
+    // Tab between two buttons is the browser's job: neither dialog moves focus.
+    tab();
+    expect(document.activeElement).toBe(first);
+
+    top.unmount();
+    below.find("#last").element.focus();
+    tab();
+    expect(document.activeElement).toBe(below.find("button").element);
+    below.unmount();
+  });
+
   it("returns focus when a v-if dialog unmounts", async () => {
     const opener = focusedOpener();
     const wrapper = mount(Dialog, {
