@@ -25,6 +25,7 @@ type roomState struct {
 	HostSeen  time.Time    `db:"host_seen_at" json:"-"`
 	Expires   time.Time    `db:"expires_at" json:"expires_at"`
 	Title     string       `db:"title" json:"title"`
+	TeamCount int          `db:"team_count" json:"team_count"`
 	Active    bool         `db:"is_active" json:"-"`
 	Started   bool         `db:"started" json:"-"`
 }
@@ -41,7 +42,7 @@ func roomBy(tx *goqu.TxDatabase, field string, value any, lock bool) (roomState,
 		}
 		field, value = "r.id", locked
 	}
-	query := `SELECT r.id,r.admin_id,r.code,r.current_session_id,r.closed_at,r.expires_at,r.host_seen_at,COALESCE(a.title,'') AS title,a.is_active,(a.current_question IS NOT NULL OR a.is_question_active IS NOT NULL) AS started FROM quiz_rooms r JOIN active_quizzes a ON a.id=r.current_session_id WHERE ` + field + `=$1`
+	query := `SELECT r.id,r.admin_id,r.code,r.current_session_id,r.closed_at,r.expires_at,r.host_seen_at,COALESCE(a.title,'') AS title,a.team_count,a.is_active,(a.current_question IS NOT NULL OR a.is_question_active IS NOT NULL) AS started FROM quiz_rooms r JOIN active_quizzes a ON a.id=r.current_session_id WHERE ` + field + `=$1`
 	_, err := tx.ScanStruct(&r, query, value)
 	if err != nil {
 		return r, err
@@ -131,21 +132,23 @@ func (qc *quizSocketController) RoomState(c *fiber.Ctx) error {
 	type memberInfo struct {
 		Name   string `db:"player_name" json:"name"`
 		Online bool   `db:"online" json:"online"`
+		Team   int    `db:"team" json:"team"`
 	}
 	members := []memberInfo{}
-	err = tx.ScanStructs(&members, `SELECT player_name,last_seen_at>now()-interval '90 seconds' AS online FROM quiz_room_members WHERE room_id=$1 AND left_at IS NULL ORDER BY player_name`, r.ID)
+	err = tx.ScanStructs(&members, `SELECT m.player_name,m.last_seen_at>now()-interval '90 seconds' AS online,COALESCE(p.team,0) AS team FROM quiz_room_members m LEFT JOIN user_played_quizzes p ON p.active_quiz_id=$2 AND p.user_id=m.user_id AND p.is_host=false WHERE m.room_id=$1 AND m.left_at IS NULL ORDER BY m.player_name`, r.ID, r.SessionID)
 	if err != nil {
 		return utils.JSONFail(c, 500, "Unable to load players")
 	}
 	var participant sql.NullString
-	err = tx.QueryRow(`SELECT id::text FROM user_played_quizzes WHERE active_quiz_id=$1 AND user_id=$2 AND is_host=false LIMIT 1`, r.SessionID, user.ID).Scan(&participant)
+	var team int
+	err = tx.QueryRow(`SELECT id::text,COALESCE(team,0) FROM user_played_quizzes WHERE active_quiz_id=$1 AND user_id=$2 AND is_host=false LIMIT 1`, r.SessionID, user.ID).Scan(&participant, &team)
 	if err != nil && err != sql.ErrNoRows {
 		return utils.JSONFail(c, 500, "Unable to load participation")
 	}
 	if err = tx.Commit(); err != nil {
 		return utils.JSONFail(c, 500, "Unable to load room")
 	}
-	return utils.JSONSuccess(c, 200, fiber.Map{"id": r.ID, "code": r.Code, "session_id": r.SessionID, "phase": r.phase(), "title": r.Title, "is_host": host, "host_online": time.Since(r.HostSeen) < 90*time.Second, "members": members, "user_played_quiz": participant.String, "username": user.Username})
+	return utils.JSONSuccess(c, 200, fiber.Map{"id": r.ID, "code": r.Code, "session_id": r.SessionID, "phase": r.phase(), "title": r.Title, "is_host": host, "host_online": time.Since(r.HostSeen) < 90*time.Second, "members": members, "user_played_quiz": participant.String, "username": user.Username, "team_count": r.TeamCount, "team": team})
 }
 
 // JoinRoom serializes membership changes with round selection and closure.
@@ -216,7 +219,9 @@ func (qc *quizSocketController) LeaveRoom(c *fiber.Ctx) error {
 	if err != nil {
 		return utils.JSONFail(c, 400, "Invalid room")
 	}
-	_, err = qc.db.Exec(`UPDATE quiz_room_members SET left_at=now() WHERE room_id=$1 AND user_id=$2`, id, user.ID)
+	// Scores already earned stay with the team, so only leaving the lobby frees the place.
+	_, err = qc.db.Exec(`WITH freed AS (UPDATE user_played_quizzes p SET team=NULL FROM quiz_rooms r JOIN active_quizzes a ON a.id=r.current_session_id WHERE r.id=$1 AND p.active_quiz_id=a.id AND p.user_id=$2 AND a.is_active AND a.current_question IS NULL AND a.is_question_active IS NULL)
+ UPDATE quiz_room_members SET left_at=now() WHERE room_id=$1 AND user_id=$2`, id, user.ID)
 	if err != nil {
 		return utils.JSONFail(c, 500, "Unable to leave room")
 	}
@@ -288,7 +293,7 @@ func (qc *quizSocketController) NextRoomQuiz(c *fiber.Ctx) error {
 		return utils.JSONFail(c, 403, "This quiz is no longer available to host")
 	}
 	session := uuid.New()
-	_, err = tx.Exec(`INSERT INTO active_quizzes(id,title,quiz_id,admin_id,room_id,invitation_code,is_active,activated_from) VALUES($1,$2,$3,$4,$5,$6,true,now())`, session, title, body.QuizID, user.ID, r.ID, r.Code)
+	_, err = tx.Exec(`INSERT INTO active_quizzes(id,title,quiz_id,admin_id,room_id,invitation_code,is_active,activated_from,team_count) VALUES($1,$2,$3,$4,$5,$6,true,now(),$7)`, session, title, body.QuizID, user.ID, r.ID, r.Code, r.TeamCount)
 	if err != nil {
 		return utils.JSONFail(c, 500, "Unable to create next quiz")
 	}
@@ -308,6 +313,9 @@ func (qc *quizSocketController) NextRoomQuiz(c *fiber.Ctx) error {
 		participant := uuid.New()
 		if _, err = tx.Exec(`INSERT INTO user_played_quizzes(id,user_id,active_quiz_id,is_host,player_name) VALUES($1,$2,$3,false,$4)`, participant, user.ID, session, hostName); err != nil {
 			return utils.JSONFail(c, 500, "Unable to restore host participation")
+		}
+		if err = models.AssignTeam(tx, participant); err != nil {
+			return utils.JSONFail(c, 500, "Unable to restore host team")
 		}
 		if err = models.CopyRoomResponses(tx, participant, session); err != nil {
 			return utils.JSONFail(c, 500, "Unable to prepare host answers")

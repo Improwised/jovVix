@@ -255,6 +255,8 @@ func setupQuizSocketController(v1 fiber.Router, db *goqu.Database, logger *zap.L
 	v1.Get("/rooms/:room", middleware.CustomAuthenticated, quizSocketController.RoomState)
 	v1.Post("/rooms/join/:code", middleware.CustomAuthenticated, quizSocketController.JoinRoom)
 	v1.Post("/rooms/:room/leave", middleware.CustomAuthenticated, quizSocketController.LeaveRoom)
+	v1.Put("/rooms/:room/teams", middleware.CustomAuthenticated, quizSocketController.SetRoomTeams)
+	v1.Put("/rooms/:room/team", middleware.CustomAuthenticated, quizSocketController.SwitchTeam)
 	v1.Get("/rooms/:room/quizzes", middleware.CustomAuthenticated, quizSocketController.RoomQuizzes)
 	v1.Post("/rooms/:room/next", middleware.CustomAuthenticated, quizSocketController.NextRoomQuiz)
 	v1.Post("/rooms/:room/close", middleware.CustomAuthenticated, quizSocketController.CloseRoom)

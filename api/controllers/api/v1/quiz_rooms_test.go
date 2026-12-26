@@ -68,10 +68,16 @@ func TestQuizRoomsPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	exec(string(migration))
-	var room uuid.UUID
-	if err = isolated.QueryRow(`SELECT room_id FROM active_quizzes WHERE id=$1`, session).Scan(&room); err != nil {
+	exec(`ALTER TABLE user_played_quizzes ADD COLUMN created_at timestamp DEFAULT now()`)
+	teamMigration, err := os.ReadFile("../../../database/migrations/20261224120000_team_mode.up.sql")
+	if err != nil {
 		t.Fatal(err)
 	}
+	exec(string(teamMigration))
+	room := uuid.New()
+	exec(`INSERT INTO quiz_rooms(id,admin_id,code,current_session_id) VALUES($1,'host',123456,$2)`, room, session)
+	exec(`INSERT INTO quiz_room_members(room_id,user_id,player_name) VALUES($1,'one','Alpha')`, room)
+	exec(`UPDATE active_quizzes SET room_id=$1 WHERE id=$2`, room, session)
 	qc := &quizSocketController{db: goqu.New("postgres", isolated)}
 	app := fiber.New()
 	app.Use(func(c *fiber.Ctx) error {
@@ -87,6 +93,8 @@ func TestQuizRoomsPostgres(t *testing.T) {
 	app.Post("/rooms/:room/next", qc.NextRoomQuiz)
 	app.Post("/rooms/:room/close", qc.CloseRoom)
 	app.Get("/rooms/:room/quizzes", qc.RoomQuizzes)
+	app.Put("/rooms/:room/teams", qc.SetRoomTeams)
+	app.Put("/rooms/:room/team", qc.SwitchTeam)
 	request := func(method, path, user, body string) (int, map[string]any) {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
 		req.Header.Set("X-User", user)
@@ -120,7 +128,6 @@ func TestQuizRoomsPostgres(t *testing.T) {
 	if row["finished"] != nil {
 		t.Fatalf("open room has end date: %v", row["finished"])
 	}
-	// Migration preserves the live code and the existing member.
 	check(200, "GET", path, "one", "")
 	check(403, "GET", path, "two", "")
 	check(403, "GET", path+"/quizzes", "one", "")
@@ -190,6 +197,95 @@ func TestQuizRoomsPostgres(t *testing.T) {
 		t.Fatal("playing host was not carried to the next round")
 	}
 
+	// Team mode: the host deals teams, players switch in the lobby, scores add up.
+	players := models.InitUserPlayedQuizModel(qc.db)
+	join := func(user, name string, session uuid.UUID) uuid.UUID {
+		t.Helper()
+		id, _, _, _, err := players.JoinQuiz(user, session, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	teamOf := func(user string) int {
+		t.Helper()
+		return int(check(200, "GET", path, user, "")["data"].(map[string]any)["team"].(float64))
+	}
+	sizes := func(session uuid.UUID) (counts [9]int) {
+		t.Helper()
+		rows, err := isolated.Query(`SELECT COALESCE(team,0) FROM user_played_quizzes WHERE active_quiz_id=$1`, session)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var team int
+			if err := rows.Scan(&team); err != nil {
+				t.Fatal(err)
+			}
+			counts[team]++
+		}
+		return counts
+	}
+	join("one", "Alpha", current)
+	check(403, "PUT", path+"/teams", "one", `{"count":2}`)
+	check(400, "PUT", path+"/teams", "host", `{"count":1}`)
+	check(400, "PUT", path+"/teams", "host", `{"count":9}`)
+	check(400, "PUT", path+"/teams", "host", `{}`)
+	check(400, "PUT", path+"/team", "one", `{"team":1}`)
+	check(200, "PUT", path+"/teams", "host", `{"count":2}`)
+	join("two", "Beta", current)
+	join("new", "Gamma", current)
+	if got := sizes(current); got[1] != 2 || got[2] != 2 {
+		t.Fatalf("teams are not balanced: %v", got)
+	}
+	check(200, "PUT", path+"/teams", "host", `{"count":0}`)
+	if got := sizes(current); got[0] != 4 {
+		t.Fatalf("turning teams off left players assigned: %v", got)
+	}
+	check(200, "PUT", path+"/teams", "host", `{"count":2}`)
+	check(400, "PUT", path+"/team", "one", `{"team":3}`)
+	for _, user := range []string{"host", "one", "two", "new"} {
+		check(200, "PUT", path+"/team", user, `{"team":1}`)
+	}
+	if ready, err := qc.hasHostedParticipants(current); ready || err != errTeamsNotReady {
+		t.Fatalf("one-team quiz started: %v %v", ready, err)
+	}
+	check(200, "PUT", path+"/team", "two", `{"team":2}`)
+	// Leaving the lobby frees the place, and returning assigns the smaller team.
+	check(200, "POST", path+"/leave", "new", "")
+	if got := sizes(current); got[0] != 1 || got[1] != 2 {
+		t.Fatalf("leaving kept the team place: %v", got)
+	}
+	check(200, "POST", "/join/123456", "new", "")
+	join("new", "Gamma", current)
+	if team := teamOf("new"); team != 2 {
+		t.Fatalf("returning player joined team %d", team)
+	}
+	if ready, err := qc.hasHostedParticipants(current); !ready || err != nil {
+		t.Fatalf("two-team quiz did not start: %v %v", ready, err)
+	}
+	check(409, "PUT", path+"/team", "one", `{"team":2}`)
+	check(409, "PUT", path+"/teams", "host", `{"count":3}`)
+	exec(`INSERT INTO user_quiz_responses(id,question_id,user_played_quiz_id,calculated_score) SELECT gen_random_uuid(),$2,id,CASE btrim(user_id) WHEN 'host' THEN 100 WHEN 'one' THEN 250 WHEN 'two' THEN 300 ELSE 500 END FROM user_played_quizzes WHERE active_quiz_id=$1`, current, question)
+	// Leaving mid-quiz keeps the points already earned for the team.
+	check(200, "POST", path+"/leave", "new", "")
+	ranks, err := models.GetTeamRanks(qc.db, current)
+	if err != nil || len(ranks) != 2 || ranks[0] != (models.TeamRank{Rank: 1, Team: 2, Score: 800, Players: 2}) || ranks[1] != (models.TeamRank{Rank: 2, Team: 1, Score: 350, Players: 2}) {
+		t.Fatalf("team totals: %+v %v", ranks, err)
+	}
+	exec(`UPDATE active_quizzes SET is_active=false,is_question_active=NULL WHERE id=$1`, current)
+	teamReport := check(200, "GET", path+"/report", "one", "")["data"].(map[string]any)["teams"].([]any)
+	if len(teamReport) != 2 || teamReport[0].(map[string]any)["score"].(float64) != 800 {
+		t.Fatalf("room team totals: %v", teamReport)
+	}
+	// The next quiz keeps team mode and each player's team.
+	check(201, "POST", path+"/next", "host", `{"quiz_id":"`+quiz.String()+`","expected_session_id":"`+current.String()+`"}`)
+	isolated.QueryRow(`SELECT current_session_id FROM quiz_rooms WHERE id=$1`, room).Scan(&current)
+	join("two", "Beta", current)
+	if teamOf("two") != 2 || teamOf("host") != 1 {
+		t.Fatal("teams were not kept for the next quiz")
+	}
 	exec(`UPDATE active_quizzes SET is_active=false WHERE id=$1`, current)
 	check(200, "POST", path+"/close", "host", "")
 	check(200, "POST", path+"/leave", "two", "")
@@ -211,7 +307,7 @@ func TestQuizRoomsPostgres(t *testing.T) {
 	}
 	exec(string(down))
 	isolated.QueryRow(`SELECT count(*) FROM active_quizzes`).Scan(&count)
-	if count != 3 {
+	if count != 4 {
 		t.Fatalf("historical sessions lost: %d", count)
 	}
 }

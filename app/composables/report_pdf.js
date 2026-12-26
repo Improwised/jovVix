@@ -163,6 +163,7 @@ export async function buildReportPdf({
   title,
   recap,
   questions,
+  teams = [],
   participants,
   logoUrl,
   textRenderer = canvasTextRenderer(),
@@ -595,6 +596,17 @@ export async function buildReportPdf({
       blocks,
       block(19, (top) => questionLabel(top, " (CONTINUED)"))
     );
+  }
+
+  for (const { name, rank, score, members } of teams) {
+    drawCard("Teams", [
+      block(32, (top) => {
+        text(name, x, top + 2, { size: 16, weight: "bold" });
+        metric("RANK", rank, innerRight - 78, top, { align: "center" });
+        metric("SCORE", score, innerRight - 18, top, { align: "center" });
+      }),
+      ...textBlocks(members.join(", "), x, innerWidth, { size: 11 }),
+    ]);
   }
 
   for (const player of participants) {

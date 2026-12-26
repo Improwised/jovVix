@@ -15,6 +15,7 @@ import NavigationLink from "./common/NavigationLink.vue";
 import { useSessionStore } from "~~/store/session";
 import { useUsersStore } from "~~/store/users";
 import { getAvatarUrlByName } from "~~/composables/avatar";
+import { rankTeams } from "~~/composables/teams";
 
 const url = useRuntimeConfig().public;
 const scoreboardData = ref([]);
@@ -228,6 +229,8 @@ const tournamentTitle = computed(() => {
   return "";
 });
 
+const teams = computed(() => rankTeams(scoreboardData.value));
+
 const podiumOrder = computed(() => {
   const w = scoreboardData.value;
   // Render as 2nd, 1st, 3rd so the visual layout matches the physical podium.
@@ -370,9 +373,16 @@ const podiumName = (winner) => winner?.firstname || "Player";
             </span>
           </div>
 
+          <TeamRanks
+            v-if="teams.length"
+            class="mx-auto mt-8 w-full max-w-[640px]"
+            title="Final team ranks"
+            :teams="teams"
+          />
+
           <!-- Podium -->
           <section
-            v-else-if="winners.length"
+            v-if="!requestPending && winners.length"
             class="relative mx-auto mt-10 flex w-full max-w-[640px] items-end justify-center gap-3 sm:mt-14 sm:gap-5"
             aria-label="Top three winners podium"
           >
@@ -450,7 +460,11 @@ const podiumName = (winner) => winner?.firstname || "Player";
           </section>
 
           <!-- Empty state -->
-          <div v-else class="mt-12 flex justify-center" role="status">
+          <div
+            v-else-if="!requestPending"
+            class="mt-12 flex justify-center"
+            role="status"
+          >
             <span
               class="inline-flex items-center gap-2 rounded-full border-[2px] border-dashed border-jv-ink/30 px-4 py-2 font-body text-[13px] font-bold text-jv-muted"
             >
@@ -662,6 +676,11 @@ const podiumName = (winner) => winner?.firstname || "Player";
           </section>
 
           <!-- RANKINGS -->
+          <TeamRanks
+            title="Final team ranks"
+            :teams="teams"
+            :my-team="userRow?.team"
+          />
           <ScoreBoardTable
             v-if="scoreboardData"
             :scoreboard-data="scoreboardData"

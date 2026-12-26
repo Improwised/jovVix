@@ -50,10 +50,17 @@ func TestHostParticipationPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.Exec(`ALTER TABLE active_quizzes ADD COLUMN room_id uuid`); err != nil {
+	if _, err = db.Exec(`ALTER TABLE active_quizzes ADD COLUMN room_id uuid, ADD COLUMN activated_from timestamp`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = db.Exec(`CREATE TABLE quizzes(id uuid PRIMARY KEY,is_public boolean); INSERT INTO quizzes VALUES ('00000000-0000-0000-0000-000000000099',true); ALTER TABLE active_quizzes ADD COLUMN quiz_id uuid DEFAULT '00000000-0000-0000-0000-000000000099'; ALTER TABLE active_quizzes ADD COLUMN is_solo boolean DEFAULT false`); err != nil {
+		t.Fatal(err)
+	}
+	teamMigration, err := os.ReadFile("../../../database/migrations/20261224120000_team_mode.up.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(string(teamMigration)); err != nil {
 		t.Fatal(err)
 	}
 	qc := &quizSocketController{db: goqu.New("postgres", db)}

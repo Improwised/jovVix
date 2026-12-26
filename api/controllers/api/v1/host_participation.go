@@ -136,6 +136,9 @@ func (qc *quizSocketController) HostParticipation(c *fiber.Ctx) error {
 			if err != nil {
 				return utils.JSONFail(c, 500, "Unable to add host as player")
 			}
+			if err = models.AssignTeam(tx, participant); err != nil {
+				return utils.JSONFail(c, 500, "Unable to assign host team")
+			}
 			if err = models.CopyRoomResponses(tx, participant, sessionID); err != nil {
 				return utils.JSONFail(c, 500, "Unable to prepare answers")
 			}
@@ -239,6 +242,14 @@ func (qc *quizSocketController) hasHostedParticipants(sessionID uuid.UUID) (bool
 	err = tx.QueryRow(`SELECT count(*) FROM user_played_quizzes p JOIN active_quizzes a ON a.id=p.active_quiz_id WHERE a.id=$1 AND p.is_host=false AND (a.is_solo OR p.user_id<>a.admin_id)`, sessionID).Scan(&count)
 	if err != nil || count == 0 {
 		return false, err
+	}
+	var teamsReady bool
+	err = tx.QueryRow(`SELECT team_count=0 OR (SELECT count(DISTINCT team) FROM user_played_quizzes WHERE active_quiz_id=a.id AND is_host=false)>=2 FROM active_quizzes a WHERE a.id=$1`, sessionID).Scan(&teamsReady)
+	if err != nil {
+		return false, err
+	}
+	if !teamsReady {
+		return false, errTeamsNotReady
 	}
 	_, err = tx.Update("active_quizzes").Set(goqu.Record{"is_question_active": false}).Where(goqu.Ex{"id": sessionID}).Executor().Exec()
 	if err != nil {

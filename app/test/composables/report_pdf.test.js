@@ -82,6 +82,19 @@ describe("report PDF", () => {
     expect(survey).not.toContain("Correct |");
   });
 
+  it("lists team totals with their members before the participants", async () => {
+    const doc = await buildReportPdf({
+      questions,
+      teams: [{ name: "Red", rank: 1, score: 1650, members: ["Ann", "Bob"] }],
+      participants,
+    });
+    const pdf = doc.internal.pages.flat().join("\n");
+    const teams = pdf.split("(Teams) Tj")[1].split("(Participants) Tj")[0];
+    expect(teams).toContain("(Red) Tj");
+    expect(teams).toContain("(1650) Tj");
+    expect(teams).toContain("(Ann, Bob) Tj");
+  });
+
   it("continues long cards onto later pages and keeps their content", async () => {
     const doc = await buildReportPdf({
       questions: [

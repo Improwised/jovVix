@@ -50,6 +50,7 @@ const props = defineProps({
     type: String,
     default: "",
   },
+  myTeam: { type: Number, default: 0 },
   quizState: {
     type: String,
     required: false,
@@ -368,6 +369,11 @@ onUnmounted(() => {
           v-if="!solo && (!isAdmin || analysisTab === 'ranking')"
           class="mt-5 flex flex-col gap-3 sm:mt-6 sm:gap-3.5"
         >
+          <TeamRanks
+            class="mb-3"
+            :teams="question.teamRankList ?? []"
+            :my-team="myTeam"
+          />
           <p
             v-if="totalRanked"
             class="font-body text-[12px] font-bold text-jv-muted sm:text-[14px]"
