@@ -170,6 +170,7 @@ import {
 import {
   handleConsentRequired,
   isConsentRequired,
+  readApiError,
 } from "@/composables/apiError";
 import { useListUserstore } from "~/store/userlist";
 import { useSessionStore } from "~~/store/session";
@@ -320,9 +321,7 @@ const handleStartQuiz = async (quizId, solo = false) => {
       handleConsentRequired(true);
       return;
     }
-    toast.error(
-      error?.data?.message || error?.message || "Error while starting quiz."
-    );
+    toast.error(readApiError(error, "Error while starting quiz."));
   } finally {
     startingQuizId.value = "";
   }

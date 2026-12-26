@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-vue-next";
 import { usePush } from "notivue";
+import { readApiError } from "@/composables/apiError";
 import { useDialogFocus } from "@/composables/useDialogFocus";
 import { useMenuKeyboard } from "@/composables/useMenuKeyboard";
 import AdminQuizListCard from "@/components/quiz-list/AdminQuizListCard.vue";
@@ -346,7 +347,7 @@ const handleStartQuiz = async (quizId) => {
       sessionStore.setSession(activeQuizId);
     }, 1000);
   } catch (error) {
-    toast.error(error?.message || "Error while starting quiz.");
+    toast.error(readApiError(error, "Error while starting quiz."));
   } finally {
     startingQuizId.value = "";
   }

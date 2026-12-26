@@ -466,6 +466,10 @@ func (ctrl *QuizController) GenerateDemoSession(c *fiber.Ctx) error {
 		return utils.JSONError(c, http.StatusInternalServerError, err.Error())
 	}
 
+	if quiz.TotalQuestions == 0 {
+		return utils.JSONFail(c, http.StatusBadRequest, constants.ErrQuizHasNoQuestions)
+	}
+
 	sessionId, err := ctrl.activeQuizModel.CreateActiveQuiz(quiz.Title, quizId, userId, sql.NullTime{}, sql.NullTime{})
 
 	if err != nil {
@@ -500,6 +504,10 @@ func (ctrl *QuizController) GeneratePublicSession(c *fiber.Ctx) error {
 
 	if !quiz.IsPublic {
 		return utils.JSONFail(c, http.StatusForbidden, constants.ErrQuizNotPublic)
+	}
+
+	if quiz.TotalQuestions == 0 {
+		return utils.JSONFail(c, http.StatusBadRequest, constants.ErrQuizHasNoQuestions)
 	}
 
 	sessionId, err := ctrl.activeQuizModel.CreateActiveQuiz(quiz.Title, quizId, userId, sql.NullTime{}, sql.NullTime{})

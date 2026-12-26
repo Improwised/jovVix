@@ -75,6 +75,7 @@ const (
 	ErrRegisterQuiz                = "error while creating quiz"
 	ErrCreatingDemoQuiz            = "error while creating demo quiz"
 	ErrQuizNotPublic               = "this quiz is not public"
+	ErrQuizHasNoQuestions          = "This quiz has no questions yet, so it can't be started."
 	ErrResultsNotAvailable         = "Results are available after the quiz ends."
 	ErrGetTotalJoinUser            = "error while getting count of user joined in quiz"
 	ErrShareQuiz                   = "error while sharing quiz"
