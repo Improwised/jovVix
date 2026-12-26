@@ -12,6 +12,7 @@ type FinalScoreBoardAdmin struct {
 	Score        int    `db:"score,omitempty" json:"score"`
 	ResponseTime int    `db:"response_time,omitempty" json:"response_time"`
 	ImageKey     string `json:"img_key,omitempty" db:"img_key"`
+	Team         *int   `json:"team,omitempty" db:"team"`
 }
 
 type FinalScoreBoardAdminModel struct {
@@ -38,6 +39,7 @@ func (model *FinalScoreBoardAdminModel) GetScoreForAdmin(activeQuizId string) ([
 			goqu.I(constants.UsersTable+".username"),
 			goqu.L("COALESCE(user_played_quizzes.player_name, users.first_name)").As("first_name"),
 			goqu.I(constants.UsersTable+".img_key"),
+			goqu.I("user_played_quizzes.team"),
 			goqu.SUM("user_quiz_responses.calculated_score").As("score"),
 			goqu.SUM("user_quiz_responses.response_time").As("response_time"),
 			goqu.DENSE_RANK().Over(goqu.W().OrderBy(goqu.SUM("user_quiz_responses.calculated_score").Desc())).As("rank"),
@@ -53,7 +55,7 @@ func (model *FinalScoreBoardAdminModel) GetScoreForAdmin(activeQuizId string) ([
 			UserPlayedQuizTable + ".active_quiz_id":        activeQuizId,
 			UserPlayedQuizTable + ".is_host":               false,
 		}).
-		GroupBy(goqu.I("users.id"), goqu.I("user_played_quizzes.player_name")).
+		GroupBy(goqu.I("users.id"), goqu.I("user_played_quizzes.player_name"), goqu.I("user_played_quizzes.team")).
 		ScanStructs(&finalScoreBoardData)
 
 	if err != nil {

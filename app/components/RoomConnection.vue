@@ -4,18 +4,25 @@ const props = defineProps({
   sessionId: { type: String, default: "" },
   isHost: { type: Boolean, default: false },
 });
+const emit = defineEmits(["room"]);
 const { apiUrl } = useRuntimeConfig().public;
 const router = useRouter();
 const sessionStore = useSessionStore();
 let timer;
 let disposed = false;
+let delay = 3000;
 const ping = async () => {
+  clearTimeout(timer);
   try {
     if (props.sessionId) {
       const { data: room } = await $fetch(
         `${apiUrl}/rooms/lookup?session_id=${encodeURIComponent(props.sessionId)}`,
         { credentials: "include" }
       );
+      // Team changes must show up quickly, but only while the lobby is open.
+      if (room.phase !== "lobby") delay = 30000;
+      else delay = props.isHost || room.team_count ? 3000 : 10000;
+      if (!disposed && room.session_id === props.sessionId) emit("room", room);
       if (
         !disposed &&
         (["results", "closed"].includes(room.phase) ||
@@ -51,10 +58,12 @@ const ping = async () => {
     )
       await router.replace("/join");
   } finally {
-    if (!disposed) timer = setTimeout(ping, 30000);
+    clearTimeout(timer);
+    if (!disposed) timer = setTimeout(ping, delay);
   }
 };
 onMounted(ping);
+defineExpose({ refresh: ping });
 onBeforeUnmount(() => {
   disposed = true;
   clearTimeout(timer);

@@ -10,6 +10,7 @@ import { useSystemEnv } from "~/composables/envs.js";
 import { useSessionStore } from "~~/store/session";
 import { joinRecoveryQuery } from "~~/composables/join_recovery";
 import { redirectIfConsentMissing } from "@/composables/consentConnection";
+import { teamInfo } from "~~/composables/teams";
 
 // define nuxt configs
 const route = useRoute();
@@ -49,6 +50,9 @@ const userPlayedQuiz = computed(() => play.value.userPlayedQuiz);
 const sessionId = computed(() => play.value.sessionId);
 
 const selectedAnswer = ref(0);
+const room = ref(null);
+const roomConnection = ref(null);
+const myTeam = computed(() => teamInfo(room.value?.team));
 const quizState = ref(app.$Running);
 
 const quizTitle = computed(() => activeQuizTitle.value || "");
@@ -331,7 +335,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <RoomConnection :session-id="sessionId" />
+  <RoomConnection
+    ref="roomConnection"
+    :session-id="sessionId"
+    @room="room = $event"
+  />
   <div class="bg-image"></div>
   <div>
     <div v-if="showConnectingBar" class="top-bar-red">
@@ -376,6 +384,13 @@ onBeforeUnmount(() => {
               {{ quizTitle }}
             </p>
           </div>
+          <span
+            v-if="myTeam"
+            class="shrink-0 border-[2px] border-jv-ink px-2 py-1 font-body text-[13px] font-black text-jv-ink"
+            :class="myTeam.bg"
+          >
+            {{ myTeam.name }} team
+          </span>
         </div>
       </div>
 
@@ -390,6 +405,8 @@ onBeforeUnmount(() => {
         :is-admin="false"
         :user-name="firstname"
         :quiz-title-override="quizTitle"
+        :room="room"
+        @teams-changed="roomConnection.refresh()"
         @start-quiz="startQuiz"
       >
       </QuizWaitingSpace>
@@ -407,6 +424,7 @@ onBeforeUnmount(() => {
         :is-admin="false"
         :selected-answer="selectedAnswer"
         :quiz-state="quizState"
+        :my-team="room?.team"
         :quiz-title="quizTitle"
       ></QuizScoreSpace>
     </Playground>

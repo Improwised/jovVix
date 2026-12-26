@@ -116,6 +116,8 @@ The room system groups multiple quiz sessions under one join code. Key endpoints
 | `POST` | `/rooms/:room/leave` | Leave a room |
 | `POST` | `/rooms/:room/next` | Host starts the next quiz in the room |
 | `POST` | `/rooms/:room/close` | End the room |
+| `PUT` | `/rooms/:room/teams` | Host sets `{count}` (0 or 2-8) and shuffles players into teams, lobby only |
+| `PUT` | `/rooms/:room/team` | Player switches to `{team}`, lobby only |
 | `GET` | `/rooms/:room/quizzes` | List quizzes available for the next round |
 | `GET` | `/rooms/:room/report` | Aggregated standings across all quizzes |
 | `GET` | `/room-reports` | List all rooms with stats |

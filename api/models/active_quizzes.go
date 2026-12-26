@@ -16,6 +16,7 @@ const ActiveQuizzesTable = "active_quizzes"
 
 // ActiveQuiz model
 type ActiveQuiz struct {
+	TeamCount            int            `json:"team_count" db:"team_count"`
 	SoloCompleted        bool           `json:"-" db:"solo_completed"`
 	IsSolo               bool           `json:"is_solo" db:"is_solo"`
 	QuizVersion          string         `json:"quiz_version" db:"quiz_version"`

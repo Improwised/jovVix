@@ -180,6 +180,10 @@ onBeforeUnmount(() => window.removeEventListener("focus", refreshOnFocus));
             </p>
           </div>
         </div>
+        <TeamRanks
+          title="Team totals across team quizzes"
+          :teams="report.teams ?? []"
+        />
         <ScoreBoardTable
           v-if="report.standings.length"
           :flat="!detailed"

@@ -87,7 +87,11 @@ func (model *UserPlayedQuizModel) JoinQuiz(userID string, sessionID uuid.UUID, r
 	var savedName string
 	err = tx.QueryRow(`SELECT upq.id, COALESCE(upq.player_name, u.first_name) FROM user_played_quizzes upq JOIN users u ON u.id = upq.user_id WHERE upq.user_id = $1 AND upq.active_quiz_id = $2 LIMIT 1`, userID, sessionID).Scan(&id, &savedName)
 	if err == nil {
-		return id, 3, savedName, nil, nil
+		// Leaving the lobby clears the team, so a returning player needs one again.
+		if err = AssignTeam(tx, id); err != nil {
+			return uuid.Nil, 0, "", nil, err
+		}
+		return id, 3, savedName, nil, tx.Commit()
 	}
 	if err != sql.ErrNoRows {
 		return uuid.Nil, 0, "", nil, err
@@ -106,6 +110,9 @@ func (model *UserPlayedQuizModel) JoinQuiz(userID string, sessionID uuid.UUID, r
 	}
 	_, err = tx.Exec(`INSERT INTO user_played_quizzes (id, user_id, active_quiz_id, is_host, player_name) VALUES ($1, $2, $3, false, $4)`, id, userID, sessionID, name)
 	if err != nil {
+		return uuid.Nil, 0, "", nil, err
+	}
+	if err = AssignTeam(tx, id); err != nil {
 		return uuid.Nil, 0, "", nil, err
 	}
 	if err = tx.Commit(); err != nil {

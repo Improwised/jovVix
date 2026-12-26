@@ -3,6 +3,7 @@ package v1
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -895,6 +896,9 @@ func handleCodeGeneration(c *websocket.Conn, qc *quizSocketController, session m
 						if startErr != nil {
 							qc.logger.Error("failed to check quiz participants", zap.Error(startErr))
 							response.Data = "Could not start the quiz. Please try again."
+							if errors.Is(startErr, errTeamsNotReady) {
+								response.Data = startErr.Error()
+							}
 							arrangeMu.Lock()
 							err := utils.JSONFailWs(c, constants.EventStartQuiz, response)
 							arrangeMu.Unlock()
@@ -1493,6 +1497,10 @@ func sendSingleQuestion(c *websocket.Conn, qc *quizSocketController, wg *sync.Wa
 		qc.logger.Error("error during get userRankBoard", zap.Error(err))
 		return
 	}
+	teamRanks, err := models.GetTeamRanks(qc.db, session.ID)
+	if err != nil {
+		qc.logger.Error("error during get teamRanks", zap.Error(err))
+	}
 	userResponses, err := qc.userQuizResponseModel.GetUsersResponses(session.ID, question.ID)
 	if err != nil {
 		qc.logger.Error("error during get userResponses", zap.Error(err))
@@ -1516,6 +1524,7 @@ func sendSingleQuestion(c *websocket.Conn, qc *quizSocketController, wg *sync.Wa
 		"question_no":    question.OrderNumber,
 		"quiz_id":        question.QuizId,
 		"rankList":       userRankBoard,
+		"teamRankList":   teamRanks,
 		"question":       question.Question,
 		"answers":        question.Answers,
 		"options":        question.Options,
@@ -1533,6 +1542,7 @@ func sendSingleQuestion(c *websocket.Conn, qc *quizSocketController, wg *sync.Wa
 		"question_no":    question.OrderNumber,
 		"quiz_id":        question.QuizId,
 		"rankList":       userRankBoard,
+		"teamRankList":   teamRanks,
 		"question":       question.Question,
 		"answers":        question.Answers,
 		"options":        question.Options,

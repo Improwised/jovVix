@@ -61,5 +61,9 @@ func (qc *quizSocketController) RoomReport(c *fiber.Ctx) error {
 	if err != nil {
 		return utils.JSONFail(c, 500, "Unable to load played quizzes")
 	}
-	return utils.JSONSuccess(c, 200, fiber.Map{"standings": standings, "quizzes": rounds, "ended": ended, "is_host": host, "username": user.Username})
+	teams, err := models.GetTeamRanks(qc.db, id)
+	if err != nil {
+		return utils.JSONFail(c, 500, "Unable to load team standings")
+	}
+	return utils.JSONSuccess(c, 200, fiber.Map{"standings": standings, "teams": teams, "quizzes": rounds, "ended": ended, "is_host": host, "username": user.Username})
 }

@@ -364,6 +364,7 @@
         Error while fetching data: {{ fetchError }}
       </div>
       <div v-else class="flex flex-col gap-4">
+        <TeamRanks title="Final team ranks" :teams="teams" />
         <QuizUserAnalyticsSpace
           v-for="(oData, index) in rankData"
           :key="index"
@@ -395,6 +396,7 @@ import {
 } from "lucide-vue-next";
 import { usePush } from "notivue";
 import PageLayout from "~~/components/reports/PageLayout.vue";
+import { rankTeams, teamInfo } from "~~/composables/teams";
 import CodeBlockComponent from "~~/components/CodeBlockComponent.vue";
 
 // Plain helper instead of lodash: lodash was never a declared dependency.
@@ -531,6 +533,8 @@ const downloadNote = computed(() => {
     : "No report data to download yet.";
 });
 
+const teams = computed(() => rankTeams(ranks.value?.data ?? []));
+
 const participantRows = () =>
   rankData.value.map((username) => {
     const rows = userJson.value[username] || [];
@@ -567,6 +571,10 @@ const downloadPdf = async () => {
         avgAnswerTime: avgAnswerTime.value,
       },
       questions,
+      teams: teams.value.map((team) => ({
+        ...team,
+        name: teamInfo(team.team).name,
+      })),
       participants: participantRows(),
     });
     doc.save(reportPdfFileName(reportTitle.value));

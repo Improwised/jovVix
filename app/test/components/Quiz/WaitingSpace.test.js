@@ -137,6 +137,24 @@ describe("WaitingSpace test", () => {
     listUserStore.listUsers = [];
   });
 
+  it("blocks the start until two teams have a player", async () => {
+    listUserStore.listUsers = [{ UserId: "player-id", UserName: "Ann" }];
+    const wrapper = mountComponent();
+    const room = (...teams) => ({
+      id: "room",
+      is_host: true,
+      team_count: 2,
+      members: teams.map((team, i) => ({ name: `Player ${i}`, team })),
+    });
+    const start = wrapper.get('button[type="submit"]');
+    await wrapper.setProps({ room: room(1, 1) });
+    expect(start.element.disabled).toBe(true);
+    expect(wrapper.text()).toContain("At least two teams need a player");
+    await wrapper.setProps({ room: room(1, 2) });
+    expect(start.element.disabled).toBe(false);
+    listUserStore.listUsers = [];
+  });
+
   it("shows player names from current and older roster entries", () => {
     listUserStore.listUsers = [
       { UserId: "1", UserName: "Smit" },

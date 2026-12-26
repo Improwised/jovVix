@@ -80,6 +80,8 @@ const hostName = ref("");
 const hostUserId = ref("");
 const hostUsername = ref("");
 const participationPending = ref(false);
+const room = ref(null);
+const roomConnection = ref(null);
 const isSolo = ref(route.query.mode === "solo");
 const isPublicQuiz = ref(false);
 let soloStarting = false;
@@ -503,6 +505,8 @@ const handleQuizEvents = async (message) => {
       }
       if (message.data?.code !== undefined) {
         invitationCode.value = message.data.code;
+        // The room exists only once the host socket has activated the session.
+        if (!room.value) roomConnection.value?.refresh();
       }
     }
   }
@@ -635,8 +639,10 @@ useSeoMeta({
 <template>
   <RoomConnection
     v-if="session_id !== PENDING_SENTINEL && !isSolo"
+    ref="roomConnection"
     :session-id="String(session_id)"
     is-host
+    @room="room = $event"
   />
   <div class="bg-image"></div>
   <QuizHostNameModal
@@ -764,6 +770,7 @@ useSeoMeta({
       :data="data"
       :is-admin="true"
       :quiz-title-override="quizTitle"
+      :room="room"
       :allow-host-participation="isPublicQuiz"
       :host-participates="hostParticipates"
       :host-name="hostName"
@@ -777,6 +784,7 @@ useSeoMeta({
         hostNameError = '';
         hostNameSuggestions = [];
       "
+      @teams-changed="roomConnection.refresh()"
       @start-quiz="startQuiz"
     >
     </QuizWaitingSpace>
@@ -800,6 +808,7 @@ useSeoMeta({
       :user-name="hostUsername"
       :analysis-tab="analysisTab"
       :quiz-state="quizState"
+      :my-team="room?.team"
       :quiz-title="quizTitle"
       @change-analysis-tab="handleAnalysisTabChange"
       @ask-skip-timer="askSkipTimer"

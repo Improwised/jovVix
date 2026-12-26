@@ -87,6 +87,7 @@ const props = defineProps({
   participationPending: { type: Boolean, default: false },
   hostNameError: { type: String, default: "" },
   hostNameSuggestions: { type: Array, default: () => [] },
+  room: { type: Object, default: null },
   quizTitleOverride: {
     default: "",
     type: String,
@@ -99,6 +100,7 @@ const emits = defineEmits([
   "updateHostParticipation",
   "retryHostParticipation",
   "cancelHostName",
+  "teamsChanged",
 ]);
 const requestedHostName = ref("");
 const handleParticipationChange = (event) => {
@@ -138,6 +140,12 @@ const otherPlayerCount = computed(
     listUsers.value.filter(
       (user) => user.UserId !== props.hostUserId && user.IsAlive !== false
     ).length
+);
+const teamsReady = computed(
+  () =>
+    !props.room?.team_count ||
+    new Set(props.room.members.map((member) => member.team).filter(Boolean))
+      .size > 1
 );
 const participantCount = computed(() => displayedUsers.value.length);
 const joinUrl = computed(() => `${baseUrl}/join`);
@@ -206,7 +214,12 @@ watch(
 // event handlers
 function start_quiz(e) {
   e?.preventDefault();
-  if (!otherPlayerCount.value || props.participationPending) return;
+  if (
+    !otherPlayerCount.value ||
+    !teamsReady.value ||
+    props.participationPending
+  )
+    return;
   startQuiz.value = true;
   emits("startQuiz");
 }
@@ -433,7 +446,9 @@ watch(
             <div class="mt-auto pt-5 sm:pt-6">
               <button
                 type="submit"
-                :disabled="participationPending || !otherPlayerCount"
+                :disabled="
+                  participationPending || !otherPlayerCount || !teamsReady
+                "
                 class="mx-auto flex h-[52px] w-full max-w-[390px] rotate-[-1deg] items-center justify-center rounded-[999px] border-[3px] border-jv-ink bg-jv-mint px-5 font-headings text-[16px] text-jv-ink shadow-brutal-sm transition-transform enabled:hover:rotate-[1deg] enabled:active:translate-x-[2px] enabled:active:translate-y-[2px] enabled:active:shadow-none disabled:cursor-not-allowed disabled:bg-jv-slate disabled:text-jv-muted disabled:shadow-none disabled:saturate-0 sm:h-16 sm:px-6 sm:text-[18px]"
               >
                 Start Quiz
@@ -444,9 +459,11 @@ watch(
                 <Info class="size-4" :stroke-width="2.3" />
                 <span>
                   {{
-                    otherPlayerCount
-                      ? "Ready to start"
-                      : "Waiting for another player to join"
+                    !otherPlayerCount
+                      ? "Waiting for another player to join"
+                      : teamsReady
+                        ? "Ready to start"
+                        : "At least two teams need a player"
                   }}
                   <span class="hidden md:inline">· press Enter to start</span>
                 </span>
@@ -574,8 +591,15 @@ watch(
             class="my-5 border-t-2 border-dashed border-jv-ink/20 sm:my-6"
           ></div>
 
+          <TeamLobby
+            v-if="room"
+            class="mb-5"
+            :room="room"
+            @changed="emits('teamsChanged')"
+          />
+
           <div
-            v-if="participantCount"
+            v-if="participantCount && !room?.team_count"
             class="flex flex-col gap-3 overflow-y-auto pr-1 sm:gap-4 xl:max-h-[430px]"
           >
             <div
@@ -617,7 +641,7 @@ watch(
           </div>
 
           <div
-            v-else
+            v-else-if="!participantCount"
             class="grid min-h-[220px] flex-1 place-items-center border-2 border-dashed border-jv-ink/20 bg-jv-canvas/50 p-6 text-center sm:min-h-[300px] sm:p-8"
           >
             <div>
@@ -748,6 +772,13 @@ watch(
         </div>
       </div>
     </div>
+
+    <TeamLobby
+      v-if="room"
+      class="mx-auto mt-6 w-full max-w-[980px] px-4 sm:px-6"
+      :room="room"
+      @changed="emits('teamsChanged')"
+    />
 
     <section
       class="flex flex-1 items-center justify-center px-4 py-6 sm:px-6 sm:py-10 md:px-10 md:py-12"

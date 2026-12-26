@@ -105,6 +105,13 @@ api/
 - When the host starts the next quiz, `current_session_id` updates and clients auto-redirect
 - Player names persist across quizzes via `quiz_room_members` table
 
+### Team Mode
+
+- `active_quizzes.team_count` is 0 for an individual quiz, or the number of teams (2-8); the host sets it in the lobby
+- `user_played_quizzes.team` is the player's team in that session, fixed once the quiz starts; late joiners go to the smallest team
+- A team's score is the sum of its members' scores; streaks and speed points stay individual
+- The next quiz in the room keeps the team count and each player's team
+
 ### Solo Mode
 
 - `active_quizzes.is_solo` marks a session as a solo attempt: same engine, same questions, same scoring, with the host as the only player
