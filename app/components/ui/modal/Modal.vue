@@ -1,3 +1,8 @@
+<script lang="ts">
+// Modals open now. The page scrolls again only when the last one closes.
+let openModals = 0;
+</script>
+
 <script setup lang="ts">
 import { onBeforeUnmount, ref, useId, watch } from "vue";
 import { X } from "lucide-vue-next";
@@ -49,15 +54,22 @@ function onKeydown(e: KeyboardEvent) {
   if (e.key === "Escape") close();
 }
 
+let locksPage = false;
+function lockPage(lock: boolean) {
+  if (lock === locksPage) return;
+  locksPage = lock;
+  openModals += lock ? 1 : -1;
+  document.body.style.overflow = openModals ? "hidden" : "";
+}
+
 watch(
   () => props.modelValue,
   (open) => {
     if (typeof document === "undefined") return;
+    lockPage(open);
     if (open) {
-      document.body.style.overflow = "hidden";
       document.addEventListener("keydown", onKeydown);
     } else {
-      document.body.style.overflow = "";
       document.removeEventListener("keydown", onKeydown);
     }
   }
@@ -65,7 +77,7 @@ watch(
 
 onBeforeUnmount(() => {
   if (typeof document === "undefined") return;
-  document.body.style.overflow = "";
+  lockPage(false);
   document.removeEventListener("keydown", onKeydown);
 });
 </script>

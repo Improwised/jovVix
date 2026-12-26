@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import {
   Check,
   Loader2,
@@ -9,6 +9,7 @@ import {
   Trash2,
 } from "lucide-vue-next";
 import { usePush } from "notivue";
+import DeleteDialog from "@/components/DeleteDialog.vue";
 import { Modal } from "@/components/ui/modal";
 import NavigationLink from "@/components/common/NavigationLink.vue";
 import CodeBlockComponent from "@/components/CodeBlockComponent.vue";
@@ -77,6 +78,7 @@ const generated = ref(null);
 const generateError = ref("");
 const generationNeedsSettings = ref(false);
 const saving = ref(false);
+const discardOpen = ref(false);
 const view = ref("generate");
 const aiStatus = ref(null);
 const ready = ref(false);
@@ -201,9 +203,17 @@ const discardResults = () => {
 const requestClose = (next) => {
   if (next) return;
   if (hasResults.value && !saving.value) {
-    const confirmed = window.confirm("Discard these questions and close?");
-    if (!confirmed) return;
+    discardOpen.value = true;
+    return;
   }
+  emit("update:modelValue", false);
+};
+
+const discardAndClose = async () => {
+  // Close the question first, so focus goes back to the page and not to this
+  // window's close button.
+  discardOpen.value = false;
+  await nextTick();
   emit("update:modelValue", false);
 };
 
@@ -656,4 +666,11 @@ const handleSave = async () => {
       </NavigationLink>
     </template>
   </Modal>
+  <DeleteDialog
+    v-model="discardOpen"
+    title="Discard these questions?"
+    message="They haven't been saved. Closing this window removes them."
+    confirm-label="Discard"
+    @confirm-delete="discardAndClose"
+  />
 </template>

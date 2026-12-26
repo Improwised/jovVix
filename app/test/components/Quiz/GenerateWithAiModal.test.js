@@ -46,10 +46,16 @@ const pressClose = async (root) => {
 const DISCARD = "Discard these questions?";
 let wrapper;
 let nativeConfirm;
+let opener;
 
 const openWith = async (results) => {
+  opener = document.body.appendChild(document.createElement("button"));
+  opener.focus();
   wrapper = mount(GenerateWithAiModal, {
-    props: { modelValue: false },
+    props: {
+      modelValue: false,
+      "onUpdate:modelValue": (modelValue) => wrapper.setProps({ modelValue }),
+    },
     attachTo: document.body,
     global: { stubs: { transition: true } },
   });
@@ -74,6 +80,7 @@ describe("closing the AI window with unsaved questions", () => {
   });
   afterEach(() => {
     wrapper.unmount();
+    opener.remove();
     vi.unstubAllGlobals();
   });
 
@@ -97,6 +104,9 @@ describe("closing the AI window with unsaved questions", () => {
     await press(dialog(DISCARD), "Discard");
     expect(dialog(DISCARD)).toBeUndefined();
     expect(wrapper.emitted("update:modelValue")).toEqual([[false]]);
+    // The page scrolls again and has the focus back.
+    expect(document.body.style.overflow).toBe("");
+    expect(document.activeElement).toBe(opener);
   });
 
   it("Escape in the question closes only the question", async () => {
