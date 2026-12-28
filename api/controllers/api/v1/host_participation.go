@@ -205,6 +205,8 @@ func (qc *quizSocketController) HostParticipation(c *fiber.Ctx) error {
 	if err = tx.Commit(); err != nil {
 		return utils.JSONFail(c, 500, "Unable to save participation")
 	}
+	// Waiting players list the host among the participants while the host plays along.
+	qc.publishParticipantsChanged(sessionID.String())
 	result := fiber.Map{"quiz_id": quizID, "is_public": isPublic, "is_solo": isSolo, "enabled": found, "started": session.QuestionActive.Valid || session.Current.Valid, "question_id": session.Current.String, "name": playerName, "user_id": user.ID, "username": user.Username, "answer": answer, "submitted": submitted}
 	if found {
 		result["user_played_quiz"] = participant.String()

@@ -1,7 +1,6 @@
 <script setup>
 // core dependencies
 import { usePush } from "notivue";
-import { Ban } from "lucide-vue-next";
 
 // custom component
 import { useSystemEnv } from "~/composables/envs.js";
@@ -26,6 +25,9 @@ import {
   saveQuizLocation,
   waitForLocationNotice,
 } from "@/composables/quizLocation";
+import { useQuizEndedAt, useStage, useStageUi } from "@/composables/useStage";
+import QuizHostNameStage from "@/components/Quiz/HostNameStage.vue";
+import QuizPlayScreen from "@/components/Quiz/PlayScreen.vue";
 const sessionStore = useSessionStore();
 const {
   setSession,
@@ -66,7 +68,7 @@ const confirmNeeded = reactive({
   title: "title",
   message: "message",
   positive: "save",
-  negative: "cancel",
+  negative: "Cancel",
   action: "skip",
 });
 const terminating = ref(false);
@@ -74,7 +76,6 @@ let disposed = false;
 const lobbyError = ref("");
 const currentComponent = ref("Loading");
 const adminOperationHandler = ref();
-const analysisTab = ref("ranking");
 const session_id = route.params.session_id;
 const runningQuizJoinUser = ref(0);
 const isPauseQuiz = ref(false);
@@ -94,6 +95,71 @@ const restoredAnswer = ref(0);
 const questionRenderKey = ref(0);
 const restoredSubmissions = ref([]);
 const restoredQuestionId = ref("");
+
+// Public-quiz guests land here with session_id="new" and a quiz_id query — they
+// need to pick a display name before the guest user + public session are created.
+const PENDING_SENTINEL = "new";
+// How long "Opening the room" stays on the wall at the least.
+const OPENING_MS = 1300;
+
+// The lobby, the game and the name card for a guest sit on the 3D stage, so a guest and a
+// signed-in host walk into the same studio. The solo start and the error card have not
+// moved there: for those the stage is put away and they look as they did under the
+// "empty" layout.
+const stage = useStage();
+const stageUi = useStageUi();
+const quizEndedAt = useQuizEndedAt();
+const inLobby = computed(
+  () =>
+    ["Loading", "Waiting"].includes(currentComponent.value) &&
+    session_id !== PENDING_SENTINEL &&
+    !isSolo.value &&
+    !lobbyError.value
+);
+const inGame = computed(
+  () =>
+    ["Question", "Score"].includes(currentComponent.value) && !lobbyError.value
+);
+// Set further down, once the page knows whether this visitor still has to pick a name.
+const namingGuest = ref(false);
+watch(
+  [inLobby, inGame, namingGuest],
+  ([lobby, game, naming]) => {
+    stageUi.value.plain = !lobby && !game && !naming;
+  },
+  { immediate: true }
+);
+
+// The game is played at the answer blocks, with the room standing around them: as many as
+// are playing, and nobody in a solo game. The lobby clears the stage's count as it leaves, so
+// the count is taken just before that.
+let roomSize = 0;
+watch(
+  inLobby,
+  (lobby) => {
+    // The host's lobby seats its players by name (stage.roster), not by count.
+    if (!lobby) roomSize = stage.players || stage.roster?.length || 0;
+  },
+  { flush: "sync" }
+);
+let staged = false;
+watch(
+  [inGame, isSolo, runningQuizJoinUser],
+  ([game, solo, joined]) => {
+    if (!import.meta.client) return;
+    if (game) {
+      staged = true;
+      stage.route = "play";
+      // A live quiz always plays to a full house; only a solo game has an empty room.
+      stage.players = solo ? 0 : Math.max(roomSize, Number(joined) || 0, 1);
+    } else if (staged) {
+      staged = false;
+      stage.players = 0;
+      stage.whenReady(() => stage.options());
+    }
+  },
+  { flush: "post", immediate: true }
+);
 
 const participationUrl = computed(
   () =>
@@ -182,9 +248,6 @@ const sendHostAnswer = async (answers) => {
   }
 };
 
-// Public-quiz guests land here with session_id="new" and a quiz_id query — they
-// need to pick a display name before the guest user + public session are created.
-const PENDING_SENTINEL = "new";
 const pendingQuizId = computed(() =>
   session_id === PENDING_SENTINEL ? route.query.quiz_id || "" : ""
 );
@@ -196,6 +259,13 @@ const hostNameSubmitting = ref(false);
 // The name box opens with their name and avatar; if they keep both, the same
 // guest is reused (like the join page) instead of creating a new one.
 const returningGuest = ref(null);
+watch(
+  [showHostNameModal, lobbyError],
+  ([naming, error]) => {
+    namingGuest.value = naming && !error;
+  },
+  { immediate: true }
+);
 
 const quizState = computed(() =>
   isPauseQuiz.value ? app.$Pause : app.$Running
@@ -235,6 +305,8 @@ const recoverHostRoom = async () => {
 // main functions
 onMounted(async () => {
   if (!import.meta.client) return;
+  // The stage's camera for the host lobby: the stands under the big screen.
+  stage.route = "host";
   // Guests with a pending session pick a name first; the socket setup runs
   // after the name modal submission redirects to the real session URL.
   if (showHostNameModal.value) {
@@ -345,6 +417,9 @@ const handleHostNameSubmit = async ({
     return;
   }
   hostNameSubmitting.value = true;
+  // The wall says the room is being opened. That has to be on screen long enough to be read,
+  // however fast the server answers.
+  const beat = new Promise((resolve) => setTimeout(resolve, OPENING_MS));
   try {
     // The name box reports whether the guest kept the name and avatar it
     // opened with (it removes spaces, so the names can't be compared here).
@@ -395,10 +470,12 @@ const handleHostNameSubmit = async ({
     removeAllUsers();
     setSocketObject(null);
     setSession(newSessionId);
-    showHostNameModal.value = false;
+    await beat;
+    // The wall keeps saying so until the lobby's own page has taken over.
     await router.replace(
       `/admin/arrange/${newSessionId}?public=1${isSolo.value ? "&mode=solo" : ""}`
     );
+    showHostNameModal.value = false;
   } catch (error) {
     // readApiError turns consent_required into a readable sentence.
     toast.error(readApiError(error, "Error while starting quiz."));
@@ -408,10 +485,16 @@ const handleHostNameSubmit = async ({
 };
 
 onBeforeUnmount(() => {
+  clearTimeout(resumeTimer);
   disposed = true;
   setLastComponent(currentComponent.value);
   adminOperationHandler.value?.dispose();
   setSocketObject(null);
+  stageUi.value.plain = false;
+  if (staged) {
+    stage.players = 0;
+    stage.whenReady(() => stage.options());
+  }
 });
 
 const handleQuizEvents = async (message) => {
@@ -552,19 +635,32 @@ const askSkip = () => {
 
 // askFor20SecTimerToSkip
 const askSkipTimer = () => {
+  clearTimeout(resumeTimer);
   isPauseQuiz.value = false;
   adminOperationHandler.value.requestSkipTimer();
 };
 
+// The quiz can only be paused between questions, on the answer and the rank board. Resume
+// means "carry on": the players are told the quiz is running again and the room moves to the
+// next countdown at once. Left to itself the server would keep the rank board up for whatever
+// was left of its own timer when Pause was pressed.
+let resumeTimer = null;
 const handlePauseQuiz = () => {
   isPauseQuiz.value = !isPauseQuiz.value;
   adminOperationHandler.value.requestPauseQuiz(isPauseQuiz.value);
+  clearTimeout(resumeTimer);
+  if (!isPauseQuiz.value)
+    resumeTimer = setTimeout(
+      () => adminOperationHandler.value?.requestSkipTimer(),
+      200
+    );
 };
 
 const confirmSkip = (message) => {
-  confirmNeeded.title = "Skip Forcefully !!!";
+  confirmNeeded.title = "Skip this question?";
   confirmNeeded.message = message.data;
   confirmNeeded.positive = "Skip";
+  confirmNeeded.negative = "Keep waiting";
   confirmNeeded.action = "skip";
   confirmNeeded.show = true;
 };
@@ -572,6 +668,7 @@ const confirmSkip = (message) => {
 // Clean up local session state and route the host to the results view. Shared by
 // both the inbound terminate_quiz handler and the host-initiated "End Quiz" button.
 const goToScoreboardAfterTerminate = async () => {
+  quizEndedAt.value = Date.now();
   adminOperationHandler.value?.dispose();
   setSocketObject(null);
   invitationCode.value = undefined;
@@ -592,10 +689,11 @@ const goToScoreboardAfterTerminate = async () => {
 };
 
 const askEndQuiz = () => {
-  confirmNeeded.title = "End this quiz?";
+  confirmNeeded.title = "End the quiz for everyone?";
   confirmNeeded.message =
-    "This will end the quiz for all connected players and send them to the results. This cannot be undone.";
-  confirmNeeded.positive = "End Quiz";
+    "Players go straight to the final results. Scores so far are kept. This cannot be undone.";
+  confirmNeeded.positive = "End quiz";
+  confirmNeeded.negative = "Keep playing";
   confirmNeeded.action = "endQuiz";
   confirmNeeded.show = true;
 };
@@ -630,12 +728,12 @@ const handleModal = (confirm) => {
   }
 };
 
-const handleAnalysisTabChange = (tab) => (analysisTab.value = tab);
-
 definePageMeta({
-  layout: "empty",
+  layout: "stage",
   hideSidebar: true,
   hideFooter: true,
+  // The lobby and the game run without the stage's top nav.
+  stageImmersive: true,
   // Public-quiz guests transition from /admin/arrange/new?... to /admin/arrange/<sessionId>?...
   // — keying on fullPath forces a fresh mount so the captured `session_id` const picks up
   // the real session id and the admin socket connects against it.
@@ -656,17 +754,19 @@ useSeoMeta({
     :session-id="String(session_id)"
     is-host
   />
-  <div class="bg-image"></div>
-  <QuizHostNameModal
-    v-if="showHostNameModal"
+  <div v-if="stageUi.plain" class="bg-image"></div>
+  <!-- A guest says who they are in the studio itself, one step before its lobby. -->
+  <QuizHostNameStage
+    v-if="namingGuest"
     :key="returningGuest ? 'returning-guest' : 'new-guest'"
     :solo="isSolo"
     :submitting="hostNameSubmitting"
+    :quiz-title="quizTitle"
     :initial-name="returningGuest?.firstname || ''"
     :initial-avatar="returningGuest?.avatar || ''"
     @submit="handleHostNameSubmit"
   />
-  <main v-if="lobbyError" class="min-h-screen bg-jv-canvas p-6">
+  <main v-else-if="lobbyError" class="min-h-screen bg-jv-canvas p-6">
     <section
       role="alert"
       class="mx-auto max-w-xl jv-border-rough bg-jv-white p-6 shadow-brutal-sm"
@@ -688,75 +788,12 @@ useSeoMeta({
     :full-screen-enabled="myRef"
     @is-full-screen="handleCustomChange"
   >
-    <div
-      v-if="
-        !isSolo &&
-        currentComponent !== 'Waiting' &&
-        currentComponent !== 'Loading'
-      "
-      class="code-display grid grid-cols-1 gap-3 px-4 py-3 sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:px-6 md:px-8"
-    >
-      <div
-        v-if="quizTitle"
-        class="flex min-w-0 max-w-full flex-col gap-0.5 jv-border-rough bg-jv-white px-3 py-2 shadow-brutal-sm sm:col-start-1 sm:justify-self-start sm:px-4"
-        :title="quizTitle"
-      >
-        <span
-          class="font-body text-[10px] font-black uppercase tracking-[0.14em] text-jv-muted sm:text-[11px]"
-        >
-          Now hosting
-        </span>
-        <span
-          class="min-w-0 truncate font-headings text-[18px] leading-tight text-jv-ink sm:text-[22px]"
-        >
-          {{ quizTitle }}
-        </span>
-      </div>
-      <div
-        class="flex min-w-0 items-center justify-between gap-2 jv-border-rough bg-jv-white px-3 py-2 shadow-brutal-sm sm:col-start-2 sm:justify-self-center sm:justify-start"
-      >
-        <span class="text-[18px] font-bold text-jv-muted sm:text-[22px]">
-          Code:
-        </span>
-        <span
-          class="min-w-0 break-all font-feature text-[22px] font-black text-jv-coral sm:text-[28px]"
-        >
-          {{ invitationCode }}
-        </span>
-      </div>
-      <div
-        class="flex flex-col gap-3 sm:col-start-3 sm:flex-row sm:items-center sm:justify-self-end"
-      >
-        <button
-          v-if="currentComponent == 'Score'"
-          :class="[
-            'inline-flex h-11 w-full items-center justify-center rounded-[8px] border-[3px] border-jv-ink px-5 text-[15px] font-black shadow-brutal-sm transition-transform active:translate-x-[2px] active:translate-y-[2px] active:shadow-none sm:w-fit sm:text-[16px]',
-            isPauseQuiz
-              ? 'bg-jv-mint text-jv-ink hover:rotate-[1deg]'
-              : 'bg-jv-coral text-white hover:rotate-[-1deg]',
-          ]"
-          @click="handlePauseQuiz"
-        >
-          {{ isPauseQuiz ? "RESUME" : "PAUSE" }}
-        </button>
-        <button
-          v-if="currentComponent == 'Question' || currentComponent == 'Score'"
-          type="button"
-          :disabled="terminating"
-          class="inline-flex h-11 w-full items-center justify-center gap-2 rounded-[8px] border-[3px] border-jv-ink bg-jv-coral px-5 text-[15px] font-black text-white shadow-brutal-sm transition-transform hover:rotate-[-1deg] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:cursor-not-allowed disabled:opacity-60 sm:w-fit sm:text-[16px]"
-          aria-label="End quiz for all players"
-          @click="askEndQuiz"
-        >
-          <Ban class="size-4" :stroke-width="2.4" />
-          <span>{{ terminating ? "Ending..." : "End Quiz" }}</span>
-        </button>
-      </div>
-    </div>
     <UtilsConfirmModal
       v-if="confirmNeeded.show"
       :modal-title="confirmNeeded.title"
       :modal-message="confirmNeeded.message"
       :model-positive-message="confirmNeeded.positive"
+      :model-negative-message="confirmNeeded.negative || 'Cancel'"
       @confirm-message="(c) => handleModal(c)"
     ></UtilsConfirmModal>
     <div
@@ -776,17 +813,18 @@ useSeoMeta({
         say no and still play.
       </p>
     </div>
+    <!-- A guest host is still picking a name: the old placeholder waits behind the form. -->
     <QuizWaitingSpaceSkeleton
-      v-else-if="
-        currentComponent == 'Loading' ||
-        (isSolo && currentComponent == 'Waiting')
-      "
-    ></QuizWaitingSpaceSkeleton>
-    <QuizWaitingSpace
-      v-else-if="currentComponent == 'Waiting'"
+      v-else-if="!inLobby && currentComponent == 'Loading'"
+    >
+    </QuizWaitingSpaceSkeleton>
+    <!-- One lobby for every way a host arrives here; while the room connects it shows
+         the same screen without a code. -->
+    <QuizHostLobby
+      v-else-if="inLobby"
       :data="data"
-      :is-admin="true"
-      :quiz-title-override="quizTitle"
+      :connecting="currentComponent == 'Loading'"
+      :quiz-title="quizTitle"
       :allow-host-participation="isPublicQuiz"
       :host-participates="hostParticipates"
       :host-name="hostName"
@@ -802,41 +840,30 @@ useSeoMeta({
       "
       @start-quiz="startQuiz"
     >
-    </QuizWaitingSpace>
-    <QuizQuestionSpace
-      v-else-if="currentComponent == 'Question'"
-      :key="questionRenderKey"
+    </QuizHostLobby>
+    <!-- The game itself: one screen from "get ready" to the rank board. -->
+    <QuizPlayScreen
+      v-else-if="inGame"
       :data="data"
       :is-admin="!isSolo"
+      :solo="isSolo"
       :host-participates="hostParticipates"
-      :restored-answer="restoredAnswer"
+      :user-name="hostUsername"
+      :display-name="hostName"
       :quiz-title="quizTitle"
+      :code="invitationCode ?? ''"
+      :restored-answer="restoredAnswer"
+      :selected-answer="selectedAnswer"
+      :rejected="questionRenderKey"
+      :quiz-state="quizState"
+      :joined="runningQuizJoinUser"
+      :terminating="terminating"
       @send-answer="sendHostAnswer"
       @ask-skip="askSkip"
-    ></QuizQuestionSpace>
-    <QuizScoreSpace
-      v-else-if="currentComponent == 'Score'"
-      :data="data"
-      :solo="isSolo"
-      :is-admin="!isSolo"
-      :selected-answer="selectedAnswer"
-      :user-name="hostUsername"
-      :analysis-tab="analysisTab"
-      :quiz-state="quizState"
-      :quiz-title="quizTitle"
-      @change-analysis-tab="handleAnalysisTabChange"
       @ask-skip-timer="askSkipTimer"
-    ></QuizScoreSpace>
-    <QuizListUserAnswered
-      v-if="
-        !isSolo &&
-        currentComponent == 'Question' &&
-        data?.event !== '5_sec_counter'
-      "
-      :data="data"
-      :running-quiz-join-user="runningQuizJoinUser"
-      @auto-skip="askSkip"
-    ></QuizListUserAnswered>
+      @toggle-pause="handlePauseQuiz"
+      @end-quiz="askEndQuiz"
+    ></QuizPlayScreen>
   </Playground>
 </template>
 

@@ -5,9 +5,12 @@ const username = computed(() => route.params.user);
 const userPlayedQuiz = computed(() => route.query.user_played_quiz);
 const isHost = computed(() => route.query.host === "1");
 
+// The stage layout: the winners' ceremony plays on it, and the results page that follows
+// uses its plain mode, which is the old "empty" layout.
 definePageMeta({
-  layout: "empty",
+  layout: "stage",
   hideSidebar: true,
+  stageImmersive: true,
 });
 
 useSeoMeta({

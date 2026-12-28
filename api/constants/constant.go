@@ -478,3 +478,13 @@ const (
 	ChannelUserDisconnect = "user_disconnect"
 	ChannelSetAnswer      = "set_answer"
 )
+
+// Roster for players waiting in the lobby: names only, see LobbyParticipants.
+const (
+	EventParticipants      = "participants"
+	ActionSendParticipants = "send participants to player"
+	// Signals waiting players to refresh their roster (for example the host joined in).
+	ChannelParticipantsChanged = "participants_changed"
+	// Large rooms send only the first names; the count still covers everyone.
+	MaxLobbyParticipantNames = 60
+)

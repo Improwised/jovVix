@@ -1,15 +1,20 @@
 <template>
-  <main
-    class="flex min-h-screen min-w-0 flex-col bg-jv-canvas px-4 py-5 sm:px-6 md:px-8 md:py-6"
-  >
-    <PublicQuizSection class="w-full min-w-0" />
+  <main ref="root">
+    <StageLibrary />
   </main>
 </template>
 
 <script setup>
-import PublicQuizSection from "@/components/landing/PublicQuizSection.vue";
+import { ref } from "vue";
+import StageLibrary from "@/components/landing/stage/StageLibrary.vue";
+import { useStageScroll } from "@/composables/useStage";
 
-definePageMeta({ layout: "empty" });
+// The public quizzes page stands on the 3D stage, like the home page: the whole library,
+// by category, on one flat wall.
+definePageMeta({ layout: "stage" });
+
+const root = ref(null);
+useStageScroll(root, null, "quizzes");
 
 const route = useRoute();
 const { baseUrl } = useRuntimeConfig().public;

@@ -100,7 +100,7 @@ defineExpose({ open, close });
         <button
           type="button"
           aria-label="Close fullscreen"
-          class="absolute right-4 top-4 grid size-12 -rotate-3 place-items-center rounded-[10px] border-[3px] border-jv-ink bg-jv-coral text-white shadow-brutal-sm transition-transform hover:rotate-[2deg] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none sm:right-6 sm:top-6 sm:size-14"
+          class="absolute right-4 top-4 grid size-12 cursor-pointer place-items-center rounded-[12px] border-[2.5px] border-jv-ink bg-jv-white text-jv-ink shadow-[0_4px_0_var(--jv-ink)] [transition:transform_.08s,box-shadow_.08s] active:translate-y-[3px] active:shadow-[0_1px_0_var(--jv-ink)] sm:right-6 sm:top-6 sm:size-14"
           @click.stop="close"
         >
           <X class="size-6 sm:size-7" :stroke-width="2.6" />
@@ -111,12 +111,12 @@ defineExpose({ open, close });
           @click.stop
         >
           <p
-            class="font-body text-[12px] font-black uppercase tracking-[0.2em] text-jv-muted sm:text-[14px]"
+            class="font-stage text-[12px] font-bold uppercase tracking-[0.2em] text-jv-muted sm:text-[14px]"
           >
             Scan to join
           </p>
           <div
-            class="qr-card-fullscreen grid place-items-center bg-jv-white p-4 shadow-brutal-lg jv-border-rough sm:p-6"
+            class="qr-card-fullscreen grid place-items-center rounded-[20px] border-[2.5px] border-jv-ink bg-jv-white p-4 shadow-[0_8px_0_var(--jv-ink)] sm:p-6"
           >
             <QrCode
               :scan-u-r-l="joinUrl"
@@ -129,36 +129,36 @@ defineExpose({ open, close });
             class="flex flex-wrap items-center justify-center gap-3 text-center sm:gap-5"
           >
             <div
-              class="flex flex-col items-center gap-1 jv-border-rough bg-jv-white px-4 py-2 shadow-brutal-sm sm:px-6 sm:py-3"
+              class="flex flex-col items-center gap-1 rounded-[14px] border-[2.5px] border-jv-ink bg-jv-white px-4 py-2 shadow-[0_4px_0_var(--jv-ink)] sm:px-6 sm:py-3"
             >
               <span
-                class="font-body text-[10px] font-black uppercase tracking-[0.14em] text-jv-muted sm:text-[12px]"
+                class="font-stage text-[10px] font-bold uppercase tracking-[0.14em] text-jv-muted sm:text-[12px]"
               >
                 Quiz code
               </span>
               <span
-                class="qr-code-text font-feature text-[28px] font-black leading-none text-jv-coral sm:text-[36px]"
+                class="qr-code-text font-stage-display text-[26px] font-bold leading-none text-jv-ink sm:text-[34px]"
               >
                 {{ code }}
               </span>
             </div>
             <div
-              class="flex flex-col items-center gap-1 jv-border-rough bg-jv-white px-4 py-2 shadow-brutal-sm sm:px-6 sm:py-3"
+              class="flex flex-col items-center gap-1 rounded-[14px] border-[2.5px] border-jv-ink bg-jv-white px-4 py-2 shadow-[0_4px_0_var(--jv-ink)] sm:px-6 sm:py-3"
             >
               <span
-                class="font-body text-[10px] font-black uppercase tracking-[0.14em] text-jv-muted sm:text-[12px]"
+                class="font-stage text-[10px] font-bold uppercase tracking-[0.14em] text-jv-muted sm:text-[12px]"
               >
                 Join at
               </span>
               <span
-                class="break-all font-body text-[18px] font-extrabold text-jv-ink sm:text-[22px]"
+                class="break-all font-stage text-[18px] font-bold text-jv-ink sm:text-[22px]"
               >
                 {{ displayUrl }}
               </span>
             </div>
           </div>
           <p
-            class="mt-2 font-body text-[12px] font-bold text-jv-muted sm:text-[14px]"
+            class="mt-2 font-stage text-[12px] font-semibold text-jv-muted sm:text-[14px]"
           >
             Click anywhere outside or press Esc to exit
           </p>

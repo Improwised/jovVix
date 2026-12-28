@@ -36,6 +36,15 @@ export const COOKIE_STATUS = {
 // Keys of the browser storage items that need a "yes" to Preferences (functional).
 export const FUNCTIONAL_STORAGE_KEYS = ["music-store", "ai-settings-store"];
 
+// Items kept for this browser tab only (sessionStorage) that also need a "yes" to
+// Preferences: the avatar colour picked for a quiz and the "ceremony already watched" note
+// of each quiz. Keys that start with one of these are removed on a "no".
+// They are written through composables/stageMemory.js.
+export const FUNCTIONAL_SESSION_KEY_PREFIXES = [
+  "jv-stage-avatar",
+  "jv-curtain-",
+];
+
 // One entry per category. "required" categories are always on and cannot be switched off.
 // The keys (necessary / functional / analytics) are what the API stores; only the text is shown.
 export const COOKIE_CATEGORIES = [
@@ -54,10 +63,12 @@ export const COOKIE_CATEGORIES = [
     key: "functional",
     required: false,
     title: "Preferences",
-    summary: "Remembers your music and AI quiz settings on this device.",
-    what: "Your music on/off setting and your AI quiz settings (provider, address and model; never your API key), saved in this browser.",
-    why: "So you don't have to set them again next time. Without it, everything still works; the settings are just forgotten when you reload.",
-    howLong: "Until you clear your browser data or turn this off.",
+    summary:
+      "Remembers your music and AI quiz settings on this device, and your avatar colour and watched winners' ceremony during a quiz.",
+    what: "Your music on/off setting and your AI quiz settings (provider, address and model; never your API key), saved in this browser. For this browser tab only: the avatar colour you picked for a quiz, and a note that you have already watched a quiz's winners' ceremony.",
+    why: "So you don't have to set them again next time. Without it, everything still works; the settings are just forgotten when you reload, your avatar goes back to the default colour and the ceremony plays again.",
+    howLong:
+      "Until you clear your browser data or turn this off. The avatar colour and the ceremony note end when you close the tab.",
   },
   {
     key: "analytics",

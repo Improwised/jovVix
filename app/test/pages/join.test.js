@@ -83,6 +83,15 @@ const mountJoin = async () => {
       "Loading"
     );
   });
+  // The code from the link types itself into the ticket, one digit at a time.
+  await vi.waitFor(
+    () => {
+      expect(wrapper.find("#code").element.value.replace(/\s/g, "")).toBe(
+        "123456"
+      );
+    },
+    { timeout: 4000 }
+  );
   await flushPromises();
   return wrapper;
 };

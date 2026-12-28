@@ -81,77 +81,94 @@ const chipAccents = [
 </script>
 
 <template>
+  <!-- Who has answered: the count, and a chip for each of them, along the bottom. -->
   <section
-    class="mx-auto mt-6 flex w-full max-w-[1180px] flex-col items-center px-3 pb-8 sm:mt-8 sm:px-6 sm:pb-10 md:px-10 md:pb-12"
+    class="pointer-events-none fixed inset-x-0 bottom-0 z-[5] flex items-end gap-3 px-3 pb-3 sm:px-5 sm:pb-4"
+    data-game="answered"
   >
     <div
-      v-if="answeredCount === 0"
-      class="inline-flex items-center gap-2 rounded-full border-[2px] border-dashed border-jv-ink/30 px-4 py-2 font-body text-[13px] font-bold text-jv-muted sm:gap-2.5 sm:px-5 sm:py-2.5 sm:text-[14px]"
+      class="pointer-events-auto inline-flex shrink-0 items-center gap-2.5 rounded-full border-[2.5px] border-jv-ink bg-jv-white py-1.5 pl-1.5 pr-4 font-stage shadow-[0_4px_0_var(--jv-ink)]"
+      role="status"
     >
       <span
-        class="size-2 shrink-0 rounded-full bg-jv-ink/30 sm:size-2.5"
-        aria-hidden="true"
-      ></span>
-      No one answered till now
+        class="grid size-9 place-items-center rounded-full border-2 border-jv-ink"
+        :class="answeredCount ? 'bg-jv-accent-green text-white' : 'bg-jv-slate'"
+      >
+        <Users class="size-4" :stroke-width="2.4" />
+      </span>
+      <p
+        v-if="answeredCount === 0"
+        class="text-[.88rem] font-semibold text-jv-muted"
+      >
+        No one answered till now
+      </p>
+      <p v-else class="text-[.88rem] font-semibold text-jv-muted">
+        <span
+          class="font-stage-display text-[1rem] font-bold tabular-nums text-jv-ink"
+        >
+          {{ answeredCount }}<span class="text-jv-muted">/{{ totalUser }}</span>
+        </span>
+        players answered
+      </p>
     </div>
 
-    <div v-else class="flex flex-col items-center gap-5 sm:gap-6">
-      <div
-        class="inline-flex items-center gap-3 -rotate-[0.4deg] jv-border-rough bg-jv-white px-4 py-2.5 shadow-brutal-sm sm:gap-4 sm:px-5 sm:py-3"
+    <ul
+      v-if="answeredCount"
+      class="game-names pointer-events-auto flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pb-1 pt-1"
+    >
+      <li
+        v-for="(user, index) in usersSubmittedAnswers"
+        :key="user.UserId || user.username || index"
+        class="game-name flex shrink-0 items-center gap-2 rounded-full border-2 border-jv-ink py-1 pl-1 pr-2.5 font-stage shadow-[0_3px_0_var(--jv-ink)]"
+        :class="chipAccents[index % chipAccents.length]"
       >
         <span
-          class="grid size-9 shrink-0 rotate-[-3deg] place-items-center border-[3px] border-jv-ink bg-jv-mint sm:size-11"
+          class="grid size-7 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-jv-ink bg-jv-white"
         >
-          <Users class="size-4 sm:size-5" :stroke-width="2.4" />
+          <NuxtImg
+            :src="getAvatarUrlByName(user?.img_key)"
+            :alt="`${user?.first_name || 'Player'} avatar`"
+            width="48"
+            height="48"
+            loading="lazy"
+            class="size-full object-cover"
+          />
         </span>
-        <p class="font-body text-[14px] font-bold text-jv-muted sm:text-[16px]">
-          <span
-            class="font-feature text-[18px] font-black text-jv-ink sm:text-[20px]"
-          >
-            {{ answeredCount
-            }}<span class="text-jv-muted">/{{ totalUser }}</span>
-          </span>
-          players answered
-        </p>
-      </div>
-
-      <ul class="flex w-full flex-wrap justify-center gap-3 sm:gap-4">
-        <li
-          v-for="(user, index) in usersSubmittedAnswers"
-          :key="user.UserId || user.username || index"
-          :class="[
-            'flex items-center gap-3 border-[3px] border-jv-ink px-3 py-2 shadow-brutal-sm sm:gap-3 sm:px-4 sm:py-2.5',
-            chipAccents[index % chipAccents.length],
-            index % 2 === 0 ? 'rotate-[-0.6deg]' : 'rotate-[0.6deg]',
-          ]"
+        <span
+          class="max-w-[12ch] truncate text-[.82rem] font-bold leading-none"
         >
-          <span
-            class="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full border-[2px] border-jv-ink bg-jv-white sm:size-11"
-          >
-            <NuxtImg
-              :src="getAvatarUrlByName(user?.img_key)"
-              :alt="`${user?.first_name || 'Player'} avatar`"
-              width="48"
-              height="48"
-              loading="lazy"
-              class="size-full object-cover"
-            />
-          </span>
-          <div class="flex min-w-0 flex-col">
-            <span
-              class="truncate font-body text-[14px] font-black leading-tight text-jv-ink sm:text-[16px]"
-            >
-              {{ user.first_name }}
-            </span>
-          </div>
-          <span
-            class="grid size-7 shrink-0 rotate-[3deg] place-items-center rounded-full border-[2px] border-jv-ink bg-jv-mint sm:size-8"
-            aria-label="Answered"
-          >
-            <Check class="size-4" :stroke-width="2.8" />
-          </span>
-        </li>
-      </ul>
-    </div>
+          {{ user.first_name }}
+        </span>
+        <Check
+          class="size-3.5 shrink-0"
+          :stroke-width="3"
+          aria-label="Answered"
+        />
+      </li>
+    </ul>
   </section>
 </template>
+
+<style scoped>
+.game-names {
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+}
+.game-names::-webkit-scrollbar {
+  display: none;
+}
+.game-name {
+  animation: game-name 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+}
+@keyframes game-name {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.9);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-name {
+    animation: none;
+  }
+}
+</style>

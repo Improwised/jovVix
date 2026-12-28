@@ -11,6 +11,9 @@ import { useSessionStore } from "~~/store/session";
 import { joinRecoveryQuery } from "~~/composables/join_recovery";
 import { redirectIfConsentMissing } from "@/composables/consentConnection";
 import { saveQuizLocation } from "@/composables/quizLocation";
+import { useQuizEndedAt, useStage, useStageUi } from "@/composables/useStage";
+import { useStageFanfare } from "@/composables/useStageSound";
+import QuizPlayScreen from "@/components/Quiz/PlayScreen.vue";
 
 // define nuxt configs
 const route = useRoute();
@@ -32,6 +35,8 @@ const { apiUrl } = useRuntimeConfig().public;
 // define props and emits
 const myRef = ref(false);
 const data = ref({});
+// Everyone waiting in the room, as the server sends it to players.
+const participants = ref(null);
 const currentComponent = ref("Loading");
 const userOperationHandler = ref();
 
@@ -50,11 +55,60 @@ const userPlayedQuiz = computed(() => play.value.userPlayedQuiz);
 const sessionId = computed(() => play.value.sessionId);
 
 const selectedAnswer = ref(0);
+// Goes up each time the room refuses an answer, so the screen lets the player answer again.
+const rejectedAnswers = ref(0);
 const quizState = ref(app.$Running);
+
+// The lobby and the game sit on the 3D stage: the lobby among the seats, the game at the
+// answer blocks under the ring of lamps.
+const stage = useStage();
+const stageUi = useStageUi();
+const quizEndedAt = useQuizEndedAt();
+const fanfare = useStageFanfare();
+const inLobby = computed(() =>
+  ["Loading", "Waiting"].includes(currentComponent.value)
+);
+const inGame = computed(() =>
+  ["Question", "Score"].includes(currentComponent.value)
+);
+watch(
+  [inLobby, inGame],
+  ([lobby, game]) => {
+    stageUi.value.plain = !lobby && !game;
+    if (import.meta.client && (lobby || game))
+      stage.route = game ? "play" : "lobby";
+  },
+  { immediate: true }
+);
+
+// The room stands around the answer blocks during the game. The lobby clears the stage's
+// count as it leaves, so the count is taken just before that; after a reload in the middle of
+// a game it is not known, and a small crowd stands in.
+let roomSize = 0;
+watch(
+  inLobby,
+  (lobby) => {
+    if (!lobby) roomSize = stage.players || 0;
+  },
+  { flush: "sync" }
+);
+watch(
+  inGame,
+  (game) => {
+    if (import.meta.client && game) stage.players = roomSize || 12;
+  },
+  { flush: "post", immediate: true }
+);
+onBeforeUnmount(() => {
+  stage.players = 0;
+  stage.whenReady(() => stage.options());
+});
 
 const quizTitle = computed(() => activeQuizTitle.value || "");
 const showQuizTitleBar = computed(
-  () => !!quizTitle.value && currentComponent.value !== "Waiting"
+  // The game's own cards name the quiz themselves.
+  () =>
+    !!quizTitle.value && currentComponent.value !== "Waiting" && !inGame.value
 );
 
 // event handlers
@@ -165,6 +219,7 @@ const resolvePlaySession = async () => {
 onMounted(async () => {
   // core logic
   if (!import.meta.client) return;
+  stage.route = "lobby";
 
   try {
     if (!(await resolvePlaySession())) return;
@@ -208,8 +263,11 @@ const handleQuizEvents = async (message) => {
     return await router.push(
       "/error?status=" + message.status + "&error=" + message.data
     );
+  } else if (message.event == app.$Participants) {
+    participants.value = message.data;
   } else if (message.event == app.$TerminateQuiz) {
     monitorTerminateQuiz.value = true;
+    quizEndedAt.value = Date.now();
     toast.info(app.$HostEndedQuizMessage);
     const scoreboard = `/join/${encodeURIComponent(
       username.value
@@ -260,6 +318,8 @@ const handleQuizEvents = async (message) => {
     );
   } else {
     if (message?.component === "Question") {
+      // Straight from the lobby: the quiz has just started.
+      if (inLobby.value) fanfare(0.25);
       quizState.value = app.$Running;
       selectedAnswer.value = 0;
     }
@@ -288,10 +348,6 @@ function handleNetworkEstablished() {
   }, 2000);
 }
 
-const startQuiz = () => {
-  myRef.value = true;
-};
-
 const sendAnswer = async (answers) => {
   selectedAnswer.value = 0;
   try {
@@ -302,22 +358,25 @@ const sendAnswer = async (answers) => {
     );
 
     if (error) {
+      rejectedAnswers.value += 1;
       toast.error(error);
       return;
     }
-    toast.success(app.$AnswerSubmitted);
+    // The stage shows the answer going in, so no message is needed on top of it.
     if (answers.length > 0) {
       selectedAnswer.value = answers[0];
     }
   } catch {
+    rejectedAnswers.value += 1;
     toast.error("An error occurred while submitting the answer.");
   }
 };
 
 definePageMeta({
-  layout: "empty",
+  layout: "stage",
   hideSidebar: true,
   hideFooter: true,
+  stageImmersive: true,
 });
 
 useSeoMeta({
@@ -330,12 +389,13 @@ useSeoMeta({
 onBeforeUnmount(() => {
   cancelled.value = true;
   userOperationHandler.value?.dispose();
+  stageUi.value.plain = false;
 });
 </script>
 
 <template>
   <RoomConnection :session-id="sessionId" />
-  <div class="bg-image"></div>
+  <div v-if="stageUi.plain" class="bg-image"></div>
   <div>
     <div v-if="showConnectingBar" class="top-bar-red">
       <div class="doodle">&#128641;</div>
@@ -384,34 +444,28 @@ onBeforeUnmount(() => {
 
       <!-- <UserName :user-name="firstname"></UserName> -->
 
-      <QuizWaitingSpacePlayerSkeleton
-        v-if="currentComponent === 'Loading'"
-      ></QuizWaitingSpacePlayerSkeleton>
-      <QuizWaitingSpace
-        v-else-if="currentComponent === 'Waiting'"
+      <QuizPlayerLobby
+        v-if="inLobby"
+        :connecting="currentComponent === 'Loading'"
         :data="data"
-        :is-admin="false"
+        :code="code"
         :user-name="firstname"
-        :quiz-title-override="quizTitle"
-        @start-quiz="startQuiz"
-      >
-      </QuizWaitingSpace>
-      <QuizQuestionSpace
-        v-else-if="currentComponent === 'Question'"
-        :data="data"
-        :is-admin="false"
         :quiz-title="quizTitle"
-        @send-answer="sendAnswer"
-      ></QuizQuestionSpace>
-      <QuizScoreSpace
-        v-else-if="currentComponent === 'Score'"
+        :participants="participants"
+      ></QuizPlayerLobby>
+      <!-- The game itself: one screen from "get ready" to the rank board. -->
+      <QuizPlayScreen
+        v-else-if="inGame"
         :data="data"
         :user-name="username"
-        :is-admin="false"
-        :selected-answer="selectedAnswer"
-        :quiz-state="quizState"
+        :display-name="firstname"
         :quiz-title="quizTitle"
-      ></QuizScoreSpace>
+        :code="code"
+        :selected-answer="selectedAnswer"
+        :rejected="rejectedAnswers"
+        :quiz-state="quizState"
+        @send-answer="sendAnswer"
+      ></QuizPlayScreen>
     </Playground>
   </div>
 </template>

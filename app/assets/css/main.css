@@ -70,6 +70,9 @@
   --font-body: "Nunito Sans", system-ui, sans-serif;
   --font-feature: "Inter", system-ui, sans-serif;
   --font-headings: "Shantell Sans", cursive, sans-serif;
+  /* The 3D home stage: loaded on that page only (see pages/index.vue) */
+  --font-stage: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  --font-stage-display: "Unbounded", "Arial Black", "Segoe UI", sans-serif;
 
   /* Hard offset shadows */
   --shadow-brutal-sm: 2px 2px 0 0 var(--jv-ink);
@@ -224,7 +227,8 @@
   }
 }
 
-/* Keep phone action sizing consistent, even when a page sets desktop sizes. */
+/* Keep phone action sizing consistent, even when a page sets desktop sizes.
+   The 3D home stage sizes its own controls and opts out with data-stage-ui. */
 @media (width < 40rem) {
   :where(
     button:not([data-slot="participant-card"]),
@@ -236,7 +240,7 @@
       [class*="bg-jv-"],
       [data-slot="button"]
     )
-  ):not([class^="size-"], [class*=" size-"]) {
+  ):not([class^="size-"], [class*=" size-"], [data-stage-ui]) {
     @apply min-h-9 h-auto gap-1.5 px-3 py-1 text-sm leading-5;
   }
 }
@@ -246,6 +250,14 @@
 }
 @utility main-heading {
   @apply font-headings text-jv-canvas text-[32px] min-[420px]:text-[40px] sm:text-[48px] md:text-[54px] lg:text-[48px] xl:text-6xl leading-[1.1];
+}
+
+/* The content column of every page on the 3D stage, and of the nav above it. It fills the window
+   up to 1520px. Up to a small laptop the gutters are 16px, so nothing there loses room; on wider
+   windows they grow to 64px, so the page is wide without touching the edges. */
+@utility stage-wrap {
+  width: min(1520px, calc(100% - 2 * clamp(16px, 8vw - 72px, 64px)));
+  margin-inline: auto;
 }
 
 /* Hand-drawn asymmetric radius used on all cards/buttons */

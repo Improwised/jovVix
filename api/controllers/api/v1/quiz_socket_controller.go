@@ -219,7 +219,7 @@ func (qc *quizSocketController) Join(c *websocket.Conn) {
 	publishUserOnJoin(qc, response, playerName, userId, user.ImageKey, session.ID.String())
 	response.Action = constants.QuizQuestionStatus
 	onConnectHandleUser(c, qc, &response, session, userPlayedQuizId, &JoinMu)
-	handleQuestion(c, qc, session, response, userPlayedQuizId, user.Username, isUserConnected, &JoinMu)
+	handleQuestion(c, qc, session, response, userPlayedQuizId, userId, user.Username, isUserConnected, &JoinMu)
 }
 
 func publishUserOnJoin(qc *quizSocketController, quizResponse QuizSendResponse, userName string, userId string, avatar string, sessionId string) {
@@ -285,17 +285,43 @@ func publishUserOnJoin(qc *quizSocketController, quizResponse QuizSendResponse, 
 	}
 }
 
-func handleQuestion(c *websocket.Conn, qc *quizSocketController, session models.ActiveQuiz, response QuizSendResponse, userPlayedQuizId uuid.UUID, username string, isUserConnected chan bool, joinMu *sync.Mutex) {
-	pubsub := qc.redis.PubSubModel.Client.Subscribe(qc.redis.PubSubModel.Ctx, session.ID.String())
+// handleQuestion relays the session's messages to one player. userId identifies the player in
+// the lobby roster; username is the name the leaderboard is trimmed around.
+func handleQuestion(c *websocket.Conn, qc *quizSocketController, session models.ActiveQuiz, response QuizSendResponse, userPlayedQuizId uuid.UUID, userId string, username string, isUserConnected chan bool, joinMu *sync.Mutex) {
+	sessionId := session.ID.String()
+	joinChannel := fmt.Sprintf("%s-%s", constants.ChannelUserJoin, sessionId)
+	disconnectChannel := fmt.Sprintf("%s-%s", constants.ChannelUserDisconnect, sessionId)
+	changedChannel := fmt.Sprintf("%s-%s", constants.ChannelParticipantsChanged, sessionId)
+	channels := []string{sessionId, joinChannel, disconnectChannel, changedChannel}
+
+	pubsub := qc.redis.PubSubModel.Client.Subscribe(qc.redis.PubSubModel.Ctx, channels...)
 	defer func() {
 		if pubsub != nil {
-			err := pubsub.Unsubscribe(qc.redis.PubSubModel.Ctx, session.ID.String())
+			err := pubsub.Unsubscribe(qc.redis.PubSubModel.Ctx, channels...)
 			if err != nil {
 				qc.logger.Error("unsubscribe failed", zap.Error(err))
 			}
 			pubsub.Close()
 		}
 	}()
+
+	writeJSON := func(write func() error) error {
+		joinMu.Lock()
+		defer joinMu.Unlock()
+		return write()
+	}
+
+	// While the quiz has not started, the player sees who else is in the room.
+	inLobby := !session.CurrentQuestion.Valid
+	hostName := ""
+	if inLobby {
+		// Wait for the subscription so a join right after this roster is not missed.
+		if _, err := pubsub.Receive(qc.redis.PubSubModel.Ctx); err != nil {
+			qc.logger.Error("error confirming player subscription", zap.Error(err))
+		}
+		hostName = qc.participatingHostName(session)
+		qc.sendLobbyParticipants(c, qc.lobbyRoster(sessionId), userId, session.AdminID, hostName, writeJSON)
+	}
 
 	ch := pubsub.Channel()
 	for {
@@ -304,7 +330,30 @@ func handleQuestion(c *websocket.Conn, qc *quizSocketController, session models.
 			if !isConnected {
 				return
 			}
-		case msg := <-ch:
+		case msg, open := <-ch:
+			if !open || msg == nil {
+				// The subscription is gone; closing lets the player reconnect.
+				return
+			}
+			if msg.Channel != sessionId {
+				if !inLobby {
+					continue
+				}
+				var roster []UserInfo
+				if msg.Channel == changedChannel {
+					hostName = qc.participatingHostName(session)
+					roster = qc.lobbyRoster(sessionId)
+				} else if err := json.Unmarshal([]byte(msg.Payload), &roster); err != nil {
+					qc.logger.Error("error while unmarshaling roster update for player", zap.Error(err))
+					continue
+				}
+				qc.sendLobbyParticipants(c, roster, userId, session.AdminID, hostName, writeJSON)
+				continue
+			}
+
+			// Anything on the session channel means the quiz is under way.
+			inLobby = false
+
 			message := map[string]any{}
 			err := json.Unmarshal([]byte(msg.Payload), &message)
 
@@ -329,11 +378,9 @@ func handleQuestion(c *websocket.Conn, qc *quizSocketController, session models.
 				}
 			}
 
-			err = func() error {
-				joinMu.Lock()
-				defer joinMu.Unlock()
+			err = writeJSON(func() error {
 				return utils.JSONSuccessWs(c, event, message["response"])
-			}()
+			})
 
 			if err != nil {
 				qc.logger.Error(fmt.Sprintf("socket error send waiting message: %s event, %s action", event, response.Action), zap.Error(err))

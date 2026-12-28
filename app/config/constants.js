@@ -39,6 +39,7 @@ export default {
   Counter: "5_sec_counter",
   TerminateQuiz: "terminate_quiz",
   InvitationCodeValidation: "invitation_code_validation",
+  Participants: "participants",
   RedirectToAdmin: "redirect_to_admin",
   NextQuestionAsk: "next_question",
   AdminDisconnected: "admin_is_disconnected",

@@ -2,9 +2,12 @@
 const url = "/final_score/admin";
 const route = useRoute();
 
+// The stage layout: the winners' ceremony plays on it, and the results page that follows
+// uses its plain mode, which is the old "empty" layout.
 definePageMeta({
-  layout: "empty",
+  layout: "stage",
   hideSidebar: true,
+  stageImmersive: true,
 });
 
 useSeoMeta({

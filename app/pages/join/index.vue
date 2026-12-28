@@ -1,364 +1,260 @@
 <template>
-  <main
-    id="main-content"
-    class="min-h-screen bg-jv-canvas relative flex items-center justify-center px-4 sm:px-6 py-6 sm:py-8 overflow-hidden"
-    tabindex="-1"
-  >
-    <!-- Decorative background grid -->
-    <div
-      class="absolute inset-0 jv-grid pointer-events-none"
-      aria-hidden="true"
-    ></div>
-
-    <!-- Decorative sparkles & squiggle -->
-    <div
-      class="absolute hidden sm:block left-[10%] top-[18%] rotate-12 text-jv-coral pointer-events-none"
-      aria-hidden="true"
-    >
-      <Sparkle class="size-7 md:size-9 fill-current" :stroke-width="2" />
-    </div>
-    <div
-      class="absolute hidden md:block right-[10%] top-[14%] -rotate-12 text-jv-yellow pointer-events-none"
-      aria-hidden="true"
-    >
-      <svg
-        width="120"
-        height="48"
-        viewBox="0 0 120 48"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <path
-          d="M2 28 Q 22 4, 42 22 T 82 26 T 118 14"
-          stroke="currentColor"
-          stroke-width="3.5"
-          stroke-linecap="round"
-          fill="none"
-        />
-      </svg>
-    </div>
-    <div
-      class="absolute hidden md:block right-[14%] bottom-[18%] -rotate-12 text-jv-mint pointer-events-none"
-      aria-hidden="true"
-    >
-      <Sparkle class="size-6 fill-current" :stroke-width="2" />
-    </div>
-
-    <div
-      class="relative w-full max-w-[440px] mx-auto z-10 flex flex-col items-center"
-    >
-      <!-- Session-ended notice (shown when redirected here from /join/play with an error) -->
+  <main ref="page" class="min-h-dvh pb-20 pt-[104px]">
+    <div class="stage-wrap">
       <div
-        v-if="sessionNotice"
-        class="mb-5 w-full -rotate-[0.6deg]"
-        role="alert"
-        aria-live="polite"
+        class="grid min-h-[calc(100vh-190px)] items-center justify-items-start pl-[clamp(0px,5vw,80px)] max-[860px]:justify-items-center max-[860px]:pl-0"
       >
-        <div
-          class="relative jv-border-rough bg-jv-white p-4 shadow-brutal-sm sm:p-5"
-        >
-          <span
-            class="absolute -top-[10px] left-6 z-10 h-3 w-10 rotate-[2deg] bg-jv-coral"
-            aria-hidden="true"
-          ></span>
-          <button
-            type="button"
-            class="absolute right-2 top-2 grid size-7 place-items-center rounded-full text-jv-ink/60 transition-colors hover:bg-jv-canvas hover:text-jv-ink"
-            aria-label="Dismiss notice"
-            @click="dismissNotice"
+        <div data-stage-cover class="w-[min(430px,100%)]">
+          <!-- Session-ended notice (shown when redirected here from /join/play with an error) -->
+          <div
+            v-if="sessionNotice"
+            role="alert"
+            aria-live="polite"
+            class="relative mb-5 flex flex-col items-start gap-2 rounded-[14px] border-[2.5px] border-jv-ink bg-jv-white py-4 pl-5 pr-11 shadow-brutal"
           >
-            <X class="size-4" :stroke-width="2.4" />
-          </button>
-          <div class="flex items-start gap-3 pr-6">
-            <span
-              class="grid size-9 shrink-0 rotate-[-3deg] place-items-center rounded-[8px] border-[2px] border-jv-ink bg-jv-yellow text-jv-ink shadow-brutal-sm"
-              aria-hidden="true"
+            <button
+              type="button"
+              data-stage-ui
+              class="absolute right-2 top-2 grid size-7 cursor-pointer place-items-center rounded-full text-jv-muted transition-colors hover:bg-jv-slate hover:text-jv-ink"
+              aria-label="Dismiss notice"
+              @click="dismissNotice"
             >
-              <AlertCircle class="size-4" :stroke-width="2.4" />
-            </span>
-            <div class="min-w-0">
-              <p
-                class="font-headings text-[16px] leading-tight text-jv-ink sm:text-[18px]"
-              >
-                {{ sessionNotice.title }}
-              </p>
-              <p
-                class="mt-1 font-body text-[13px] font-bold leading-snug text-jv-muted sm:text-[14px]"
-              >
-                {{ sessionNotice.message }}
-              </p>
-              <NuxtLink
-                v-if="sessionNotice.showHome !== false"
-                to="/"
-                class="mt-3 inline-flex h-9 items-center justify-center gap-1.5 rounded-full border-[2px] border-jv-ink bg-jv-coral px-4 font-body text-[12px] font-black text-white shadow-brutal-sm transition-transform hover:-rotate-[1deg] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none sm:text-[13px]"
-                aria-label="Return to home"
-              >
-                <Home class="size-3.5" :stroke-width="2.4" />
-                Back to Home
-              </NuxtLink>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Card -->
-      <div class="relative rotate-1 w-full">
-        <!-- "clip" tab -->
-        <span
-          class="absolute left-1/2 -top-[8px] z-20 h-3 w-12 -translate-x-1/2 jv-card border-2 border-jv-ink bg-jv-slate shadow-brutal-sm"
-          aria-hidden="true"
-        ></span>
-
-        <div
-          class="bg-jv-white border-2 border-jv-ink shadow-brutal-lg jv-card px-6 sm:px-8 py-7 sm:py-9"
-        >
-          <!-- Heading -->
-          <header class="flex flex-col items-center gap-1.5 mb-6">
-            <div class="relative inline-block">
-              <h1
-                class="font-headings text-jv-ink text-[32px] sm:text-[38px] leading-none m-0"
-              >
-                Join Quiz
-              </h1>
-              <svg
-                class="absolute -bottom-2 left-1/2 -translate-x-1/2 text-jv-yellow"
-                width="120"
-                height="14"
-                viewBox="0 0 120 14"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-                aria-hidden="true"
-              >
-                <path
-                  d="M3 9 Q 20 1, 40 7 T 78 6 T 117 4"
-                  stroke="currentColor"
-                  stroke-width="2.5"
-                  stroke-linecap="round"
-                  fill="none"
-                />
-              </svg>
-            </div>
-            <p class="font-body text-jv-ink/70 text-sm sm:text-base m-0 mt-1">
-              Enter the code to join
+              <X class="size-4" :stroke-width="2.4" />
+            </button>
+            <h3
+              class="font-stage-display text-[1.05rem] font-semibold leading-[1.08] tracking-[-0.01em] text-jv-ink"
+            >
+              {{ sessionNotice.title }}
+            </h3>
+            <p class="text-[.9rem] text-jv-muted">
+              {{ sessionNotice.message }}
             </p>
-          </header>
+            <StageButton
+              v-if="sessionNotice.showHome !== false"
+              to="/"
+              variant="coral"
+              size="sm"
+              aria-label="Return to home"
+            >
+              Back to home
+            </StageButton>
+          </div>
 
-          <!-- Form -->
+          <!-- The form is an "admit one" ticket. The stub (name + button) tears off on
+               submit and the ticket is stamped. -->
           <form
-            method="POST"
-            class="flex flex-col gap-4"
+            ref="ticket"
+            novalidate
+            class="stage-ticket relative"
+            :class="{ 'stage-torn': torn }"
             @submit.prevent="join_quiz"
           >
-            <!-- Invitation code -->
-            <div class="flex flex-col gap-1.5">
-              <label
-                for="code"
-                class="font-body text-jv-ink text-xs sm:text-[13px] font-bold tracking-wide uppercase px-0.5"
-              >
-                Invitation Code
-              </label>
-              <div
-                class="jv-focus-within flex items-center gap-2.5 bg-jv-white border-2 border-jv-ink jv-card shadow-brutal-sm focus-within:translate-x-[1px] focus-within:translate-y-[1px] focus-within:shadow-none transition-all min-h-[52px] px-3 py-2.5"
-              >
-                <Hash
-                  class="size-[18px] text-jv-ink/70 shrink-0"
-                  :stroke-width="2.2"
-                />
-                <input
-                  id="code"
-                  v-model="codeDisplay"
-                  type="text"
-                  inputmode="numeric"
-                  autocomplete="off"
-                  maxlength="7"
-                  placeholder="000 000"
-                  class="flex-1 min-w-0 bg-transparent border-0 outline-none font-body font-bold text-jv-ink placeholder:text-jv-ink/30 text-base sm:text-lg tracking-[0.15em]"
-                />
+            <div
+              class="stage-ticket-main relative flex flex-col gap-3 overflow-hidden rounded-t-2xl border-[2.5px] border-b-0 border-jv-ink bg-jv-white px-6 py-[22px]"
+            >
+              <div class="flex flex-wrap items-center justify-between gap-3.5">
+                <StageEyebrow>Admit one</StageEyebrow>
                 <span
-                  v-if="isCodeValid"
-                  class="grid place-items-center size-7 rounded-full bg-jv-mint text-jv-accent-green border-2 border-jv-ink/15 shrink-0"
-                  aria-label="Valid code"
+                  class="inline-flex items-center whitespace-nowrap rounded-full border-[1.5px] border-jv-ink bg-jv-yellow px-[.75em] py-[.5em] text-[.74rem] font-semibold leading-none text-jv-ink"
                 >
-                  <Check class="size-4" :stroke-width="3" />
+                  Live quiz
                 </span>
               </div>
-            </div>
-
-            <!-- Player profile (guest) -->
-            <div class="flex flex-col gap-1.5">
-              <label
-                for="username"
-                class="font-body text-jv-ink text-xs sm:text-[13px] font-bold tracking-wide uppercase px-0.5"
+              <h1
+                class="font-stage-display text-[1.75rem] font-bold leading-[1.08] tracking-[-0.02em] text-balance text-jv-ink"
               >
+                Take your seat.
+              </h1>
+              <p class="text-jv-muted">
+                Each digit lights a stone on the way to your seat.
+              </p>
+              <div class="flex flex-col gap-1.5">
+                <label for="code" :class="fieldLabel">Invitation code</label>
+                <StageCodeInput
+                  id="code"
+                  ref="codeInput"
+                  v-model="code"
+                  big
+                  :bad="codeBad"
+                  :lit="torn"
+                  :disabled="torn"
+                  :class="{ 'stage-shake': codeShaking }"
+                  describedby="join-code-error"
+                  @animationend="codeShaking = false"
+                />
+              </div>
+              <p
+                id="join-code-error"
+                role="status"
+                aria-live="polite"
+                class="-mb-2 -mt-2.5 min-h-[1.3em] text-[.86rem] font-bold text-jv-accent-red"
+              >
+                {{ codeError }}
+              </p>
+              <span
+                class="stage-stamp pointer-events-none absolute bottom-4 right-[18px] rounded-[10px] border-[3.5px] border-jv-accent-red bg-white/60 px-[.7em] py-[.35em] font-stage-display text-[1.15rem] font-extrabold uppercase leading-none tracking-[.06em] text-jv-accent-red opacity-0"
+                aria-hidden="true"
+              >
+                You're in
+              </span>
+            </div>
+            <div
+              class="stage-perf relative z-[2] mx-3.5 h-0"
+              aria-hidden="true"
+            ></div>
+            <div
+              class="stage-stub flex origin-[12%_0] flex-col gap-3 rounded-b-2xl border-[2.5px] border-t-0 border-jv-ink bg-jv-yellow-soft px-6 py-[22px]"
+            >
+              <label for="username" :class="[fieldLabel, '-mb-1']">
                 Your quiz name
               </label>
-              <div class="flex items-stretch gap-2.5">
-                <!-- Avatar with reroll -->
-                <NavigationLink
-                  v-if="!isUserLoggedIn"
+              <div
+                class="flex items-center gap-2.5"
+                :class="{ 'stage-shake': nameShaking }"
+                @animationend="nameShaking = false"
+              >
+                <button
                   type="button"
-                  class="relative size-[52px] shrink-0 !p-0 bg-jv-mint !rounded-none !jv-card overflow-hidden shadow-none hover:rotate-0 hover:scale-110"
-                  :aria-label="`Generate new avatar (current: ${avatarName})`"
+                  data-stage-ui
+                  title="Change avatar colour"
+                  aria-label="Change avatar colour"
+                  class="cursor-pointer border-0 bg-transparent p-0 transition-transform duration-150 hover:-translate-y-[3px] hover:-rotate-6 active:scale-[.92]"
+                  :disabled="torn"
                   @click="rerollAvatar"
                 >
-                  <NuxtImg
-                    :src="avatarUrl"
-                    :alt="avatarName"
-                    width="96"
-                    height="96"
-                    class="absolute inset-0 size-full object-cover"
-                  />
-                  <span
-                    class="absolute -bottom-1 -right-1 grid place-items-center size-5 rounded-full bg-jv-ink text-white border-2 border-jv-canvas"
-                    aria-hidden="true"
-                  >
-                    <RefreshCw class="size-2.5" :stroke-width="2.5" />
-                  </span>
-                </NavigationLink>
-
-                <!-- Username -->
-                <div
-                  class="jv-focus-within flex-1 flex items-center gap-2.5 bg-jv-white border-2 border-jv-ink jv-card shadow-brutal-sm focus-within:translate-x-[1px] focus-within:translate-y-[1px] focus-within:shadow-none transition-all min-h-[52px] px-3 py-2.5"
-                >
-                  <User
-                    class="size-[18px] text-jv-ink/70 shrink-0"
-                    :stroke-width="2.2"
-                  />
-                  <input
-                    id="username"
-                    v-model="playerName"
-                    type="text"
-                    name="username"
-                    maxlength="12"
-                    placeholder="Pick a name"
-                    class="flex-1 min-w-0 bg-transparent border-0 outline-none font-body font-bold text-jv-ink placeholder:font-normal placeholder:text-jv-ink/40 text-base sm:text-lg"
-                    @input="
-                      nameError = '';
-                      nameSuggestions = [];
-                      playerNameEdited = true;
-                    "
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div
-              v-if="nameError"
-              role="alert"
-              class="font-body text-sm sm:text-base"
-            >
-              <p class="m-0 font-semibold text-jv-coral">{{ nameError }}</p>
-              <div
-                v-if="nameSuggestions.length"
-                class="mt-2.5 flex flex-wrap items-center gap-2 text-jv-ink"
-              >
-                <span class="font-bold">Try:</span>
-                <button
-                  v-for="suggestion in nameSuggestions"
-                  :key="suggestion"
-                  type="button"
-                  class="rounded border-2 border-jv-ink bg-jv-white px-2.5 py-1 font-semibold text-jv-ink transition-colors hover:bg-jv-yellow-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-jv-ink"
-                  @click="
-                    playerName = suggestion;
+                  <StageAvatar :color="avatarColor" size="lg" />
+                </button>
+                <input
+                  id="username"
+                  ref="nameInput"
+                  v-model="playerName"
+                  type="text"
+                  name="username"
+                  maxlength="12"
+                  autocomplete="off"
+                  placeholder="Pick a name"
+                  :disabled="torn"
+                  class="w-full min-w-0 rounded-[10px] border-2 border-jv-ink bg-jv-white px-[.9em] py-[.75em] text-jv-ink placeholder:text-[#8c8c8c] focus-visible:outline-[3px] focus-visible:outline-offset-[3px] focus-visible:outline-jv-ink disabled:bg-jv-slate disabled:text-jv-muted"
+                  @input="
                     nameError = '';
                     nameSuggestions = [];
+                    playerNameEdited = true;
                   "
+                />
+                <StageButton
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  title="Surprise me"
+                  aria-label="Pick a random name for me"
+                  :disabled="torn"
+                  @click="surpriseName"
                 >
-                  {{ suggestion }}
-                </button>
+                  <StageIcon name="spark" />
+                </StageButton>
               </div>
+              <div v-if="nameError" role="alert" class="text-[.86rem]">
+                <p class="font-bold text-jv-accent-red">{{ nameError }}</p>
+                <div
+                  v-if="nameSuggestions.length"
+                  class="mt-2 flex flex-wrap items-center gap-2"
+                >
+                  <span class="font-bold">Try:</span>
+                  <button
+                    v-for="suggestion in nameSuggestions"
+                    :key="suggestion"
+                    type="button"
+                    data-stage-ui
+                    class="inline-flex cursor-pointer items-center whitespace-nowrap rounded-full border-[1.5px] border-jv-ink bg-jv-white px-[.75em] py-[.5em] text-[.74rem] font-semibold leading-none text-jv-ink hover:bg-jv-yellow"
+                    @click="
+                      cue('tick');
+                      useSuggestion(suggestion);
+                    "
+                  >
+                    {{ suggestion }}
+                  </button>
+                </div>
+              </div>
+              <!-- Consent for guests (only when the consent flow is enabled) -->
+              <ConsentCheckbox
+                v-if="showJoinNotice"
+                id="join-consent"
+                v-model="joinConsentTicked"
+                :config="consentConfig"
+                :text="consentConfig.join_text"
+                :default-text="DEFAULT_JOIN_TEXT"
+              />
+              <p class="text-[.82rem] text-jv-muted">
+                Your browser may ask for your location. If you allow it, we save
+                only your approximate location and city, to see where jovVix is
+                used. You can say no and still play.
+              </p>
+              <StageButton
+                type="submit"
+                variant="coral"
+                :disabled="
+                  authChecking || quickUserPending || torn || joinConsentMissing
+                "
+              >
+                <template v-if="authChecking">Loading…</template>
+                <template v-else-if="quickUserPending">Joining…</template>
+                <template v-else>
+                  Enter lobby
+                  <StageIcon name="arrow" />
+                </template>
+              </StageButton>
             </div>
-
-            <!-- Consent for guests (only when the consent flow is enabled) -->
-            <ConsentCheckbox
-              v-if="showJoinNotice"
-              id="join-consent"
-              v-model="joinConsentTicked"
-              :config="consentConfig"
-              :text="consentConfig.join_text"
-              :default-text="DEFAULT_JOIN_TEXT"
-            />
-
-            <p class="text-sm text-jv-ink/70">
-              Your browser may ask for your location. If you allow it, we save
-              only your approximate location and city, to see where jovVix is
-              used. You can say no and still play.
-            </p>
-
-            <!-- Submit -->
-            <NavigationLink
-              type="submit"
-              class="mt-1 w-full bg-jv-coral text-white py-2.5 sm:py-3 text-sm sm:text-base"
-              :disabled="authChecking || quickUserPending || joinConsentMissing"
-            >
-              <template v-if="authChecking">
-                <Loader2 class="size-[18px] animate-spin" :stroke-width="2.4" />
-                <span>Loading…</span>
-              </template>
-              <template v-else-if="quickUserPending">
-                <Loader2 class="size-[18px] animate-spin" :stroke-width="2.4" />
-                <span>Joining…</span>
-              </template>
-              <template v-else>
-                <span>Enter Lobby</span>
-                <ArrowRight class="size-[18px]" :stroke-width="2.4" />
-              </template>
-            </NavigationLink>
           </form>
+          <p
+            class="mt-[18px] rounded-[10px] bg-[rgba(253,251,247,.88)] px-3 py-2 text-center text-[.82rem] text-jv-muted transition-opacity duration-300"
+            :class="{ 'opacity-0': torn }"
+          >
+            No code?
+            <NuxtLink to="/quizzes" :class="link"
+              >Browse public quizzes</NuxtLink
+            >
+            <template v-if="!isUserLoggedIn">
+              · Want to save progress?
+              <NuxtLink to="/account/login" :class="link">Sign in</NuxtLink>
+            </template>
+          </p>
         </div>
       </div>
 
-      <!-- Below-card links -->
       <div
-        class="mt-6 flex flex-col gap-1.5 text-center font-body text-sm text-jv-ink/70"
+        class="stage-steps mt-[8vh] grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-[18px]"
       >
-        <p class="m-0">
-          Don't have a code?
-          <NuxtLink
-            to="/quizzes"
-            class="text-jv-coral underline underline-offset-4 decoration-2 font-semibold ml-1"
+        <div
+          v-for="step in steps"
+          :key="step.title"
+          data-stage-cover
+          class="flex flex-col items-start gap-2 rounded-[14px] border-[2.5px] border-jv-ink bg-jv-white p-5 shadow-brutal"
+        >
+          <h3
+            class="font-stage-display text-[1.05rem] font-semibold leading-[1.08] tracking-[-0.01em] text-jv-ink"
           >
-            Browse Public Games
-          </NuxtLink>
-        </p>
-        <p v-if="!isUserLoggedIn" class="m-0">
-          Want to save your progress?
-          <NuxtLink
-            to="/account/login"
-            class="text-jv-coral underline underline-offset-4 decoration-2 font-semibold ml-1"
-          >
-            Login Now
-          </NuxtLink>
-        </p>
+            {{ step.title }}
+          </h3>
+          <span class="text-jv-muted">{{ step.text }}</span>
+        </div>
       </div>
-
-      <!-- Terms and Privacy links (only when the consent flow is enabled) -->
-      <AppFooter class="mt-4" />
     </div>
   </main>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onBeforeUnmount, onMounted, watch } from "vue";
 import { useRouter } from "vue-router";
 import { usePush } from "notivue";
 import { useUsersStore } from "~~/store/users";
 import { useSessionStore } from "~~/store/session";
-import { getRandomAvatarName, getAvatarUrlByName } from "~~/composables/avatar";
-import {
-  Hash,
-  User,
-  Check,
-  RefreshCw,
-  ArrowRight,
-  Loader2,
-  Sparkle,
-  AlertCircle,
-  Home,
-  X,
-} from "lucide-vue-next";
-import NavigationLink from "@/components/common/NavigationLink.vue";
-import AppFooter from "@/components/common/AppFooter.vue";
+import { getRandomAvatarName } from "~~/composables/avatar";
+import { X } from "lucide-vue-next";
+import StageAvatar from "@/components/landing/stage/StageAvatar.vue";
+import StageButton from "@/components/landing/stage/StageButton.vue";
+import StageCodeInput from "@/components/landing/stage/StageCodeInput.vue";
+import StageEyebrow from "@/components/landing/stage/StageEyebrow.vue";
+import StageIcon from "@/components/landing/stage/StageIcon.vue";
 import ConsentCheckbox from "@/components/common/ConsentCheckbox.vue";
 import { requestQuizLocation } from "@/composables/quizLocation";
 import {
@@ -371,10 +267,36 @@ import {
   isConsentRequired,
   useConsentNote,
 } from "@/composables/apiError";
+import {
+  useStage,
+  useStageCover,
+  useStageScroll,
+} from "@/composables/useStage";
+import { playCodeChange, useStageSound } from "@/composables/useStageSound";
 
 definePageMeta({
-  layout: false,
+  // Shares the stage layout with the home page, so the 3D scene stays alive between them.
+  layout: "stage",
 });
+
+const fieldLabel =
+  "text-[.74rem] font-bold uppercase leading-[1.2] tracking-[.08em] text-jv-ink";
+const link =
+  "cursor-pointer font-semibold text-jv-coral underline underline-offset-[3px]";
+const steps = [
+  {
+    title: "Get the code",
+    text: "The host shares a 6-digit code and a QR on the big screen.",
+  },
+  {
+    title: "Pick a name",
+    text: "Choose an avatar. You appear in the lobby the moment you join.",
+  },
+  {
+    title: "Answer fast",
+    text: "Tap an option or press 1 to 4. Speed adds to your score.",
+  },
+];
 
 const route = useRoute();
 const { baseUrl } = useRuntimeConfig().public;
@@ -457,9 +379,10 @@ onMounted(() => {
     message: route.query.error,
   };
 });
-const code = ref(
-  String(codeparam.value).replace(/\s+/g, "").replace(/\D/g, "").slice(0, 6)
-);
+// A code carried over from the home page or a QR link. It types itself in on arrival,
+// one tile and one stone at a time (see onMounted below).
+const carriedCode = String(codeparam.value).replace(/\D/g, "").slice(0, 6);
+const code = ref("");
 const username = ref("");
 const firstname = ref("");
 const playerName = ref("");
@@ -473,7 +396,6 @@ const toast = usePush();
 const userError = ref(false);
 const quickUserPending = ref(false);
 const avatarName = ref("Sophia");
-const avatarUrl = computed(() => getAvatarUrlByName(avatarName.value));
 
 const consentConfig = ref({ enabled: false });
 const isRegisteredUser = ref(false);
@@ -488,25 +410,181 @@ const joinConsentMissing = computed(
 );
 
 onMounted(async () => {
-  avatarName.value = getRandomAvatarName();
   consentConfig.value = await loadConsentConfig();
 });
 
-const codeDisplay = computed({
-  get() {
-    const c = code.value || "";
-    return c.length > 3 ? c.slice(0, 3) + " " + c.slice(3) : c;
-  },
-  set(val) {
-    code.value = (val || "").replace(/\s+/g, "").replace(/\D/g, "").slice(0, 6);
-  },
-});
+// ---- the ticket and the 3D stage behind it ----
+const stage = useStage();
+useStageScroll(null, null, "join");
+// No music here: the page is quiet so that what you do is heard. Every sound answers a touch
+// of your own (a digit, the ticket tearing, your ball hopping to its seat), so it is on
+// until switched off in the nav.
+const { cue } = useStageSound({ defaultOn: true });
 
-const isCodeValid = computed(() => code.value.length === 6);
+const codeInput = ref(null);
+const nameInput = ref(null);
+const codeError = ref("");
+const codeBad = ref(false);
+const codeShaking = ref(false);
+const nameShaking = ref(false);
+const torn = ref(false);
+const timers = [];
+const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+
+// The player's ball on the stage takes the avatar colour and carries the name as a tag.
+const avatarColors = [
+  "#ff6b6b",
+  "#fde047",
+  "#cdecd8",
+  "#e4dff4",
+  "#f8a1a3",
+  "#43b581",
+  "#8a7bb8",
+  "#d97b4f",
+];
+const avatarIndex = ref(3);
+const avatarColor = computed(
+  () => avatarColors[avatarIndex.value % avatarColors.length]
+);
+const showMe = () => {
+  stage.meState = { color: avatarColor.value, name: playerName.value.trim() };
+  stage.me(stage.meState);
+};
 
 function rerollAvatar() {
+  avatarIndex.value += 1;
+  cue("avatar", { i: avatarIndex.value });
   avatarName.value = getRandomAvatarName();
+  showMe();
 }
+
+const randomNames = [
+  "Witty Otter",
+  "Rapid Panda",
+  "Quiz Wizard",
+  "Lucky Mango",
+  "Brainy Fox",
+  "Captain Chai",
+  "Sly Samosa",
+  "Turbo Tiger",
+  "Clever Koala",
+  "Speedy Dosa",
+  "Pixel Parrot",
+  "Mighty Mynah",
+];
+const useSuggestion = (name) => {
+  playerName.value = name;
+  playerNameEdited.value = true;
+  nameError.value = "";
+  nameSuggestions.value = [];
+};
+const surpriseName = () => {
+  cue("spark");
+  useSuggestion(randomNames[Math.floor(Math.random() * randomNames.length)]);
+};
+
+watch(playerName, showMe);
+// Each digit lights a stepping stone on the stage.
+watch(code, (value, before) => {
+  stage.code(value);
+  playCodeChange(cue, value, before);
+  if (value.length === 6 || !value.length) {
+    codeBad.value = false;
+    codeError.value = "";
+  }
+});
+
+// The stage keeps your ball and its name tag clear of the ticket: to its right on a wide
+// window, below it when the ticket is centred on a narrow one.
+const ticket = ref(null);
+// The crowd leaves empty any seat the ticket or the step cards would cut.
+const page = ref(null);
+useStageCover(page);
+const tellStageWhereTheTicketEnds = () => {
+  const box = ticket.value?.parentElement?.getBoundingClientRect();
+  const wide = window.innerWidth > 860;
+  stage.clearX = box && wide ? box.right : 0;
+  stage.clearY = box && !wide ? Math.max(0, box.bottom) : 0;
+};
+
+onMounted(() => {
+  tellStageWhereTheTicketEnds();
+  window.addEventListener("resize", tellStageWhereTheTicketEnds);
+  window.addEventListener("scroll", tellStageWhereTheTicketEnds, {
+    passive: true,
+  });
+  avatarName.value = getRandomAvatarName();
+  showMe();
+  stage.whenReady(() => {
+    stage.joinReset();
+    stage.code(code.value);
+    stage.me(stage.meState);
+  });
+  if (carriedCode) {
+    [...carriedCode].forEach((_, k) =>
+      later(
+        () => {
+          code.value = carriedCode.slice(0, k + 1);
+        },
+        500 + k * 130
+      )
+    );
+    later(() => nameInput.value?.focus(), 600 + carriedCode.length * 130);
+  }
+});
+
+onBeforeUnmount(() => {
+  timers.forEach(clearTimeout);
+  window.removeEventListener("resize", tellStageWhereTheTicketEnds);
+  window.removeEventListener("scroll", tellStageWhereTheTicketEnds);
+  stage.clearX = 0;
+  stage.clearY = 0;
+  stage.onSeated = null;
+  stage.code("");
+  stage.joinReset();
+});
+
+// An incomplete code shakes the tiles instead of leaving the page.
+const refuseCode = () => {
+  const left = 6 - code.value.length;
+  codeError.value = code.value.length
+    ? `${left} more digit${left === 1 ? "" : "s"} to go.`
+    : "Type the 6-digit code from the host's screen.";
+  codeBad.value = true;
+  codeShaking.value = true;
+  cue("nope");
+  codeInput.value?.focus();
+};
+// A name that will not do shakes its own row, with the same two knocks.
+const refuseName = (message) => {
+  nameError.value = message;
+  nameShaking.value = true;
+  cue("nope");
+  nameInput.value?.focus();
+};
+
+// Joined: tear the stub, stamp the ticket, send the ball to its seat, then hand over.
+const enterLobby = (path) => {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    return router.push(path);
+  }
+  torn.value = true;
+  stage.joinGo();
+  // In step with the styles below: the stub rips as it starts to fall, the stamp lands at
+  // the bottom of its swing. The stage plays the hops and the landing itself.
+  cue("tear", { delay: 0.1 });
+  cue("stamp", { delay: 0.9 });
+  // Hand over a moment after the ball has landed. A slow phone draws the hops slowly, so the
+  // stage says when; with no stage, or if it never does, the clock decides.
+  let gone = false;
+  const handOver = () => {
+    if (gone) return;
+    gone = true;
+    router.push(path);
+  };
+  stage.onSeated = () => later(handOver, 1150);
+  later(handOver, stage.on ? 7000 : 3300);
+};
 
 const join_quiz = async () => {
   playerName.value = playerName.value.trim();
@@ -519,18 +597,20 @@ const join_quiz = async () => {
     return;
   }
 
+  if (torn.value) return;
+
   if (!code.value || code.value.length !== 6) {
-    toast.error("Please enter a valid quiz code (6 characters)");
+    refuseCode();
     return;
   }
 
   if (!playerName.value) {
-    toast.error("Please enter your quiz name");
+    refuseName("Pick a quiz name to take your seat.");
     return;
   }
 
   if ([...playerName.value].length > 12) {
-    toast.error("Quiz name must be a maximum of 12 characters long");
+    refuseName("Quiz name must be a maximum of 12 characters long.");
     return;
   }
 
@@ -596,7 +676,8 @@ const join_quiz = async () => {
       target = await joinRoom();
     }
     quickUserPending.value = false;
-    return router.push(target);
+    // The ticket tears and the ball takes its seat before the page changes.
+    return enterLobby(target);
   } catch (error) {
     userError.value = error.message;
     quickUserPending.value = false;
@@ -607,7 +688,10 @@ const join_quiz = async () => {
       nameError.value =
         conflict.message || "This name is taken. Please choose another name.";
       nameSuggestions.value = conflict.suggestions || [];
+      nameShaking.value = true;
+      cue("nope");
     } else {
+      cue("nope");
       toast.error(
         error?.data?.data ||
           "Could not join the quiz. Please check your code and name."
@@ -665,3 +749,154 @@ const joinRoom = async () => {
   }
 })();
 </script>
+
+<style scoped>
+.stage-ticket {
+  filter: drop-shadow(5px 6px 0 var(--jv-ink));
+}
+
+/* The perforation between ticket and stub, with a punched notch at each end. */
+.stage-perf {
+  border-top: 2.5px dashed var(--jv-ink);
+}
+
+.stage-perf::before,
+.stage-perf::after {
+  content: "";
+  position: absolute;
+  top: -13px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--jv-canvas);
+  border: 2.5px solid var(--jv-ink);
+}
+
+.stage-perf::before {
+  left: -27px;
+  clip-path: inset(0 0 0 50%);
+}
+
+.stage-perf::after {
+  right: -27px;
+  clip-path: inset(0 50% 0 0);
+}
+
+.stage-stamp {
+  rotate: -11deg;
+}
+
+/* Numbered steps */
+.stage-steps {
+  counter-reset: step;
+}
+
+.stage-steps > div {
+  counter-increment: step;
+}
+
+.stage-steps > div::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  font:
+    800 1.2rem/1 "Unbounded",
+    "Arial Black",
+    sans-serif;
+  background: var(--jv-yellow);
+  border: 2px solid var(--jv-ink);
+  border-radius: 10px;
+  box-shadow: 2px 2px 0 0 var(--jv-ink);
+}
+
+.stage-shake {
+  animation: stage-shake 0.4s;
+}
+
+/* Torn: the stub falls away, the perforation fades, the ticket closes and is stamped. */
+.stage-torn .stage-stub {
+  animation: stage-tear 1.25s cubic-bezier(0.4, 0, 0.6, 1) forwards;
+}
+
+.stage-torn .stage-perf {
+  animation: stage-perf 0.5s 0.12s forwards;
+}
+
+.stage-torn .stage-ticket-main {
+  border-bottom: 2.5px solid var(--jv-ink);
+  border-radius: 16px;
+  transition: border-radius 0.3s 0.3s;
+}
+
+.stage-torn .stage-stamp {
+  animation: stage-stamp 0.42s 0.62s cubic-bezier(0.2, 1.6, 0.4, 1) forwards;
+}
+
+/* On a phone the ticket covers the stage, so once it is stamped it lifts away and the
+   seat-taking plays full screen. */
+@media (max-width: 860px) {
+  .stage-ticket.stage-torn {
+    animation: stage-ticket-away 0.55s 1.2s cubic-bezier(0.5, 0, 0.8, 0.4)
+      forwards;
+  }
+}
+
+@keyframes stage-shake {
+  25% {
+    translate: -6px 0;
+  }
+  50% {
+    translate: 6px 0;
+  }
+  75% {
+    translate: -3px 0;
+  }
+}
+
+@keyframes stage-tear {
+  0% {
+    transform: none;
+  }
+  18% {
+    transform: translateY(5px) rotate(1.2deg);
+  }
+  38% {
+    transform: translate(8px, 16px) rotate(6deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(260px, 150px) rotate(38deg) scale(0.5);
+    opacity: 0;
+  }
+}
+
+@keyframes stage-perf {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes stage-ticket-away {
+  to {
+    transform: translateY(-60px) rotate(-4deg) scale(0.86);
+    opacity: 0;
+  }
+}
+
+@keyframes stage-stamp {
+  0% {
+    opacity: 0;
+    scale: 2.6;
+  }
+  70% {
+    opacity: 1;
+    scale: 0.92;
+  }
+  100% {
+    opacity: 0.92;
+    scale: 1;
+  }
+}
+</style>

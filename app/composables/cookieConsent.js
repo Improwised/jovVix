@@ -2,7 +2,10 @@
 // The choice lives only in the jovvix_consent cookie, which the API sets.
 // Default is NO: an optional category is allowed only when the cookie exists,
 // has the current policy version and that category is true.
-import { FUNCTIONAL_STORAGE_KEYS } from "@/config/cookieNotice";
+import {
+  FUNCTIONAL_SESSION_KEY_PREFIXES,
+  FUNCTIONAL_STORAGE_KEYS,
+} from "@/config/cookieNotice";
 import { useUsersStore } from "~~/store/users";
 
 export const COOKIE_CONSENT_COOKIE = "jovvix_consent";
@@ -138,8 +141,26 @@ export const clearOptional = () => {
   if (!hasConsent("functional") && typeof localStorage !== "undefined") {
     FUNCTIONAL_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
   }
+  if (!hasConsent("functional")) {
+    clearSessionPreferences();
+  }
   if (!hasConsent("analytics")) {
     deleteAnalyticsCookies();
+  }
+};
+
+// clearSessionPreferences removes what the stage keeps for this tab (avatar colour,
+// "ceremony already watched"), see composables/stageMemory.js.
+export const clearSessionPreferences = () => {
+  try {
+    if (typeof sessionStorage === "undefined") return;
+    Object.keys(sessionStorage)
+      .filter((key) =>
+        FUNCTIONAL_SESSION_KEY_PREFIXES.some((prefix) => key.startsWith(prefix))
+      )
+      .forEach((key) => sessionStorage.removeItem(key));
+  } catch {
+    // Storage can be blocked by the browser; then nothing was saved either.
   }
 };
 

@@ -1,5 +1,8 @@
 <script setup lang="js">
-import { AlertTriangle, X } from "lucide-vue-next";
+/* The app's one "are you sure?" dialog, in the stage's own material: a solid white card with the
+   ink line and the hard shadow, the question in the display face, and the stage's buttons. The
+   answer that goes ahead is on the right; the way out is beside it, on Esc and on the backdrop. */
+import StageButton from "@/components/landing/stage/StageButton.vue";
 import { useDialogFocus } from "@/composables/useDialogFocus";
 
 const props = defineProps({
@@ -68,78 +71,50 @@ onUnmounted(() => {
         role="dialog"
         aria-modal="true"
         :aria-labelledby="'confirmModalLabel'"
+        aria-describedby="confirmModalText"
       >
         <button
           type="button"
           tabindex="-1"
-          class="absolute inset-0 cursor-default bg-jv-ink/60"
+          class="absolute inset-0 cursor-default bg-jv-ink/45"
           aria-label="Close"
           @click="handleClose(false)"
         ></button>
 
         <div
           ref="card"
-          class="jv-modal-card relative z-10 w-full max-w-[480px] -rotate-[0.4deg] jv-border-rough bg-jv-white p-5 shadow-brutal-lg sm:p-7"
+          class="jv-modal-card relative z-10 flex w-full max-w-[460px] flex-col gap-3 rounded-[16px] border-[2.5px] border-jv-ink bg-jv-white p-5 shadow-[0_6px_0_var(--jv-ink)] sm:p-6"
         >
-          <span
-            class="absolute left-1/2 top-[-12px] z-10 h-4 w-16 -translate-x-1/2 rotate-[1deg] bg-jv-coral"
-            aria-hidden="true"
-          ></span>
-
-          <button
-            type="button"
-            data-dialog-close
-            class="absolute right-3 top-3 grid size-9 place-items-center rounded-[8px] border-[2px] border-jv-ink bg-jv-white text-jv-ink shadow-brutal-sm transition-transform hover:rotate-[2deg] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none sm:right-4 sm:top-4"
-            aria-label="Close"
-            @click="handleClose(false)"
+          <h2
+            id="confirmModalLabel"
+            class="font-stage-display text-[1.15rem] font-bold leading-[1.2] tracking-[-0.01em] text-balance text-jv-ink sm:text-[1.3rem]"
           >
-            <X class="size-4" :stroke-width="2.6" />
-          </button>
-
-          <div class="flex items-start gap-3 pr-10 sm:gap-4 sm:pr-12">
-            <span
-              class="grid size-11 shrink-0 -rotate-[3deg] place-items-center rounded-[8px] border-[2px] border-jv-ink bg-jv-yellow text-jv-ink shadow-brutal-sm sm:size-12"
-              aria-hidden="true"
-            >
-              <AlertTriangle class="size-5 sm:size-6" :stroke-width="2.4" />
-            </span>
-            <div class="min-w-0 flex-1">
-              <h2
-                id="confirmModalLabel"
-                class="font-headings text-[22px] leading-tight text-jv-ink sm:text-[28px]"
-              >
-                {{ props.modalTitle }}
-              </h2>
-              <p
-                class="mt-2 font-body text-[14px] font-bold text-jv-muted sm:text-[15px]"
-              >
-                {{ props.modalMessage }}
-              </p>
-            </div>
-          </div>
+            {{ props.modalTitle }}
+          </h2>
+          <p
+            id="confirmModalText"
+            class="font-stage text-[.95rem] leading-[1.5] text-jv-muted"
+          >
+            {{ props.modalMessage }}
+          </p>
 
           <div
-            class="mt-5 border-t-[2px] border-dashed border-jv-ink/25 sm:mt-6"
-            aria-hidden="true"
-          ></div>
-
-          <div
-            class="mt-4 flex flex-col-reverse items-stretch justify-end gap-3 sm:mt-5 sm:flex-row sm:items-center"
+            class="mt-2 flex flex-col-reverse items-stretch gap-3 sm:flex-row sm:justify-end"
           >
-            <button
+            <StageButton
+              variant="ghost"
               type="button"
-              class="inline-flex h-10 items-center justify-center rounded-full border-[2px] border-jv-ink bg-jv-white px-5 font-body text-[14px] font-black text-jv-ink shadow-brutal-sm transition-transform hover:-rotate-[1deg] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none sm:h-11 sm:px-6 sm:text-[15px]"
               @click="handleClose(false)"
             >
               {{ props.modelNegativeMessage }}
-            </button>
-            <button
+            </StageButton>
+            <StageButton
+              variant="coral"
               type="button"
-              class="inline-flex h-10 items-center justify-center rounded-full border-[2px] border-jv-ink bg-jv-coral px-5 font-body text-[14px] font-black text-white shadow-brutal-sm transition-transform hover:rotate-[1deg] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none sm:h-11 sm:px-6 sm:text-[15px]"
               @click="handleClose(true)"
             >
               {{ props.modelPositiveMessage }}
-            </button>
+            </StageButton>
           </div>
         </div>
       </div>
@@ -150,13 +125,13 @@ onUnmounted(() => {
 <style scoped>
 .jv-modal-enter-active,
 .jv-modal-leave-active {
-  transition: opacity 0.2s ease;
+  transition: opacity 0.18s ease;
 }
 .jv-modal-enter-active .jv-modal-card,
 .jv-modal-leave-active .jv-modal-card {
   transition:
-    transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1),
-    opacity 0.2s ease;
+    transform 0.22s cubic-bezier(0.2, 1.3, 0.4, 1),
+    opacity 0.18s ease;
 }
 .jv-modal-enter-from,
 .jv-modal-leave-to {
@@ -165,6 +140,16 @@ onUnmounted(() => {
 .jv-modal-enter-from .jv-modal-card,
 .jv-modal-leave-to .jv-modal-card {
   opacity: 0;
-  transform: scale(0.92) rotate(-2deg);
+  transform: translateY(14px) scale(0.97);
+}
+@media (prefers-reduced-motion: reduce) {
+  .jv-modal-enter-active .jv-modal-card,
+  .jv-modal-leave-active .jv-modal-card {
+    transition: opacity 0.18s ease;
+  }
+  .jv-modal-enter-from .jv-modal-card,
+  .jv-modal-leave-to .jv-modal-card {
+    transform: none;
+  }
 }
 </style>

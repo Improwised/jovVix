@@ -92,6 +92,10 @@ export default class QuizHandler {
     const message = this.destructureMessage(event);
     if (message.event == "pong") {
       console.log("pong received");
+    } else if (message.event == constants.Participants) {
+      // The lobby roster is extra information: it must not change which screen
+      // or event the handler thinks it is on.
+      this.componentHandler(message);
     } else if (
       this.currentEvent == constants.GetQuestion &&
       message.event == constants.AdminDisconnected

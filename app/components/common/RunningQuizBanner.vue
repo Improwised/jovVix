@@ -206,80 +206,20 @@
     </Transition>
   </Teleport>
 
-  <!-- Confirm dialog -->
-  <Teleport to="body">
-    <Transition name="overlay">
-      <div
-        v-if="confirmOpen"
-        class="fixed inset-0 z-[100] grid place-items-center bg-jv-ink/40 px-4"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="stop-quiz-title"
-        @click.self="closeConfirm"
-      >
-        <div
-          ref="confirmPanel"
-          class="w-full max-w-md jv-border-uneven bg-jv-white p-6 shadow-brutal"
-        >
-          <h3
-            id="stop-quiz-title"
-            class="font-headings text-xl text-jv-ink mb-2"
-          >
-            {{
-              isBetweenQuizzes(pendingStop)
-                ? "End this room?"
-                : "Stop the running quiz?"
-            }}
-          </h3>
-          <p class="text-sm text-jv-ink/75 mb-5">
-            <template v-if="isBetweenQuizzes(pendingStop)">
-              This will end the room for everyone. Its join code will stop
-              working. Completed quiz results will remain available.
-            </template>
-            <template v-else-if="pendingStop?.title">
-              This will terminate
-              <span class="font-semibold">{{ pendingStop.title }}</span> for all
-              connected players. This cannot be undone.
-            </template>
-            <template v-else>
-              This will terminate the session for all connected players. This
-              cannot be undone.
-            </template>
-          </p>
-          <div class="flex justify-end gap-3">
-            <button
-              type="button"
-              class="inline-flex items-center jv-border-even bg-jv-white px-4 py-2 text-sm font-headings text-jv-ink shadow-brutal-sm transition-transform active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
-              :disabled="stopping"
-              @click="closeConfirm"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              class="inline-flex items-center gap-1.5 jv-border-even bg-jv-coral px-4 py-2 text-sm font-headings text-white shadow-brutal-sm transition-transform active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-60 disabled:cursor-not-allowed"
-              :disabled="stopping"
-              @click="confirmStop"
-            >
-              <component
-                :is="isBetweenQuizzes(pendingStop) ? Flag : Ban"
-                v-if="!stopping"
-                class="size-4"
-                :stroke-width="2.4"
-              />
-              <span>{{
-                stopping
-                  ? "Please wait..."
-                  : isBetweenQuizzes(pendingStop)
-                    ? "End room"
-                    : "Stop quiz"
-              }}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </Transition>
-  </Teleport>
+  <!-- Confirm: the app's one confirm dialog -->
+  <UtilsConfirmModal
+    v-if="confirmOpen"
+    :modal-title="
+      isBetweenQuizzes(pendingStop)
+        ? 'End this room?'
+        : 'Stop the running quiz?'
+    "
+    :modal-message="confirmMessage"
+    :model-positive-message="
+      isBetweenQuizzes(pendingStop) ? 'End room' : 'Stop quiz'
+    "
+    @confirm-message="(yes) => (yes ? confirmStop() : closeConfirm())"
+  />
 </template>
 
 <script setup>
@@ -295,7 +235,6 @@ import {
 import { usePush } from "notivue";
 import { useSessionStore } from "~~/store/session";
 import { useUsersStore } from "~~/store/users";
-import { useDialogFocus } from "@/composables/useDialogFocus";
 
 const POLL_INTERVAL_MS = 60000;
 
@@ -327,8 +266,6 @@ const route = useRoute();
 const mounted = ref(false);
 const expanded = ref(false);
 const confirmOpen = ref(false);
-const confirmPanel = ref(null);
-useDialogFocus(confirmPanel, confirmOpen);
 const stopping = ref(false);
 const resumingId = ref(null);
 const pendingStop = ref(null);
@@ -337,12 +274,24 @@ const isBetweenQuizzes = (item) =>
   Boolean(item?.room_id && item.is_active === false);
 
 const sessions = computed(() => sessionStore.activeSessions);
+// Pages that already carry the room's own controls. On the stage's full-screen pages (the live
+// game and both results pages) a floating card would sit on top of the page's buttons, and
+// "Return to room" and "End room" are in the results bar there.
 const onArrangePage = computed(
   () =>
     route.path.startsWith("/admin/arrange/") ||
     route.path.startsWith("/room/") ||
-    route.path === "/admin/scoreboard"
+    route.path === "/admin/scoreboard" ||
+    route.meta.stageImmersive === true
 );
+const confirmMessage = computed(() => {
+  const target = pendingStop.value;
+  if (isBetweenQuizzes(target))
+    return "This will end the room for everyone. Its join code will stop working. Completed quiz results will remain available.";
+  return target?.title
+    ? `This will terminate ${target.title} for all connected players. This cannot be undone.`
+    : "This will terminate the session for all connected players. This cannot be undone.";
+});
 
 const visible = computed(
   () =>
@@ -417,9 +366,9 @@ watch(sessions, (list) => {
 });
 
 const onKeydown = (event) => {
-  if (event.key !== "Escape") return;
-  if (confirmOpen.value) closeConfirm();
-  else expanded.value = false;
+  // The confirm dialog closes itself on Escape.
+  if (event.key !== "Escape" || confirmOpen.value) return;
+  expanded.value = false;
 };
 
 const resumeQuiz = async (target) => {
@@ -458,6 +407,7 @@ const closeConfirm = () => {
 
 const confirmStop = async () => {
   const target = pendingStop.value;
+  confirmOpen.value = false;
   if (!target?.id || stopping.value) return;
   stopping.value = true;
   try {
@@ -511,14 +461,10 @@ const confirmStop = async () => {
   opacity: 0;
 }
 
-.overlay-enter-active,
-.overlay-leave-active,
 .scrim-enter-active,
 .scrim-leave-active {
   transition: opacity 0.15s ease;
 }
-.overlay-enter-from,
-.overlay-leave-to,
 .scrim-enter-from,
 .scrim-leave-to {
   opacity: 0;
