@@ -10,6 +10,7 @@ import { useSystemEnv } from "~/composables/envs.js";
 import { useSessionStore } from "~~/store/session";
 import { joinRecoveryQuery } from "~~/composables/join_recovery";
 import { redirectIfConsentMissing } from "@/composables/consentConnection";
+import { saveQuizLocation } from "@/composables/quizLocation";
 
 // define nuxt configs
 const route = useRoute();
@@ -151,6 +152,8 @@ const resolvePlaySession = async () => {
   if (!resolved.userPlayedQuiz || !resolved.sessionId || !resolved.username) {
     return false;
   }
+
+  void saveQuizLocation(code, resolved.userPlayedQuiz, apiUrl);
 
   play.value = resolved;
   setPlaySession(resolved);

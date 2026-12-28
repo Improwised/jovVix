@@ -414,6 +414,7 @@ func setupUserPlayedQuizeController(v1 fiber.Router, goqu *goqu.Database, logger
 	userRouter := v1.Group("/user_played_quizes")
 	userRouter.Get("/", middlewares.KratosAuthenticated, userPlayedQuizeController.ListUserPlayedQuizes)
 	userRouter.Get(fmt.Sprintf("/:%s", constants.UserPlayedQuizId), middlewares.VerifyResultsAvailable, userPlayedQuizeController.ListUserPlayedQuizesWithQuestionById)
+	userRouter.Post("/:participant_id/location", middlewares.Authenticated, userPlayedQuizeController.SaveParticipantLocation)
 	userRouter.Post(fmt.Sprintf("/:%s", constants.QuizSessionInvitationCode), middlewares.Authenticated, userPlayedQuizeController.PlayedQuizValidation)
 	return nil
 }
