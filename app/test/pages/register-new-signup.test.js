@@ -15,11 +15,28 @@ vi.mock("@/composables/consent", async (importOriginal) => ({
   loadConsentConfig: vi.fn(async () => ({ enabled: false, loaded: true })),
 }));
 
+let posts;
+// Submits the form and waits until the page has either posted it or refused to.
+const submit = async (page) => {
+  page.vm.onSubmit({ target: page.get("form").element });
+  await flushPromises();
+  await flushPromises();
+};
+
 const mountPage = async () => {
-  // The page asks Kratos for a registration flow on load; answer with nothing.
+  // The page asks Kratos for a registration flow on load and posts the form to it. The post is
+  // never answered: these tests are about what happens before that.
+  posts = vi.fn(() => new Promise(() => {}));
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => new Response("{}", { status: 503 }))
+    vi.fn(async (input, init) => {
+      const method = (init?.method || input?.method || "GET").toUpperCase();
+      if (method === "POST") return posts();
+      return Response.json({
+        id: "flow",
+        ui: { action: "http://kratos.test/registration", nodes: [] },
+      });
+    })
   );
   const Parent = defineComponent({
     render: () => h(Suspense, null, { default: () => h(RegisterPage) }),
@@ -27,6 +44,7 @@ const mountPage = async () => {
   const wrapper = mount(Parent, {
     global: { stubs: { NuxtLink: true, NuxtImg: true } },
   });
+  await flushPromises();
   await flushPromises();
   return wrapper.findComponent(RegisterPage);
 };
@@ -36,18 +54,16 @@ describe("register page: new sign-up flag", () => {
 
   it("marks the tab when the form is submitted", async () => {
     const page = await mountPage();
-    const submit = vi.fn();
-    page.vm.onSubmit({ target: { submit } });
-    expect(submit).toHaveBeenCalled();
+    await submit(page);
+    await vi.waitFor(() => expect(posts).toHaveBeenCalled());
     expect(takeNewSignup()).toBe(true);
   });
 
   it("does not mark the tab when the form has errors", async () => {
     const page = await mountPage();
     page.vm.password = "short";
-    const submit = vi.fn();
-    page.vm.onSubmit({ target: { submit } });
-    expect(submit).not.toHaveBeenCalled();
+    await submit(page);
+    expect(posts).not.toHaveBeenCalled();
     expect(takeNewSignup()).toBe(false);
   });
 
@@ -57,16 +73,15 @@ describe("register page: new sign-up flag", () => {
   ])("accepts 32 %s and rejects 33", async (_label, character) => {
     const page = await mountPage();
     const firstname = page.get("#firstname");
-    const submit = vi.fn();
     await firstname.setValue(character.repeat(32));
-    page.vm.onSubmit({ target: { submit } });
-    expect(submit).toHaveBeenCalledOnce();
+    await submit(page);
+    await vi.waitFor(() => expect(posts).toHaveBeenCalledOnce());
     expect(firstname.attributes("aria-invalid")).toBe("false");
     expect(takeNewSignup()).toBe(true);
 
     await firstname.setValue(character.repeat(33));
-    page.vm.onSubmit({ target: { submit } });
-    expect(submit).toHaveBeenCalledOnce();
+    await submit(page);
+    expect(posts).toHaveBeenCalledOnce();
     expect(firstname.attributes("aria-invalid")).toBe("true");
     expect(page.get("#firstname-error").text()).toBe(
       "First name must be 32 characters or fewer"
@@ -76,10 +91,9 @@ describe("register page: new sign-up flag", () => {
 
   it("counts trailing spaces in the value submitted to Kratos", async () => {
     const page = await mountPage();
-    const submit = vi.fn();
     await page.get("#firstname").setValue("a".repeat(32) + " ");
-    page.vm.onSubmit({ target: { submit } });
-    expect(submit).not.toHaveBeenCalled();
+    await submit(page);
+    expect(posts).not.toHaveBeenCalled();
   });
 
   it("clears a flag left by a sign-up that Kratos refused", async () => {

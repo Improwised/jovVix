@@ -57,7 +57,8 @@
         </NuxtLink>
       </nav>
 
-      <div class="ml-auto flex items-center gap-2">
+      <!-- as high as the account button, so the bar keeps its height when somebody signs in -->
+      <div class="ml-auto flex items-center gap-2 min-[1000px]:min-h-10">
         <!-- The switch for the pages that have sound. -->
         <button
           v-if="hasSound"
@@ -93,7 +94,7 @@
         <div
           v-if="isSignedIn"
           ref="account"
-          class="relative max-[999px]:hidden"
+          class="stage-nav-account relative max-[999px]:hidden"
         >
           <button
             type="button"
@@ -542,6 +543,16 @@ onBeforeUnmount(() => {
   border-color: var(--jv-ink);
   background: var(--jv-yellow);
   box-shadow: 0 3px 0 var(--jv-ink);
+}
+
+.stage-nav-account {
+  animation: stage-nav-account 0.3s;
+}
+
+@keyframes stage-nav-account {
+  from {
+    opacity: 0;
+  }
 }
 
 /* The account menu grows from the button that opened it. */

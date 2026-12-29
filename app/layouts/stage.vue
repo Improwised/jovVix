@@ -53,6 +53,9 @@ const stageFailed = () => {
   noGl.value = true;
   ui.value.noGl = true;
 };
+// The 3D is fetched while the page is still waking up, so the stage is there sooner after a load.
+if (import.meta.client)
+  Promise.all([import("three"), import("@/lib/stage/scene")]).catch(() => {});
 const route = useRoute();
 // The lobby and the game run without the top nav.
 const immersive = computed(() => route.meta.stageImmersive === true);

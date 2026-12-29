@@ -28,6 +28,7 @@ const HOOKS = [
   "spot",
   "hop",
   "chart",
+  "wall",
 ];
 
 const createBridge = () => {

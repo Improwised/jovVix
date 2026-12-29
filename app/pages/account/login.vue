@@ -1,182 +1,92 @@
 <template>
-  <div class="relative w-full max-w-[420px] mx-auto z-10">
-    <!-- Card with subtle tilt -->
-    <div class="relative rotate-1">
-      <!-- Decorative "clip" tab on top of the card -->
-      <span
-        class="absolute left-1/2 -top-[8px] z-20 h-3 w-12 -translate-x-1/2 jv-card border-2 border-jv-ink bg-jv-slate shadow-brutal-sm"
-        aria-hidden="true"
-      ></span>
-
-      <div
-        class="bg-jv-white border-2 border-jv-ink shadow-brutal-lg jv-card px-6 sm:px-8 py-7 sm:py-9"
+  <AccountWall
+    title="Sign In"
+    note="Welcome to Jovvix"
+    :alert="errors.password"
+    :known="known"
+    :tall="436"
+    :say="wall.say"
+    :rows="wall.rows"
+  >
+    <form
+      method="POST"
+      :action="loginURLWithFlowQuery"
+      @submit.prevent="onSubmit"
+    >
+      <AccountField
+        id="email"
+        v-model="email"
+        label="Email Address"
+        type="email"
+        name="identifier"
+        :icon="Mail"
+        :readonly="isIdentityLocked"
+        autocomplete="username"
+        placeholder="you@example.com"
+        required
+      />
+      <AccountField
+        id="password"
+        v-model="password"
+        label="Password"
+        name="password"
+        secret
+        :icon="Lock"
+        :wrong="!!errors.password"
+        :tries="tries"
+        autocomplete="current-password"
+        placeholder="••••••••"
+        required
       >
-        <!-- Heading -->
-        <header class="flex flex-col items-center gap-1.5 mb-6">
-          <div class="relative inline-block">
-            <h1
-              class="font-headings text-jv-ink text-[32px] sm:text-[38px] leading-none m-0"
-            >
-              Sign In
-            </h1>
-            <!-- Hand-drawn underline doodle -->
-            <svg
-              class="absolute -bottom-2 left-1/2 -translate-x-1/2 text-jv-mint"
-              width="120"
-              height="14"
-              viewBox="0 0 120 14"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              aria-hidden="true"
-            >
-              <path
-                d="M3 9 Q 20 1, 40 7 T 78 6 T 117 4"
-                stroke="currentColor"
-                stroke-width="2.5"
-                stroke-linecap="round"
-                fill="none"
-              />
-            </svg>
-          </div>
-          <p class="font-body text-jv-ink/70 text-sm sm:text-base m-0 mt-1">
-            Welcome to Jovvix
-          </p>
-        </header>
-
-        <!-- Form -->
-        <form
-          method="POST"
-          :action="loginURLWithFlowQuery"
-          class="flex flex-col gap-3.5"
-        >
-          <!-- Email -->
-          <div class="flex flex-col gap-1.5">
-            <label
-              for="email"
-              class="font-body text-jv-ink text-xs sm:text-[13px] font-bold tracking-wide uppercase px-0.5"
-            >
-              Email Address
-            </label>
-            <div
-              class="jv-focus-within flex items-center gap-2.5 bg-jv-white border-2 border-jv-ink jv-card shadow-brutal-sm focus-within:translate-x-[1px] focus-within:translate-y-[1px] focus-within:shadow-none transition-all px-3 py-2.5"
-            >
-              <Mail
-                class="size-[18px] text-jv-ink/70 shrink-0"
-                :stroke-width="2.2"
-              />
-              <input
-                id="email"
-                v-model="email"
-                type="email"
-                name="identifier"
-                class="flex-1 min-w-0 bg-transparent border-0 outline-none font-body text-jv-ink placeholder:text-jv-ink/40 text-sm sm:text-base"
-                :readonly="isIdentityLocked"
-                :class="{
-                  'cursor-not-allowed bg-jv-slate/40': isIdentityLocked,
-                }"
-                placeholder="you@example.com"
-                required
-              />
-            </div>
-          </div>
-
-          <!-- Password -->
-          <div class="flex flex-col gap-1.5">
-            <div class="flex items-end justify-between px-0.5">
-              <label
-                for="password"
-                class="font-body text-jv-ink text-xs sm:text-[13px] font-bold tracking-wide uppercase"
-              >
-                Password
-              </label>
-            </div>
-            <div
-              class="jv-focus-within flex items-center gap-2.5 bg-jv-white border-2 border-jv-ink jv-card shadow-brutal-sm focus-within:translate-x-[1px] focus-within:translate-y-[1px] focus-within:shadow-none transition-all px-3 py-2.5"
-            >
-              <Lock
-                class="size-[18px] text-jv-ink/70 shrink-0"
-                :stroke-width="2.2"
-              />
-              <input
-                id="password"
-                :type="showPassword ? 'text' : 'password'"
-                name="password"
-                class="flex-1 min-w-0 bg-transparent border-0 outline-none font-body text-jv-ink placeholder:text-jv-ink/40 text-sm sm:text-base"
-                placeholder="••••••••"
-                required
-              />
-              <button
-                type="button"
-                class="grid place-items-center size-6 text-jv-ink/70 hover:text-jv-ink transition-colors"
-                :aria-label="showPassword ? 'Hide password' : 'Show password'"
-                @click="showPassword = !showPassword"
-              >
-                <EyeOff
-                  v-if="showPassword"
-                  class="size-[18px]"
-                  :stroke-width="2.2"
-                />
-                <Eye v-else class="size-[18px]" :stroke-width="2.2" />
-              </button>
-            </div>
-            <NuxtLink
-              to="/account/forgot-password"
-              class="font-body text-jv-ink/60 hover:text-jv-coral text-xs sm:text-[13px] no-underline transition-colors self-end"
-            >
-              Forgot Password?
-            </NuxtLink>
-            <p
-              v-if="errors.password"
-              class="font-body text-jv-accent-red text-xs px-0.5 m-0"
-            >
-              {{ errors.password }}
-            </p>
-          </div>
-
-          <input type="hidden" name="csrf_token" :value="csrfToken" />
-          <input type="hidden" name="method" value="password" />
-
-          <!-- Submit button -->
-          <NavigationLink
-            type="submit"
-            class="mt-1 w-full bg-jv-coral text-white py-2.5 sm:py-3 text-sm sm:text-base"
-            :disabled="!csrfToken || !loginURLWithFlowQuery"
+        <p class="ac-aside">
+          <NuxtLink to="/account/forgot-password" class="ac-link"
+            >Forgot Password?</NuxtLink
           >
-            <template v-if="!csrfToken || !loginURLWithFlowQuery">
-              <Loader2 class="size-[18px] animate-spin" :stroke-width="2.4" />
-              <span>Loading…</span>
-            </template>
-            <template v-else>
-              <span>Sign In</span>
-              <ArrowRight class="size-[18px]" :stroke-width="2.4" />
-            </template>
-          </NavigationLink>
-        </form>
-
-        <!-- Footer link -->
-        <p class="text-center mt-6 font-body text-jv-ink/70 text-sm m-0">
-          Don't have an account?
-          <NuxtLink
-            :to="createAccountLink"
-            class="text-jv-coral underline underline-offset-4 decoration-2 hover:decoration-jv-coral font-semibold ml-1"
-          >
-            Create an account
-          </NuxtLink>
         </p>
-      </div>
-    </div>
-  </div>
+      </AccountField>
+
+      <input type="hidden" name="csrf_token" :value="csrfToken" />
+      <input type="hidden" name="method" value="password" />
+
+      <StageButton
+        type="submit"
+        class="ac-go"
+        :class="{ waking: !awake }"
+        :disabled="!awake"
+      >
+        <span>Sign In</span>
+        <ArrowRight :stroke-width="2.4" />
+      </StageButton>
+    </form>
+    <p class="ac-foot">
+      Don't have an account?
+      <NuxtLink :to="createAccountLink" class="ac-link"
+        >Create an account</NuxtLink
+      >
+    </p>
+  </AccountWall>
 </template>
 
 <script setup>
-import { ref } from "vue";
-import { Mail, Lock, Eye, EyeOff, ArrowRight, Loader2 } from "lucide-vue-next";
+import { computed, nextTick, ref } from "vue";
+import { Mail, Lock, ArrowRight } from "lucide-vue-next";
 import { usePush } from "notivue";
 import { useUsersStore } from "~~/store/users";
-import NavigationLink from "@/components/common/NavigationLink.vue";
+import AccountWall from "@/components/account/Wall.vue";
+import AccountField from "@/components/account/Field.vue";
+import {
+  goIn,
+  REFUSED,
+  sendForm,
+  useAwake,
+  useFlowVerdict,
+  WELCOMED,
+} from "@/composables/account_flow";
+import StageButton from "@/components/landing/stage/StageButton.vue";
 
 definePageMeta({
-  layout: "auth",
+  layout: "stage",
+  hideFooter: true,
 });
 
 const seoCanonical = new URL(useRoute().path, useRuntimeConfig().public.baseUrl)
@@ -204,9 +114,14 @@ const toast = usePush();
 const csrfToken = ref();
 const loginURLWithFlowQuery = ref("");
 const urls = useRuntimeConfig().public;
-const email = ref();
+const email = ref("");
+const password = ref("");
 const isIdentityLocked = ref(false);
-const showPassword = ref(false);
+const unverified = ref(false);
+const signedIn = ref(false);
+const tries = ref(0);
+const awake = useAwake();
+let sending = false;
 const returnTo = ref(route.query.returnTo || "");
 const createAccountLink = computed(() =>
   returnTo.value
@@ -219,8 +134,92 @@ const errors = ref({
   code: "",
 });
 const kratosUrl = urls.kratosUrl;
+const NOT_VERIFIED = 4000010;
+const BAD_CREDENTIALS =
+  "The provided credentials are invalid, check for spelling mistakes in your password or email";
+const { known, looked } = useFlowVerdict("login", (ids) => {
+  if (ids[0] === NOT_VERIFIED) unverified.value = true;
+  else if (ids.length) errors.value.password = BAD_CREDENTIALS;
+});
 
-(async () => {
+/* What the letter wall behind the form says. */
+const wall = computed(() => {
+  if (signedIn.value)
+    return {
+      ...WELCOMED,
+      rows: [WELCOMED.rows[0], { text: "in", fill: "sun" }],
+    };
+  if (errors.value.password) return REFUSED;
+  if (unverified.value)
+    return {
+      say: "unverified",
+      rows: [
+        { text: "Check", fill: "" },
+        { text: "email", fill: "sun" },
+      ],
+    };
+  return {
+    say: "login",
+    rows: [
+      { text: "Welcome", fill: "" },
+      { text: "back", fill: "sun" },
+    ],
+  };
+});
+
+function readRefusal(messages) {
+  if (messages?.[0]?.type !== "error") return;
+  // error indicating unverified email
+  if (messages[0].id === NOT_VERIFIED) {
+    errors.value.password = "";
+    unverified.value = true;
+    toast.info("Please verify your email before logging in.");
+    return;
+  }
+  errors.value.password = BAD_CREDENTIALS;
+}
+
+async function onSubmit(event) {
+  if (sending || signedIn.value) return;
+  sending = true;
+  try {
+    // Pressed before Kratos has given the form its flow: it is sent as soon as that is there.
+    await flowReady;
+    if (!loginURLWithFlowQuery.value) await setFlowIDAndCSRFToken();
+    await nextTick();
+    const { ok, leaving, data } = await sendForm(
+      event.target,
+      loginURLWithFlowQuery.value
+    );
+    if (leaving) return;
+    if (ok) {
+      errors.value.password = "";
+      signedIn.value = true;
+      await goIn(returnTo.value);
+      return;
+    }
+    if (data?.ui) {
+      takeFlow(data);
+      readRefusal(
+        data.ui.messages || data.ui.nodes?.flatMap((n) => n.messages || [])
+      );
+      tries.value += 1;
+      document.getElementById("password")?.select();
+      return;
+    }
+    // The flow is too old, or already used: take a new one, and the form can be sent again.
+    await setFlowIDAndCSRFToken();
+    toast.warning("That took too long. Please sign in again.");
+  } catch (error) {
+    console.error(error);
+    signedIn.value = false;
+    toast.error("Something went wrong. Please try again.");
+  } finally {
+    sending = false;
+  }
+}
+
+const flowReady = (async () => {
   if (import.meta.client) {
     const user = getUserData();
     const isReauth = !!route.query.returnTo;
@@ -251,30 +250,29 @@ const kratosUrl = urls.kratosUrl;
             if (!returnTo.value) {
               returnTo.value = returnToPathFromUrl(response?._data?.return_to);
             }
-            const messages = response?._data?.ui?.messages;
-            if (messages && messages[0]?.type === "error") {
-              // error indicating unverified email
-              if (messages[0]?.id === 4000010) {
-                toast.info("Please verify your email before logging in.");
-                return;
-              }
-              errors.value.password =
-                "The provided credentials are invalid, check for spelling mistakes in your password or email";
-            }
+            readRefusal(response?._data?.ui?.messages);
           },
         });
+        looked();
         await setFlowIDAndCSRFToken();
       } catch (error) {
         console.error(error);
+        looked();
         await setFlowIDAndCSRFToken();
       }
     } else {
       await setFlowIDAndCSRFToken();
     }
-  } else {
-    await setFlowIDAndCSRFToken();
   }
+  // Not on the server: a flow belongs to the browser that asked for it.
 })();
+
+function takeFlow(flow) {
+  csrfToken.value = flow?.ui?.nodes.find(
+    (node) => node.attributes.name === "csrf_token"
+  )?.attributes?.value;
+  loginURLWithFlowQuery.value = flow?.ui?.action;
+}
 
 async function setFlowIDAndCSRFToken() {
   try {
@@ -310,10 +308,7 @@ async function setFlowIDAndCSRFToken() {
       : `?flow=${kratosResponse?.id}`;
 
     router.replace(queryParams);
-    csrfToken.value = kratosResponse?.ui?.nodes.find(
-      (node) => node.attributes.name === "csrf_token"
-    )?.attributes?.value;
-    loginURLWithFlowQuery.value = kratosResponse?.ui?.action;
+    takeFlow(kratosResponse);
 
     const identifierNode = kratosResponse?.ui?.nodes.find(
       (node) => node.attributes.name === "identifier"

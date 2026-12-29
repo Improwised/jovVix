@@ -2,6 +2,7 @@
    Ported from the design prototype as a plain module. It deliberately stays outside Vue's
    reactivity: the UI talks to it through the plain `stage` object (see composables/useStage.js). */
 import { createChart } from "./chart";
+import { createWall } from "./wall";
 
 export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
   const noop = () => {};
@@ -4156,14 +4157,6 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
       P(8.2, 6.2, 13.2, 0.4, 0.9, -0.8, -5.3, 0, 2.6),
       P(4.4, 3.3, 0.6, 0.67, 1.0, -6.26, -1.3, 0, 1.0),
     ] /* a: the stage with your path; b: follows your ball to its seat */,
-    login: [
-      P(-4, 3.6, -23.5, 0, 2.6, -34, -3.4, 0, 2.2),
-      P(-2.5, 3.5, -30.2, 0, 3.2, -34, -1.2, 0, 1),
-    ],
-    register: [
-      P(4, 4.4, -23.5, 0, 2.6, -34, -3.4, 0, 2.2),
-      P(2.5, 3.5, -30.2, 0, 3.2, -34, -1.2, 0, 1),
-    ],
     lobby: [P(0, 7, 14, 0, 1.2, -4, 0, 0, 0), P(0, 11, 16, 0, 1, -4)],
     /* the player's lobby: low and close in front of the rows, so the front row, where players
        sit down first, is the largest thing on the floor. (The host's own lobby is `host`.) */
@@ -4831,6 +4824,17 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
     inkMat,
   });
   S.chart = chart.ask;
+  const wall = createWall({ T, scene, cam, C, INK, DISP, RM, clamp });
+  S.wall = wall.ask;
+  let opening = true,
+    wasWall = false,
+    /* the way to the letter wall and back: { t, p, o, k }, where it started and how far it is */
+    trip = null,
+    wallK = 0;
+  const behind = { route: "home", f: 0 };
+  const TRIP = 1.5,
+    tripO = new V3(),
+    wallSun = new V3();
   scene.traverse((o) => {
     if (o.isMesh && o.material && o.material.isMeshStandardMaterial)
       o.castShadow = true;
@@ -4898,8 +4902,14 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
     mBar = S.musicBar ? S.musicBar() : -1;
     beat = mBar >= 0 ? mBar * 4 : beat + dt * 1.4667;
     groove = damp(groove, mBar >= 0 ? 1 : 0, 2.5, dt);
-    const route = S.route,
-      f = S.homeF,
+    /* Sign in and the other account pages are in front of the letter wall. The set below it stays
+       as the last page left it, so nothing moves in or out while the camera travels. */
+    const onWall = S.route === "account";
+    if (!onWall) {
+      behind.route = S.route;
+      behind.f = S.homeF;
+    }
+    const { route, f } = behind,
       isHome = route === "home",
       host = route === "host",
       /* the winners' stage: the ceremony page and the scoreboard page behind it */
@@ -5003,6 +5013,18 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
       }
     }
     if (onChart || onRecap) chart.aim(tp, tl);
+    if (onWall) {
+      wall.aim(tp, tl);
+      /* a page opened there starts there: a refused form loads the page again, and the camera
+         must not cross the whole studio each time */
+      if (opening) {
+        camP.copy(tp);
+        camL.copy(tl);
+        wasWall = true;
+        wallK = 1;
+      }
+    }
+    opening = false;
     if (onQ && PS.on) {
       const ph = PS.phase,
         Wd = window.innerWidth,
@@ -5112,17 +5134,50 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
         tl.lerp(ccW, CC.visit);
       } /* the visit: the camera goes to the player's own place and looks down on it from outside the rings, so the player is in front, the bars stand beyond them, and nothing is close to the lens */
     }
+    /* Sign in hangs above the stage: the camera is lifted up to it, and let down again. One move
+       with a soft start and end, so it neither cuts nor swings past. */
+    if (onWall !== wasWall) {
+      wasWall = onWall;
+      if (onWall) {
+        wall.arrive(camP, camL);
+        wall.aim(tp, tl);
+      } else wall.leave(tp, tl, trip ? null : [camP, camL]);
+      if (RM) {
+        wall.near();
+        trip = null;
+        renderer.domElement.animate([{ opacity: 0 }, { opacity: 1 }], 260);
+      } else
+        trip = { t: 0, p: camP.clone(), o: camL.clone().sub(camP), k: wallK };
+    }
+    if (trip) {
+      trip.t = Math.min(1, trip.t + dt / TRIP);
+      const u = trip.t,
+        a = Math.pow(u, 2.1),
+        e = a / (a + Math.pow(1 - u, 2.5));
+      camP.lerpVectors(trip.p, tp, e);
+      tripO.copy(tl).sub(tp);
+      camL.lerpVectors(trip.o, tripO, e).add(camP);
+      wallK = trip.k + ((onWall ? 1 : 0) - trip.k) * e;
+      if (onWall && u > 0.6) wall.near();
+      if (u >= 1) trip = null;
+    } else wallK = onWall ? 1 : 0;
     const ck = RM
       ? 60
       : onChart || onRecap
         ? chart.pace(camP.distanceTo(tp))
         : 2.4;
-    camP.x = damp(camP.x, tp.x, ck, dt);
-    camP.y = damp(camP.y, tp.y, ck, dt);
-    camP.z = damp(camP.z, tp.z, ck, dt);
-    camL.x = damp(camL.x, tl.x, ck, dt);
-    camL.y = damp(camL.y, tl.y, ck, dt);
-    camL.z = damp(camL.z, tl.z, ck, dt);
+    if (onWall && !trip) {
+      camP.copy(tp);
+      camL.copy(tl);
+    }
+    if (!onWall && !trip) {
+      camP.x = damp(camP.x, tp.x, ck, dt);
+      camP.y = damp(camP.y, tp.y, ck, dt);
+      camP.z = damp(camP.z, tp.z, ck, dt);
+      camL.x = damp(camL.x, tl.x, ck, dt);
+      camL.y = damp(camL.y, tl.y, ck, dt);
+      camL.z = damp(camL.z, tl.z, ck, dt);
+    }
     /* how fast the camera is travelling, for the sound of the air */
     if (S.airspeed) {
       const v = isHome && dt > 0 ? camP.distanceTo(cam.position) / dt : 0;
@@ -5133,6 +5188,21 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
     cam.lookAt(camL);
     key.target.position.set(camL.x, 0, camL.z);
     key.position.set(camL.x + 7, 16, camL.z + 9);
+    /* in front of the wall the light turns to it, and the whole shadow map with it */
+    if (wallK > 0) {
+      key.target.position.y = camL.y * wallK;
+      key.position.lerp(wall.light(wallSun).add(camL), wallK);
+    }
+    const reach = 20 - 9 * wallK;
+    if (key.shadow.camera.right !== reach) {
+      Object.assign(key.shadow.camera, {
+        left: -reach,
+        right: reach,
+        top: reach,
+        bottom: -reach,
+      });
+      key.shadow.camera.updateProjectionMatrix();
+    }
 
     /* question cluster */
     const mode = onQ
@@ -6516,7 +6586,10 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
       c.rotation.z = Math.sin(lightT + c.userData.ph) * 0.32;
       c.rotation.x = Math.cos(lightT * 0.75 + c.userData.ph) * 0.2;
     });
+    /* the lamps hang in front of the letter wall: they dim as the camera comes up to it */
+    dust.visible = wallK < 0.98;
     cones.forEach((c) => {
+      c.material.opacity = 0.3 * clamp(1 - wallK * 1.4, 0, 1);
       c.rotation.z = Math.sin(lightT + c.userData.ph) * 0.32;
       c.rotation.x = Math.cos(lightT * 0.75 + c.userData.ph) * 0.2;
     });
@@ -6542,7 +6615,8 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
     }
     conf.instanceMatrix.needsUpdate = true;
     chart.tick(dt, t, onChart || onRecap);
-    clearCard(dt, route);
+    wall.tick(dt, onWall || !!trip);
+    clearCard(dt, onWall ? "account" : route);
     rsProject();
     renderer.render(scene, cam);
   }
@@ -6571,6 +6645,7 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
     "spot",
     "hop",
     "chart",
+    "wall",
   ];
   function dispose() {
     if (dead) return;
@@ -6600,7 +6675,10 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
       if (o.isLight && o.shadow && o.shadow.map) drop(o.shadow.map);
     });
     drop(scene.environment);
+    wall.dispose();
     renderer.dispose();
   }
-  return { dispose };
+  /* draws the picture again as it is, for whoever copies the canvas in the same moment */
+  const redraw = () => dead || renderer.render(scene, cam);
+  return { dispose, redraw };
 }

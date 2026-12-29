@@ -1,101 +1,67 @@
 <template>
-  <div class="relative z-10 mx-auto w-full max-w-[440px]">
-    <div class="relative rotate-1">
-      <span
-        class="jv-card absolute -top-[8px] left-1/2 z-20 h-3 w-12 -translate-x-1/2 border-2 border-jv-ink bg-jv-slate shadow-brutal-sm"
-        aria-hidden="true"
-      ></span>
-
-      <div
-        class="jv-card border-2 border-jv-ink bg-jv-white px-6 py-7 shadow-brutal-lg sm:px-8 sm:py-9"
+  <AccountWall
+    title="Verify Your Email"
+    note="Enter the verification code sent to your email."
+    :alert="alert"
+    tone="sun"
+    :known="known"
+    :tall="327"
+    :say="wall.say"
+    :rows="wall.rows"
+  >
+    <form
+      method="post"
+      :action="verificationUrl"
+      enctype="application/json"
+      @submit.prevent="onSubmit"
+    >
+      <AccountField
+        id="code"
+        v-model="code"
+        label="Verification Code"
+        name="code"
+        maxlength="6"
+        code
+        :wrong="refused"
+        :tries="tries"
+        :icon="ShieldCheck"
+        autocomplete="one-time-code"
+        inputmode="numeric"
+        placeholder="123456"
+        required
+      />
+      <input type="hidden" name="method" value="code" />
+      <input type="hidden" name="csrf_token" :value="csrfToken" />
+      <StageButton
+        type="submit"
+        class="ac-go"
+        :class="{ waking: !awake }"
+        :disabled="!awake"
       >
-        <header class="mb-6 flex flex-col items-center gap-1.5">
-          <div class="relative inline-block">
-            <h1
-              class="m-0 font-headings text-[28px] leading-none text-jv-ink sm:text-[34px]"
-            >
-              Verify Your Email
-            </h1>
-            <svg
-              class="absolute -bottom-2 left-1/2 -translate-x-1/2 text-jv-mint"
-              width="140"
-              height="14"
-              viewBox="0 0 140 14"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              aria-hidden="true"
-            >
-              <path
-                d="M3 9 Q 25 1, 50 7 T 95 6 T 137 4"
-                stroke="currentColor"
-                stroke-width="2.5"
-                stroke-linecap="round"
-                fill="none"
-              />
-            </svg>
-          </div>
-          <p
-            class="m-0 mt-2 text-center font-body text-sm text-jv-ink/70 sm:text-base"
-          >
-            Enter the verification code sent to your email.
-          </p>
-        </header>
-
-        <form
-          method="post"
-          :action="verificationUrl"
-          enctype="application/json"
-          class="flex flex-col gap-4"
-        >
-          <div class="flex flex-col gap-1.5">
-            <label
-              for="code"
-              class="px-0.5 font-body text-xs font-bold uppercase tracking-wide text-jv-ink sm:text-[13px]"
-            >
-              Verification Code
-            </label>
-            <div
-              class="jv-focus-within jv-card flex items-center gap-2.5 border-2 border-jv-ink bg-jv-white px-3 py-2.5 shadow-brutal-sm transition-all focus-within:translate-x-[1px] focus-within:translate-y-[1px] focus-within:shadow-none"
-            >
-              <ShieldCheck
-                class="size-[18px] shrink-0 text-jv-ink/70"
-                :stroke-width="2.2"
-              />
-              <input
-                id="code"
-                v-model="code"
-                name="code"
-                type="text"
-                maxlength="6"
-                class="min-w-0 flex-1 border-0 bg-transparent font-body text-sm tracking-[0.2em] text-jv-ink outline-none placeholder:text-jv-ink/40 sm:text-base"
-                placeholder="123456"
-                required
-              />
-            </div>
-          </div>
-
-          <input type="hidden" name="method" value="code" />
-          <input type="hidden" name="csrf_token" :value="csrfToken" />
-
-          <button
-            type="submit"
-            class="jv-card mt-2 inline-flex h-12 items-center justify-center gap-2 border-2 border-jv-ink bg-jv-coral font-headings text-base text-white shadow-brutal-sm transition-transform hover:rotate-[1deg] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none sm:text-lg"
-          >
-            Verify
-            <ArrowRight class="size-5" :stroke-width="2.4" />
-          </button>
-        </form>
-      </div>
-    </div>
-  </div>
+        Verify
+        <ArrowRight :stroke-width="2.4" />
+      </StageButton>
+    </form>
+  </AccountWall>
 </template>
 
 <script setup>
 import { usePush } from "notivue";
 import { ShieldCheck, ArrowRight } from "lucide-vue-next";
+import AccountWall from "@/components/account/Wall.vue";
+import AccountField from "@/components/account/Field.vue";
+import StageButton from "@/components/landing/stage/StageButton.vue";
+import {
+  goIn,
+  REFUSED,
+  sendForm,
+  useAwake,
+  useFlowVerdict,
+} from "@/composables/account_flow";
 
 definePageMeta({
-  layout: "auth",
+  layout: "stage",
+  hideFooter: true,
 });
 
 useSeoMeta({
@@ -111,9 +77,37 @@ const toast = usePush();
 
 const code = ref("");
 const csrfToken = ref("");
+const refused = ref(false);
+const alert = ref("");
+const verified = ref(false);
+const tries = ref(0);
+const awake = useAwake();
+let sending = false;
+const { known, looked } = useFlowVerdict("verification", (ids) => {
+  refused.value = ids.length > 0;
+});
+const wall = computed(() => {
+  if (verified.value)
+    return {
+      say: "verified",
+      rows: [
+        { text: "All", fill: "" },
+        { text: "set", fill: "white" },
+      ],
+    };
+  if (refused.value) return REFUSED;
+  return {
+    say: "verification",
+    rows: [
+      { text: "Almost", fill: "" },
+      { text: "there", fill: "white" },
+    ],
+  };
+});
 
 onMounted(async () => {
   await fetchFlowIdAndCsrfToken();
+  looked();
 });
 
 const fetchFlowIdAndCsrfToken = async () => {
@@ -140,7 +134,8 @@ const fetchFlowIdAndCsrfToken = async () => {
 
     data?.ui?.messages?.forEach((element) => {
       if (element.type === "error") {
-        toast.error(element.text);
+        refused.value = true;
+        alert.value = element.text;
       } else if (element.id === 1080001 || element.id === 1080003) {
         toast.success("Verification code sent to your email.");
       } else {
@@ -154,6 +149,41 @@ const fetchFlowIdAndCsrfToken = async () => {
     console.error("Error fetching flow ID and CSRF token:", error.message);
   }
 };
+
+/* The code is sent without leaving the page. A right one goes on to the app when this browser is
+   signed in, and to sign in when it is not. */
+async function onSubmit(event) {
+  if (sending || verified.value) return;
+  sending = true;
+  try {
+    const { ok, leaving, data } = await sendForm(
+      event.target,
+      verificationUrl.value
+    );
+    if (leaving) return;
+    if (ok && data?.state === "passed_challenge") {
+      refused.value = false;
+      alert.value = "";
+      verified.value = true;
+      const next = returnToPathFromUrl(data.return_to);
+      await goIn(next || "/", { guest: "/account/login" });
+      return;
+    }
+    const wrong = [
+      ...(data?.ui?.messages || []),
+      ...(data?.ui?.nodes || []).flatMap((node) => node.messages || []),
+    ].find((message) => message.type === "error");
+    refused.value = true;
+    alert.value =
+      wrong?.text || "This link is too old. Please ask for a new code.";
+    tries.value += 1;
+  } catch (error) {
+    console.error(error);
+    toast.error("Something went wrong. Please try again.");
+  } finally {
+    sending = false;
+  }
+}
 
 const verificationUrl = computed(
   () =>

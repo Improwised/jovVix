@@ -1,0 +1,570 @@
+/* The account pages: one card that stands in the stage's letter wall. This file alone decides where
+   everything stands; components/account/Wall.vue measures it and tells the 3D wall.
+
+   --tile   a block of the wall            --words-x, --words-y   the first block of the words
+   --n      the card, in blocks            --x, --row             the card's left side and the seam
+   --mid    1: the words stand in the middle above the card
+
+   The sizes of window:
+   phone            up to 480      words above the card, nine blocks fill the card's width
+   large phone      481 to 719     the same, the card 440 wide
+   small tablet     720 to 1013    the same, larger blocks
+   beside           from 1014      words left, card right, around one middle line
+   lying phone      under 500 high and from 640 wide: beside each other too, small blocks
+   Everything is under .ac, so nothing leaks to other pages. */
+.ac {
+  container-type: inline-size;
+}
+/* the same letters under a name of their own, see Wall.vue */
+.ac .font-body {
+  font-family: "Account Body", "Nunito Sans", system-ui, sans-serif;
+}
+.ac-board {
+  --tall: var(--ac-tall, var(--guess));
+  --mid: 1;
+  --n: 9;
+  --tile: calc((100cqw - 32px) / 9);
+  --x: calc((100cqw - var(--tile) * var(--n)) / 2);
+  --words-x: calc((100cqw - var(--tile) * 7) / 2);
+  /* Words, one row of blocks, card: together in the middle of what the bar leaves free (svh, so a
+     phone's address bar moves nothing). What does not fit starts under the bar and scrolls. */
+  --words-y: max(
+    76px + var(--tile) * 0.6,
+    (100svh + 76px - var(--tile) * 3 - var(--tall) - 102px) / 2
+  );
+  --row: calc(var(--words-y) + var(--tile) * 3);
+  --top: var(--row);
+  --high: 0px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding-bottom: calc(16px + var(--jv-dock, 0px));
+  font-family: var(--font-stage);
+  color: var(--jv-ink);
+}
+@media (min-width: 481px) {
+  .ac-board {
+    --n: 7;
+    --tile: calc(440px / 7);
+  }
+}
+@media (min-width: 720px) {
+  .ac-board {
+    --n: 5;
+    --tile: min(84px, 100cqw / 9);
+  }
+}
+/* Beside the words the card stands around the middle line of the window and starts on a seam of the
+   wall, unless a low window needs the space for its button. It ends on a seam too when that costs
+   little empty space. */
+@media (min-width: 1014px), (min-width: 640px) and (max-height: 499px) {
+  .ac-board {
+    --mid: 0;
+    --n: 6;
+    --tile: min(160px, 100cqw / (9.2 + var(--n)));
+    --x: calc((100cqw - var(--tile) * (8 + var(--n))) / 2 + var(--tile) * 8);
+    --row: calc((100dvh + 84px) / 2);
+    --words-x: calc(var(--x) - var(--tile) * 8);
+    --words-y: calc(var(--row) - var(--tile));
+    --high: max(
+      var(--tall),
+      min(
+        round(up, var(--tall) - 0.38 * var(--tile), var(--tile)),
+        100dvh - 100px
+      )
+    );
+    --up: min(
+      round(var(--high) / 2 + 1px, var(--tile)),
+      round(down, (100dvh - 84px) / 2, var(--tile))
+    );
+    --top: max(88px, min(var(--row) - var(--up), 100dvh - 16px - var(--high)));
+    padding-bottom: calc(28px + var(--jv-dock, 0px));
+  }
+}
+@media (min-width: 640px) and (max-width: 843px) and (max-height: 499px) {
+  .ac-board {
+    --n: 7;
+  }
+}
+@media (min-width: 640px) and (max-width: 739px) and (max-height: 499px) {
+  .ac-board {
+    --n: 9;
+  }
+}
+@media (min-width: 1136px) {
+  .ac-board {
+    --n: 5;
+  }
+}
+@media (min-width: 1320px) {
+  .ac-board {
+    --n: 4;
+  }
+}
+@media (min-width: 1627px) {
+  .ac-board {
+    --n: 3;
+  }
+}
+/* a browser that cannot round lengths */
+@supports not (width: round(1px, 1px)) {
+  @media (min-width: 1014px), (min-width: 640px) and (max-height: 499px) {
+    .ac-board {
+      --high: var(--tall);
+      --top: max(88px, (100dvh + 84px - var(--tall)) / 2);
+    }
+  }
+}
+.ac-probe {
+  position: absolute;
+  top: var(--words-y);
+  left: var(--words-x);
+  width: var(--tile);
+  height: var(--tile);
+  visibility: hidden;
+}
+@keyframes ac-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+.ac-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: calc(var(--tile) * var(--n));
+  min-height: var(--high);
+  margin: var(--top) 0 0 var(--x);
+  background: var(--jv-white);
+  border: 2.5px solid var(--jv-ink);
+  border-radius: 16px;
+  box-shadow: 7px 7px 0 var(--jv-ink);
+}
+.ac-inner {
+  width: 100%;
+  padding: 24px 20px;
+}
+.ac-inner.enter {
+  animation: ac-in 0.4s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+@media (min-width: 960px) {
+  .ac-inner {
+    padding: 28px 32px 26px;
+  }
+}
+.ac-head h1 {
+  margin: 0;
+  font: 800 clamp(1.5rem, 6vw, 1.9rem) / 1.08 var(--font-stage-display);
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.ac-head p {
+  /* always two lines high: a message can take the place of the note */
+  min-height: 2.75rem;
+  margin: 8px 0 0;
+  font-size: 0.98rem;
+  line-height: 1.45;
+  color: var(--jv-muted);
+}
+.ac-head .ac-alert {
+  display: flex;
+  gap: 6px;
+  min-height: 2.75rem;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: #b3322e;
+}
+.ac-alert svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-top: 2px;
+}
+.ac form {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  margin-top: 14px;
+}
+/* on a narrow card a message takes three lines: their room is kept, so the form stays where it is */
+@media (max-width: 480px), (max-width: 1013px) and (max-height: 499px) {
+  .ac-head p,
+  .ac-head .ac-alert {
+    min-height: 3.6rem;
+  }
+  .ac-head .ac-alert {
+    font-size: 0.84rem;
+    line-height: 1.4;
+  }
+  .ac form {
+    margin-top: 4px;
+  }
+}
+/* what is behind the card before the 3D wall is there. Without 3D it is the wall in flat blocks: its seams are hard lines on the same grid */
+.ac-flat {
+  --block: #f0ebd8;
+  --seam: #cfc6a9;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--block);
+}
+.ac-flat.drawn {
+  background:
+    linear-gradient(90deg, var(--seam) 2px, transparent 2px) var(--x) 0 /
+      var(--tile) 100%,
+    linear-gradient(var(--seam) 2px, transparent 2px) 0 var(--row) / 100%
+      var(--tile),
+    var(--block);
+}
+.ac-flat[data-tone="sun"] {
+  --block: #fde047;
+  --seam: #dbb92a;
+}
+.ac-flat.fading {
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.ac-words {
+  position: absolute;
+  top: var(--words-y);
+  left: var(--words-x);
+}
+.ac-words p {
+  display: flex;
+  margin: 0 0 0 calc(var(--off, 0) * var(--mid) * var(--tile));
+}
+.ac-words span {
+  display: grid;
+  place-items: center;
+  min-width: var(--tile);
+  height: var(--tile);
+  font: 800 calc(var(--tile) * 0.75) / 1 var(--font-stage-display);
+  border: solid var(--seam);
+  border-width: 2px 0 0 2px;
+}
+.ac-words [data-fill="white"] span {
+  background: var(--jv-white);
+}
+.ac-words [data-fill="sun"] span {
+  background: var(--jv-yellow);
+}
+.ac-words [data-fill="coral"] span {
+  background: var(--jv-coral);
+}
+.ac-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 12px;
+}
+/* a field that is tapped comes to rest clear of the bar and of the keyboard */
+.ac input {
+  scroll-margin: 110px 0 96px;
+}
+.ac-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 0 4px 0 13px;
+  background: var(--jv-white);
+  border: 2px solid var(--jv-ink);
+  border-radius: 13px;
+  transition:
+    transform 0.16s cubic-bezier(0.2, 0.9, 0.2, 1),
+    box-shadow 0.16s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+/* the field that is typed in stands up from the card */
+.ac-box:focus-within {
+  transform: translateY(-2px);
+  box-shadow:
+    0 0 0 2.5px var(--jv-yellow),
+    0 6px 0 2px var(--jv-ink);
+}
+.ac-box.bad {
+  border-color: var(--jv-accent-red);
+}
+.ac-box svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--jv-muted);
+}
+.ac-line {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.ac-line label {
+  position: absolute;
+  left: 0;
+  top: 16px;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  color: var(--jv-muted);
+  transform-origin: 0 0;
+  pointer-events: none;
+  transition: transform 0.16s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+.ac-line:has(input:focus) label,
+.ac-line:has(input:not(:placeholder-shown)) label,
+.ac-line:has(input:autofill) label {
+  transform: translateY(-10px) scale(0.76);
+  font-weight: 700;
+  color: var(--jv-ink);
+}
+.ac-box input {
+  display: block;
+  width: 100%;
+  height: 52px;
+  padding: 18px 8px 0 0;
+  border: 0;
+  outline: none;
+  background: none;
+  /* 16px: a phone does not zoom in on the field */
+  font: 500 1rem/1.2 var(--font-stage);
+  color: var(--jv-ink);
+}
+.ac-box input::placeholder {
+  color: transparent;
+}
+.ac-box input:focus::placeholder {
+  color: rgba(45, 45, 45, 0.45);
+}
+.ac-box .ac-tick {
+  width: 24px;
+  height: 24px;
+  margin-right: 8px;
+  color: #1d7a46;
+}
+.ac-tick path {
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  animation: ac-draw 0.28s 0.06s both;
+}
+@keyframes ac-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+.ac-strength {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr) 4.2em;
+  align-items: center;
+  gap: 5px;
+  margin-top: 9px;
+}
+.ac-strength > span {
+  height: 7px;
+  background: var(--jv-white);
+  border: 1.5px solid var(--jv-ink);
+  border-radius: 4px;
+  transition: background-color 0.16s;
+}
+.ac-strength > .on {
+  background: var(--jv-coral);
+}
+.ac-strength[data-score="0"] {
+  opacity: 0.35;
+}
+.ac-strength:is([data-score="2"], [data-score="3"]) > .on {
+  background: var(--jv-yellow);
+}
+.ac-strength[data-score="4"] > .on {
+  background: #3fae6d;
+}
+.ac-strength p {
+  min-height: 1em;
+  margin: 0;
+  text-align: right;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.ac-box input:read-only {
+  cursor: not-allowed;
+  color: var(--jv-muted);
+}
+.ac-box:has(input:read-only) {
+  background: var(--jv-ivory);
+}
+/* the browser's own fill colour would cover the paper */
+.ac-box input:autofill {
+  box-shadow: inset 0 0 0 100px var(--jv-white);
+  -webkit-text-fill-color: var(--jv-ink);
+}
+.ac-box.code input {
+  letter-spacing: 0.2em;
+}
+.ac-box button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  cursor: pointer;
+}
+.ac-box button:hover svg {
+  color: var(--jv-ink);
+}
+.ac-box button:focus-visible {
+  outline: 2.5px solid var(--jv-ink);
+  outline-offset: -4px;
+}
+.ac-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 0 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #b3322e;
+}
+.ac-error svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  margin-top: 2px;
+}
+.ac-errors {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ac-link {
+  font-weight: 700;
+  color: var(--jv-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--jv-coral);
+  text-decoration-thickness: 2.5px;
+  text-underline-offset: 4px;
+}
+.ac-link:hover {
+  background: var(--jv-yellow);
+}
+.ac-aside {
+  margin: 8px 0 0;
+  text-align: right;
+  font-size: 0.86rem;
+}
+.ac-foot {
+  margin: 20px 0 0;
+  text-align: center;
+  font-size: 0.92rem;
+  color: var(--jv-muted);
+}
+.ac-go {
+  width: 100%;
+  min-height: 50px;
+}
+/* not awake yet: it looks as it will, it only cannot be pressed */
+.ac-go.waking:disabled {
+  opacity: 1;
+}
+.ac-cancel {
+  min-height: 48px;
+}
+.ac-go svg {
+  width: 18px;
+  height: 18px;
+  transition: transform 0.16s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+/* one bar of light crosses the cap when it is pointed at, and the arrow leans forward */
+.ac-go:not(:disabled) {
+  position: relative;
+  overflow: hidden;
+}
+.ac-go:not(:disabled)::before {
+  content: "";
+  position: absolute;
+  inset: -4px auto -4px -20%;
+  width: 14%;
+  background: rgba(255, 255, 255, 0.55);
+  transform: translateX(-100%) skewX(-18deg);
+}
+@media (hover: hover) {
+  .ac-go:not(:disabled):hover::before {
+    transform: translateX(1000%) skewX(-18deg);
+    transition: transform 0.55s cubic-bezier(0.3, 0, 0.3, 1);
+  }
+  .ac-go:hover svg:not(.animate-spin) {
+    transform: translateX(4px);
+  }
+}
+.ac-legal {
+  position: relative;
+  display: grid;
+  justify-content: center;
+  width: calc(var(--tile) * var(--n));
+  margin: 24px 0 0 var(--x);
+}
+.ac-legal > * {
+  background: rgba(253, 251, 247, 0.94);
+  border-radius: 10px;
+  padding-block: 9px;
+  border-top: 0;
+}
+/* The cookie pop-up of a first visit keeps its look, but it must not lie on the button that sends the
+   form: beside the wall it goes to the other side, and on a phone the form scrolls clear of it. */
+@media (min-width: 960px) {
+  body:has(.ac) [aria-labelledby="cookie-banner-title"] {
+    left: 24px;
+    right: auto;
+    width: min(26rem, 46vw);
+  }
+}
+@media (max-width: 959px) {
+  body:has([aria-labelledby="cookie-banner-title"]) .ac {
+    padding-bottom: min(340px, 45dvh);
+  }
+}
+.ac-copy {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  font-family: var(--font-stage);
+  color: var(--jv-ink);
+  pointer-events: none;
+}
+.ac-copy * {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* leaving the wall: the next page's words come when the camera is on its way down */
+.off-wall main:not(.ac) {
+  animation: off-wall 0.4s 0.95s both;
+}
+@keyframes off-wall {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-inner.enter,
+  .ac-tick path,
+  .off-wall main:not(.ac) {
+    animation: none;
+  }
+  .ac-box,
+  .ac-box:focus-within,
+  .ac-line label,
+  .ac-go svg,
+  .ac-go:hover svg:not(.animate-spin) {
+    transition: none;
+  }
+  .ac-go::before {
+    display: none;
+  }
+}

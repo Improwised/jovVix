@@ -33,6 +33,29 @@ const onContextLost = () => {
 };
 const onContextRestored = () => clearTimeout(lostTimer);
 
+// When the page is refreshed the browser drops the 3D canvas a moment before it shows the new
+// page: one white frame. A still copy of the last picture stands in its place for that moment.
+let still = null;
+const holdStill = () => {
+  const live = canvas.value;
+  if (!handle || !live) return;
+  handle.redraw();
+  still?.remove();
+  still = document.createElement("canvas");
+  still.width = live.width;
+  still.height = live.height;
+  still.className = live.className;
+  // kept in ordinary memory, so it does not go with the graphics card's
+  still.getContext("2d", { willReadFrequently: true }).drawImage(live, 0, 0);
+  live.after(still);
+  // The page may stay after all (a download, or the visitor chose to).
+  setTimeout(letGo, 4000);
+};
+const letGo = () => {
+  still?.remove();
+  still = null;
+};
+
 // Labels are drawn into textures, so wait for the display face (briefly) before building.
 const displayFaceReady = () =>
   Promise.race([
@@ -59,6 +82,8 @@ onMounted(async () => {
     if (handle) stage.flushReady();
     canvas.value.addEventListener("webglcontextlost", onContextLost);
     canvas.value.addEventListener("webglcontextrestored", onContextRestored);
+    window.addEventListener("beforeunload", holdStill);
+    window.addEventListener("pageshow", letGo);
   } catch (error) {
     console.error("3D stage failed to start", error);
     emit("fail");
@@ -70,6 +95,9 @@ onBeforeUnmount(() => {
   clearTimeout(lostTimer);
   canvas.value?.removeEventListener("webglcontextlost", onContextLost);
   canvas.value?.removeEventListener("webglcontextrestored", onContextRestored);
+  window.removeEventListener("beforeunload", holdStill);
+  window.removeEventListener("pageshow", letGo);
+  letGo();
   if (handle) handle.dispose();
   handle = null;
 });
