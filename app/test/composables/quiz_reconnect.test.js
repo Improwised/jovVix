@@ -197,4 +197,53 @@ describe("quiz connection recovery", () => {
       expect(FakeSocket.instances).toHaveLength(1);
     });
   });
+
+  it("tells the host's page that another tab has the quiz, and takes over when it closes", async () => {
+    const page = vi.fn();
+    const problem = vi.fn();
+    const say = (body) =>
+      handler.socket.onmessage({ data: JSON.stringify(body) });
+    const refuse = () => {
+      say({
+        status: "fail",
+        data: {
+          event: "session_validation",
+          data: { component: "Loading", data: "host_connected_elsewhere" },
+        },
+      });
+      handler.socket.onclose({});
+    };
+    handler = new AdminOperations(
+      "session",
+      page,
+      problem,
+      vi.fn(),
+      vi.fn().mockResolvedValue(true)
+    );
+    handler.connectAdmin();
+
+    // The page this one replaces after a reload may still be letting go.
+    refuse();
+    expect(page).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(FakeSocket.instances).toHaveLength(2);
+    refuse();
+    expect(page).toHaveBeenCalledTimes(1);
+    expect(page.mock.calls[0][0].data).toBe("host_connected_elsewhere");
+    expect(problem).not.toHaveBeenCalled();
+
+    handler.retryNow();
+    expect(FakeSocket.instances).toHaveLength(3);
+    say({
+      status: "success",
+      data: {
+        event: "send_invitation_code",
+        data: { component: "Waiting", data: { code: 123456 } },
+      },
+    });
+    expect(page.mock.calls[1][0].component).toBe("Waiting");
+    handler.socket.onclose({});
+    expect(problem).toHaveBeenCalledTimes(1);
+  });
 });

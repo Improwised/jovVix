@@ -502,16 +502,20 @@ const hot = computed(
   () => seconds.value <= 5 && ["ask", "locked"].includes(phase.value)
 );
 let clockOffset = null;
-const tick = () => {
+/* reads the time that is left; false while no question is running */
+const readClock = () => {
   const asked = question.value;
-  if (!asked || stepShown.value !== "question") return;
+  if (!asked || stepShown.value !== "question") return false;
   const duration = Number(asked.duration) || 0,
     start = new Date(asked.start_time).getTime();
-  if (!duration || !Number.isFinite(start)) return;
+  if (!duration || !Number.isFinite(start)) return false;
   const elapsed = (Date.now() + (clockOffset || 0) - start) / 1000;
   timeLeft.value = Math.min(1, Math.max(0, 1 - elapsed / duration));
   seconds.value = Math.ceil(timeLeft.value * duration);
-  if (on3d.value)
+  return true;
+};
+const tick = () => {
+  if (readClock() && on3d.value)
     stage.play("timer", {
       f: timeLeft.value,
       secs: seconds.value,
@@ -557,7 +561,17 @@ const onQuestion = (message) => {
   timeLeft.value = 1;
   seconds.value = Number(message.data?.duration) || 0;
   stepShown.value = "question";
+  /* a page opened in the middle of a question starts at the time that is left */
+  readClock();
   clock.resume();
+};
+
+/* how this question went for the person on this screen */
+const markOf = () => {
+  if (!plays.value) return "done";
+  if (!picked.value.length) return "skip";
+  const right = view.value.options.filter((o) => o.right).map((o) => o.key);
+  return view.value.survey || sameKeys(right, picked.value) ? "ok" : "bad";
 };
 
 const onScore = (message) => {
@@ -569,20 +583,12 @@ const onScore = (message) => {
   if (accepted.length) picked.value = accepted;
   stepShown.value = "score";
   boardUp.value = false;
-  const right = view.value.options.filter((o) => o.right).map((o) => o.key);
-  const mark = !plays.value
-    ? "done"
-    : !picked.value.length
-      ? "skip"
-      : view.value.survey || sameKeys(right, picked.value)
-        ? "ok"
-        : "bad";
   rows.value = takeScore({
     no: view.value.no,
     rankList: message.data?.rankList,
     total: message.data?.totalRanked,
     me: plays.value ? props.userName : "",
-    mark,
+    mark: markOf(),
   });
   /* the answer holds the stage, then the ranks: both fit in the time the room gives */
   clearTimeout(boardTimer);
@@ -626,6 +632,14 @@ watch(
     if (accepted.length && stepShown.value === "question") {
       picked.value = accepted;
       submitted.value = true;
+    } else if (
+      accepted.length &&
+      stepShown.value === "score" &&
+      !picked.value.length
+    ) {
+      /* given in another tab, and the room closed the question before this one heard of it */
+      picked.value = accepted;
+      if (view.value?.no > 0) run.value.marks[view.value.no - 1] = markOf();
     }
   }
 );

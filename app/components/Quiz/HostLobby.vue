@@ -87,7 +87,14 @@
           />
         </div>
       </div>
+      <QuizHostElsewhere
+        v-if="elsewhere"
+        data-stage-cover
+        class="mx-auto max-w-[760px]"
+        @retry="emit('retry')"
+      />
       <form
+        v-else
         data-stage-cover
         class="flex items-center gap-x-4 gap-y-2 rounded-[14px] border-[2.5px] border-jv-ink bg-jv-white py-2.5 pl-[18px] pr-3 shadow-brutal"
         aria-label="Start the quiz"
@@ -217,7 +224,14 @@
         <span class="text-jv-muted" role="status">{{ statusText }}</span>
       </header>
 
+      <QuizHostElsewhere
+        v-if="elsewhere"
+        data-stage-cover
+        class="col-span-full w-full max-w-[560px] justify-self-center"
+        @retry="emit('retry')"
+      />
       <form
+        v-else
         data-stage-cover
         class="flex min-w-0 flex-col items-start gap-3.5 rounded-[14px] border-[2.5px] border-jv-ink bg-jv-yellow p-[clamp(18px,2.4vw,28px)] shadow-brutal"
         aria-label="Start the quiz"
@@ -399,6 +413,8 @@ const props = defineProps({
   quizTitle: { type: String, default: "" },
   // True until the room has answered: same screen, no code and nobody seated yet.
   connecting: { type: Boolean, default: false },
+  // Another tab already hosts this quiz: the room cannot open here.
+  elsewhere: { type: Boolean, default: false },
   // "I want to play too" is offered for public quizzes only.
   allowHostParticipation: { type: Boolean, default: false },
   hostParticipates: { type: Boolean, default: false },
@@ -410,6 +426,7 @@ const props = defineProps({
 });
 const emit = defineEmits([
   "startQuiz",
+  "retry",
   "updateHostParticipation",
   "retryHostParticipation",
   "cancelHostName",
@@ -454,9 +471,11 @@ const showBar = computed(
 const showFlat = computed(() => !hydrated.value || !staged.value);
 
 const statusText = computed(() =>
-  props.connecting
-    ? "Opening the room..."
-    : "Share the code with players. The quiz starts when you are ready."
+  props.elsewhere
+    ? "Open in another tab"
+    : props.connecting
+      ? "Opening the room..."
+      : "Share the code with players. The quiz starts when you are ready."
 );
 
 // Where players join. The QR and the Copy button carry the code along.
@@ -642,9 +661,12 @@ const paintBoard = async () => {
   // A guest's wall is still saying "Opening the room" when this lobby arrives. It keeps saying
   // so until there is a code to show, so the room never sees a board of empty tiles.
   if (code.value) stage.boardState.ask = null;
+  // The wall must not stay dark while another tab has the room.
+  else if (props.elsewhere)
+    stage.boardState.ask = { busy: true, busyHeading: "Open in another tab" };
   stage.board(stage.boardState);
 };
-watch([code, displayUrl, title], () => {
+watch([code, displayUrl, title, () => props.elsewhere], () => {
   if (import.meta.client) paintBoard();
 });
 
@@ -674,7 +696,8 @@ const onFullscreenChange = () => {
 };
 const onKeydown = (event) => {
   if (event.key !== "Escape") return;
-  if (document.querySelector('[role="dialog"]')) return;
+  if (document.querySelector('[role="dialog"]:not([aria-modal="false"])'))
+    return;
   if (listOpen.value) listOpen.value = false;
   else if (presenting.value && !document.fullscreenElement)
     setPresenting(false);

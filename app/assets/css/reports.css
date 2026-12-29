@@ -1,0 +1,1281 @@
+/* The reports pages (v24): one sheet of paper beside the records desk. Every size and time here is
+   the prototype's. Everything is under .rp, so nothing leaks to other pages. */
+html.rp-still {
+  overflow: hidden;
+}
+.rp {
+  --rpw: min(860px, 60vw);
+  --line: rgba(45, 45, 45, 0.18);
+  font-family: var(--font-stage);
+  color: var(--jv-ink);
+}
+.rp svg {
+  width: 1.15em;
+  height: 1.15em;
+  flex: none;
+}
+.rp b {
+  font-weight: 700;
+}
+.rp h2,
+.rp h3 {
+  font-family: var(--font-stage-display);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  margin: 0;
+  text-wrap: balance;
+}
+.rp-num {
+  font-family: var(--font-stage-display);
+  font-variant-numeric: tabular-nums;
+}
+.rp-note {
+  font-size: 0.82rem;
+  color: var(--jv-muted);
+}
+.rp .rp-k {
+  font: 700 0.68rem/1 var(--font-stage);
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--jv-muted);
+}
+.rp-chip {
+  display: inline-flex;
+  align-items: center;
+  font: 600 0.74rem/1 var(--font-stage);
+  padding: 0.5em 0.75em;
+  border-radius: 999px;
+  background: var(--jv-white);
+  border: 1.5px solid var(--jv-ink);
+  white-space: nowrap;
+}
+.rp-chip.mint {
+  background: var(--jv-mint);
+}
+.rp-meter {
+  height: 10px;
+  border-radius: 99px;
+  background: var(--jv-white);
+  border: 1.5px solid var(--jv-ink);
+  overflow: hidden;
+}
+.rp-meter i {
+  display: block;
+  height: 100%;
+  border-right: 1.5px solid var(--jv-ink);
+}
+.rp-meter i.green {
+  background: var(--jv-accent-green);
+}
+.rp-meter i.sun {
+  background: var(--jv-yellow);
+}
+.rp-meter i.coral {
+  background: var(--jv-coral);
+}
+.rp-legal:not(:first-child) {
+  border-top: 1.5px solid var(--line);
+}
+
+@keyframes rp-head {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+@keyframes rp-in {
+  from {
+    opacity: 0;
+    transform: translateX(46px);
+  }
+}
+@keyframes rp-up {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+}
+@keyframes rp-row {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes rp-bar {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.rp-head {
+  position: fixed;
+  z-index: 3;
+  left: 98px;
+  top: 96px;
+  max-width: calc(100vw - var(--rpw) - 130px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  background: var(--jv-white);
+  border: 2.5px solid var(--jv-ink);
+  border-radius: 16px;
+  box-shadow: 4px 4px 0 0 var(--jv-ink);
+  animation: rp-head 0.45s cubic-bezier(0.2, 1.2, 0.3, 1) both;
+}
+.rp-head h1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0;
+  font: 800 1rem/1.2 var(--font-stage);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.rp-head .rp-note {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.rp-head .rp-back {
+  margin: -2px 2px -2px -6px;
+  flex: none;
+  box-shadow: 0 3px 0 var(--jv-ink);
+}
+.rp-sheet {
+  position: fixed;
+  z-index: 2;
+  top: 96px;
+  right: 14px;
+  bottom: 14px;
+  width: var(--rpw);
+  container: rp / inline-size;
+  display: flex;
+  flex-direction: column;
+  background: var(--jv-white);
+  border: 2.5px solid var(--jv-ink);
+  border-radius: 20px;
+  box-shadow: 8px 8px 0 var(--jv-ink);
+  overflow: hidden;
+  animation: rp-in 0.6s cubic-bezier(0.2, 1, 0.3, 1) both;
+}
+.rp-sheet .rpt-list {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.stage-no-gl .rp-sheet {
+  top: 158px;
+  right: auto;
+  left: 50%;
+  margin-left: max(-430px, calc(-50% + 14px));
+  width: min(860px, calc(100% - 28px));
+  animation: none;
+}
+.stage-no-gl .rp-head {
+  left: 50%;
+  margin-left: max(-430px, calc(-50% + 14px));
+  max-width: min(860px, calc(100% - 28px));
+  top: 98px;
+}
+/* the title keeps its room; the note beside it gives way first */
+.rp-head .rp-note {
+  flex-shrink: 9999;
+}
+@media (min-width: 900px) {
+  /* without the 3D desk the sheet is in the middle, where the open room's reminder reaches it */
+  .stage-no-gl .rp-sheet {
+    bottom: calc(14px + var(--jv-dock, 0px));
+  }
+}
+.rpt-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-bottom: 2.5px solid var(--jv-ink);
+  background: var(--jv-canvas);
+}
+.rpt-tabs {
+  position: relative;
+  display: inline-flex;
+  gap: 4px;
+  padding: 5px;
+  border: 2px solid var(--jv-ink);
+  border-radius: 14px;
+  background: var(--jv-white);
+}
+.rpt-tabs button {
+  position: relative;
+  padding: 0.7em 1em;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  font: 600 0.86rem/1 var(--font-stage);
+  color: var(--jv-muted);
+  white-space: nowrap;
+}
+.rpt-tabs button[aria-pressed="true"] {
+  color: var(--jv-ink);
+}
+.rpt-tabs button:focus-visible {
+  outline: 2.5px solid var(--jv-ink);
+  outline-offset: -2px;
+}
+/* one piece of yellow paper that slides under the tab in use */
+.rpt-pill {
+  position: absolute;
+  left: 0;
+  top: 5px;
+  bottom: 5px;
+  border-radius: 9px;
+  background: var(--jv-yellow);
+}
+.rpt-pill.moves {
+  transition:
+    transform 0.32s cubic-bezier(0.2, 0.9, 0.2, 1),
+    width 0.32s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+.rpt-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rpt-f {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  height: 40px;
+  border: 2px solid var(--jv-ink);
+  border-radius: 12px;
+  background: var(--jv-white);
+  font-size: 0.86rem;
+}
+.rpt-f svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--jv-muted);
+}
+.rpt-f input,
+.rpt-f select {
+  border: 0;
+  box-shadow: none;
+  background: none;
+  padding: 0;
+  height: 100%;
+  width: 150px;
+  font-size: 0.86rem;
+  outline: none;
+  border-radius: 0;
+}
+.rpt-f:focus-within {
+  box-shadow: 0 0 0 3px var(--jv-yellow);
+}
+.rpt-sortsel {
+  display: none;
+}
+.rpt-by {
+  display: none;
+}
+/* the date filter is one control: it shows the day the list starts from, opens the calendar when pressed, and carries its own clear button */
+.rpt-date {
+  position: relative;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--jv-muted);
+  white-space: nowrap;
+}
+.rpt-date input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.rpt-date.set {
+  background: var(--jv-yellow-soft);
+  color: var(--jv-ink);
+}
+.rpt-date.set > svg {
+  color: var(--jv-ink);
+}
+.rpt-x {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-right: -4px;
+  padding: 0;
+  border: 1.5px solid var(--jv-ink);
+  border-radius: 50%;
+  background: var(--jv-white);
+  cursor: pointer;
+}
+.rpt-x svg {
+  width: 11px;
+  height: 11px;
+  color: var(--jv-ink);
+}
+.rpt-x:hover,
+.rpt-x:focus-visible {
+  background: var(--jv-coral);
+  outline: none;
+}
+.rpt-grid {
+  display: grid;
+  gap: 10px;
+  align-items: center;
+}
+.rpt-grid.q {
+  grid-template-columns: minmax(0, 1fr) 92px 100px 100px 82px 112px 16px;
+}
+.rpt-grid.r {
+  grid-template-columns: minmax(0, 1fr) 92px 100px 100px 90px 72px 16px;
+}
+.rpt-h {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--jv-white);
+  padding: 10px 16px 8px;
+  border-bottom: 1.5px solid var(--line);
+}
+.rpt-h button,
+.rpt-h > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 700 0.62rem/1.25 var(--font-stage);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--jv-muted);
+  text-align: left;
+  cursor: pointer;
+}
+.rpt-h > span {
+  cursor: default;
+}
+.rpt-h button:hover,
+.rpt-h button:focus-visible {
+  color: var(--jv-ink);
+  outline: none;
+}
+.rpt-h svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+.rpt-h .ctr,
+.rpt-r .ctr {
+  justify-content: center;
+  text-align: center;
+}
+.rpt-r {
+  position: relative;
+  padding: 12px 16px;
+  border-top: 1.5px solid var(--line);
+  cursor: pointer;
+  transition: background 0.15s;
+  animation: rp-row 0.4s cubic-bezier(0.2, 1, 0.3, 1) both;
+  animation-delay: calc(var(--i) * 0.035s);
+}
+.rpt-h + .rpt-r {
+  border-top: 0;
+}
+.rpt-r:hover,
+.rpt-r:has(.rpt-link:focus-visible),
+.rpt-r.cur {
+  background: var(--jv-yellow-soft);
+  outline: none;
+}
+/* the whole row is its link: the link's own box is stretched over it */
+.rpt-link {
+  color: inherit;
+  text-decoration: none;
+  outline: none;
+}
+.rpt-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.rpt-r:has(.rpt-link:focus-visible) {
+  box-shadow: inset 0 0 0 2.5px var(--jv-ink);
+}
+.rpt-r:hover .rpt-go,
+.rpt-r.cur .rpt-go {
+  transform: translateX(3px);
+  color: var(--jv-ink);
+}
+.rpt-name {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+.rpt-name b {
+  max-width: 100%;
+  font-size: 0.96rem;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+/* beside its button, so the end of the list never cuts it off */
+.rpt-combs {
+  position: relative;
+  z-index: 1;
+}
+.rpt-tip {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  z-index: 3;
+  width: 232px;
+  translate: 0 -50%;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: var(--jv-ink);
+  color: #fff;
+  font: 500 0.76rem/1.35 var(--font-stage);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.rpt-combs:hover .rpt-tip,
+.rpt-combs:focus-within .rpt-tip {
+  opacity: 1;
+}
+.rpt-name .rp-note {
+  font-size: 0.8rem;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.rpt-comb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 0.38em 0.7em;
+  border: 2px solid var(--jv-ink);
+  border-radius: 99px;
+  background: var(--jv-lavender);
+  font: 700 0.72rem/1 var(--font-stage);
+  color: var(--jv-ink);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s;
+}
+.rpt-comb svg {
+  width: 13px;
+  height: 13px;
+}
+.rpt-comb:hover,
+.rpt-comb:focus-visible {
+  transform: translate(-1px, -1px);
+  box-shadow: 2px 2px 0 var(--jv-ink);
+  outline: none;
+}
+.rpt-when {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.86rem;
+}
+.rpt-when b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.rpt-when small {
+  font-size: 0.74rem;
+  color: var(--jv-muted);
+  white-space: nowrap;
+}
+.rpt-acc {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rpt-acc b {
+  min-width: 2.9em;
+  font-size: 0.9rem;
+}
+.rpt-acc .rp-meter {
+  flex: 1 1 auto;
+  min-width: 40px;
+}
+.rpt-go {
+  color: var(--jv-muted);
+  display: grid;
+  place-items: center;
+  transition: transform 0.15s;
+}
+.rpt-go svg {
+  width: 18px;
+  height: 18px;
+}
+.rpt-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-top: 2.5px solid var(--jv-ink);
+  background: var(--jv-canvas);
+}
+.rpt-pager {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rpt-pg {
+  min-width: 36px;
+  height: 36px;
+  border: 2px solid var(--jv-ink);
+  border-radius: 10px;
+  background: var(--jv-white);
+  font: 700 0.86rem/1 var(--font-stage-display);
+  cursor: pointer;
+}
+.rpt-pg[aria-current="page"] {
+  background: var(--jv-coral);
+  color: #fff;
+}
+.rpt-pager [data-stage-ui] {
+  padding: 0.62em 0.7em;
+}
+.rpt-gap {
+  color: var(--jv-muted);
+}
+.rpt-pg {
+  display: grid;
+  place-items: center;
+  padding: 0 6px;
+  text-decoration: none;
+}
+.rpt-pg:hover:not([aria-current]) {
+  background: var(--jv-yellow-soft);
+}
+.rpt-pg:focus-visible {
+  outline: 3px solid var(--jv-ink);
+  outline-offset: 2px;
+}
+.rpt-note {
+  margin: 0;
+  padding: 22px 16px;
+  color: var(--jv-muted);
+}
+.rpt-note a,
+.rpt-note button {
+  font-weight: 700;
+  text-decoration: underline;
+}
+.rpt-list[aria-busy] .rpt-r {
+  opacity: 0.55;
+}
+.rpt-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 46px 20px;
+  text-align: center;
+}
+.rpt-emic {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border: 2.5px solid var(--jv-ink);
+  border-radius: 16px;
+  background: var(--jv-yellow-soft);
+  box-shadow: 2px 2px 0 0 var(--jv-ink);
+  margin-bottom: 4px;
+}
+.rpt-emic svg {
+  width: 22px;
+  height: 22px;
+}
+/* a room's report */
+.rr-recap {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 14px 20px;
+  align-items: center;
+  padding: 16px;
+  border-bottom: 2.5px solid var(--jv-ink);
+}
+.rr-recap h2 {
+  font-size: clamp(1.1rem, 1.7vw, 1.4rem);
+  margin: 6px 0 4px;
+}
+.rr-recap p {
+  margin: 0;
+  color: var(--jv-muted);
+  font-size: 0.88rem;
+}
+.rr-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.rr-stats .rp-stat {
+  padding: 10px 11px;
+}
+.rr-stats .rp-stat b {
+  font-size: 1.15rem;
+}
+.rr-sub {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 14px;
+  flex-wrap: wrap;
+  padding: 12px 16px 10px;
+  border-bottom: 1.5px solid var(--line);
+}
+.rp-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 2px solid var(--jv-ink);
+  border-radius: 12px;
+  background: var(--jv-white);
+  box-shadow: 2px 2px 0 0 var(--jv-ink);
+  animation: rp-row 0.45s cubic-bezier(0.2, 1.2, 0.3, 1) both;
+}
+.rp-stat .k {
+  font: 700 0.66rem/1.2 var(--font-stage);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--jv-muted);
+}
+.rp-stat b {
+  line-height: 1;
+}
+.rr-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rr-quiz {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) minmax(110px, 22%) auto;
+  gap: 12px;
+  align-items: center;
+}
+.rr-no {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border: 2.5px solid var(--jv-ink);
+  border-radius: 14px;
+  background: var(--jv-white);
+  box-shadow: 2px 2px 0 0 var(--jv-ink);
+  font: 800 1rem/1 var(--font-stage-display);
+}
+.rr-quiz:first-child {
+  border-top: 0;
+}
+.rr-quiz.off {
+  cursor: default;
+}
+.rr-quiz.off:hover {
+  background: none;
+}
+/* looks like a button; the row around it is the link */
+.rr-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55em;
+  padding: 0.62em 0.9em;
+  border: 2px solid var(--jv-ink);
+  border-radius: 11px;
+  background: var(--jv-white);
+  box-shadow: 0 4px 0 var(--jv-ink);
+  font: 600 0.82rem/1 var(--font-stage);
+  white-space: nowrap;
+}
+.rr-foot {
+  margin: 0;
+  padding: 12px 16px;
+  border-top: 1.5px solid var(--line);
+}
+/* a combined report */
+.cb-top .rp-eyebrow {
+  align-self: center;
+}
+.cb-lede {
+  margin: 0;
+  padding: 14px 16px 0;
+  line-height: 1.45;
+}
+.rpt-bar > span {
+  align-self: center;
+}
+.cb-stats {
+  display: flex;
+  border: 2px solid var(--jv-ink);
+  border-radius: 12px;
+  background: var(--jv-white);
+  overflow: hidden;
+}
+.cb-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 13px;
+  border-left: 1.5px solid var(--line);
+}
+.cb-stat:first-child {
+  border-left: 0;
+}
+.cb-stat .k {
+  font: 700 0.58rem/1.2 var(--font-stage);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--jv-muted);
+  white-space: nowrap;
+}
+.cb-stat b {
+  font-size: 1rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+.cb-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px 16px;
+  border-bottom: 2.5px solid var(--jv-ink);
+}
+.cb-fh {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+}
+.cb-fh > div:first-child {
+  display: grid;
+  gap: 4px;
+}
+.cb-fh h2 {
+  font-size: 1.15rem;
+}
+.cb-all {
+  display: flex;
+  gap: 8px;
+}
+.cb-sess {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 236px;
+  overflow-y: auto;
+  padding: 2px 5px 5px 2px;
+  scrollbar-width: thin;
+}
+.rp .cb-more {
+  align-self: flex-start;
+}
+.cb-s {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 2px solid var(--jv-ink);
+  border-radius: 10px;
+  background: var(--jv-white);
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    box-shadow 0.15s;
+}
+.cb-s:hover {
+  background: var(--jv-yellow-soft);
+}
+.cb-s.on {
+  box-shadow: 2px 2px 0 0 var(--jv-ink);
+}
+.cb-s:focus-within {
+  box-shadow: 0 0 0 3px var(--jv-yellow);
+}
+.cb-s input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--jv-ink);
+}
+.cb-s b {
+  font-size: 0.92rem;
+  white-space: nowrap;
+}
+.cb-s .rp-note {
+  font-size: 0.82rem;
+}
+
+/* a player on a board: rank, ball, name, bar, score */
+.rr-row {
+  display: grid;
+  grid-template-columns: 40px 34px minmax(0, 1fr) minmax(90px, 26%) 84px;
+  gap: 12px;
+  align-items: center;
+  padding: 9px 16px 9px 12px;
+  border-top: 1.5px solid var(--line);
+  animation: rp-row 0.45s cubic-bezier(0.2, 1, 0.3, 1) both;
+  animation-delay: calc(0.22s + var(--i) * 0.045s);
+}
+.rr-row.cb {
+  grid-template-columns: 40px 34px minmax(0, 1fr) minmax(70px, 20%) 84px;
+}
+.rr-row .rk {
+  font: 700 0.92rem/1 var(--font-stage-display);
+  text-align: center;
+  color: var(--jv-muted);
+  font-variant-numeric: tabular-nums;
+}
+.rp .rr-row .stage-avatar {
+  width: 34px;
+  height: 34px;
+}
+.rr-row b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.98rem;
+}
+.rr-row b em {
+  margin-left: 0.6em;
+  padding: 0.25em 0.6em;
+  border: 1.5px solid var(--jv-ink);
+  border-radius: 99px;
+  background: var(--jv-white);
+  font: 700 0.62rem/1 var(--font-stage);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+.rr-row b small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 500 0.78rem/1.3 var(--font-stage);
+  color: var(--jv-muted);
+}
+.rr-row .sc {
+  text-align: right;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+.rr-bar {
+  height: 10px;
+  border-radius: 99px;
+  background: var(--jv-white);
+  border: 1.5px solid var(--jv-ink);
+  overflow: hidden;
+}
+.rr-bar i {
+  display: block;
+  height: 100%;
+  width: var(--w);
+  border-radius: 99px 0 0 99px;
+  border-right: 1.5px solid var(--jv-ink);
+  background: var(--jv-yellow);
+  transform-origin: left center;
+  animation: rp-bar 0.8s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+  animation-delay: calc(0.3s + var(--i) * 0.045s);
+}
+.rr-row.p1,
+.rr-row.p2,
+.rr-row.p3 {
+  padding-top: 13px;
+  padding-bottom: 13px;
+  border-top: 2.5px solid var(--jv-ink);
+}
+.rr-row.p1 {
+  background: var(--jv-yellow);
+}
+.rr-row.p2 {
+  background: var(--jv-salmon);
+}
+.rr-row.p3 {
+  background: #a5e6c4;
+}
+/* players who share a place are one block */
+.rr-row.p1 + .rr-row.p1,
+.rr-row.p2 + .rr-row.p2,
+.rr-row.p3 + .rr-row.p3 {
+  border-top: 1.5px solid var(--line);
+}
+.rr-row:is(.p1, .p2, .p3) + .rr-row:not(.p1, .p2, .p3) {
+  border-top: 2.5px solid var(--jv-ink);
+}
+.rr-row:first-child {
+  border-top: 0;
+}
+.rr-row.p1 .rk,
+.rr-row.p2 .rk,
+.rr-row.p3 .rk {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: var(--jv-white);
+  border: 2px solid var(--jv-ink);
+  color: var(--jv-ink);
+  font-size: 1rem;
+  font-weight: 800;
+}
+.rr-row.p1 b,
+.rr-row.p2 b,
+.rr-row.p3 b {
+  font: 800 1.08rem/1.2 var(--font-stage-display);
+}
+.rr-row.p1 .sc,
+.rr-row.p2 .sc,
+.rr-row.p3 .sc {
+  font-size: 1.08rem;
+  font-weight: 800;
+}
+.rr-row.p1 .rr-bar i,
+.rr-row.p2 .rr-bar i,
+.rr-row.p3 .rr-bar i {
+  background: var(--jv-ink);
+}
+.rr-row.you:not(.p1):not(.p2):not(.p3) {
+  background: var(--jv-lavender);
+}
+.rp .cb-gen {
+  align-self: flex-start;
+}
+.rp .cb-gen.due {
+  animation: rp-due 1.3s ease-in-out infinite;
+}
+@keyframes rp-due {
+  50% {
+    filter: brightness(1.12);
+    transform: translateY(-2px);
+    box-shadow: 0 7px 0 var(--jv-ink);
+  }
+}
+@media (max-width: 899px) {
+  .rp-sheet,
+  .stage-no-gl .rp-sheet {
+    top: 39%;
+    left: 10px;
+    right: 10px;
+    /* the open room's reminder stands under the list, not on it */
+    bottom: calc(14px + var(--jv-dock, 0px));
+    margin-left: 0;
+    width: auto;
+    border-width: 2px;
+    border-radius: 16px;
+    box-shadow: 4px 4px 0 var(--jv-ink);
+  }
+  .rp-head,
+  .stage-no-gl .rp-head {
+    left: 10px;
+    top: 84px;
+    max-width: calc(100% - 20px);
+    margin-left: 0;
+    gap: 8px;
+    padding: 6px 12px;
+    border-width: 2px;
+    border-radius: 13px;
+    box-shadow: 3px 3px 0 var(--jv-ink);
+  }
+  .rp-head h1 {
+    font-size: 0.92rem;
+  }
+  .rp-head .rp-note {
+    font-size: 0.76rem;
+  }
+  .rp-head .rp-back {
+    padding: 0.5em 0.55em;
+    margin-left: -6px;
+  }
+  .rp-back span {
+    display: none;
+  }
+  .rp-sheet {
+    animation-name: rp-up;
+  }
+  .stage-no-gl .rp-sheet {
+    top: 136px;
+  }
+}
+/* a narrow sheet (a phone, or a small window): the table becomes a list of cards, each field with its own label */
+@container rp (max-width: 660px) {
+  .rpt-bar {
+    padding: 10px;
+  }
+  .rpt-tabs {
+    width: 100%;
+  }
+  .rpt-tabs button {
+    flex: 1 1 0;
+    padding: 0.7em 0.4em;
+  }
+  .rpt-filters {
+    width: 100%;
+  }
+  .rpt-f {
+    flex: 1 1 130px;
+    min-width: 0;
+    height: 38px;
+  }
+  .rpt-f input,
+  .rpt-f select {
+    width: 100%;
+    min-width: 0;
+  }
+  .rpt-filters {
+    flex-wrap: nowrap;
+  }
+  .rpt-f {
+    flex: 1 1 0;
+    padding: 0 10px;
+    gap: 6px;
+  }
+  .rpt-sortsel {
+    display: inline-flex;
+    position: relative;
+    flex: 0 0 40px;
+    padding: 0;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .rpt-sortsel svg {
+    color: var(--jv-ink);
+  }
+  .rpt-sortsel select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .rpt-by {
+    display: inline;
+  }
+  .rpt-show {
+    display: none;
+  }
+  .rpt-h {
+    display: none;
+  }
+  .rpt-r {
+    padding: 12px 36px 12px 14px;
+  }
+  .rpt-list > .rpt-r:first-child {
+    border-top: 0;
+  }
+  .rpt-grid.q,
+  .rpt-grid.r {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px 14px;
+  }
+  .rpt-grid .rpt-name {
+    grid-column: 1 / -1;
+  }
+  .rpt-r .ctr {
+    justify-content: flex-start;
+    text-align: left;
+  }
+  .rpt-grid [data-l] {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  .rpt-grid [data-l]::before {
+    content: attr(data-l);
+    font: 700 0.6rem/1.2 var(--font-stage);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--jv-muted);
+  }
+  .rpt-grid .rpt-acc {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .rpt-grid .rpt-acc::before {
+    flex: 1 1 100%;
+  }
+  .rpt-grid [data-l="Started at"] {
+    order: 1;
+  }
+  .rpt-grid [data-l="Ended at"] {
+    order: 2;
+  }
+  .rpt-grid [data-l="Participants"] {
+    order: 3;
+  }
+  .rpt-grid [data-l="Questions"],
+  .rpt-grid [data-l="Completed quizzes"] {
+    order: 4;
+  }
+  .rpt-grid [data-l="Accuracy"],
+  .rpt-grid [data-l="Status"] {
+    order: 5;
+    grid-column: 1 / -1;
+  } /* a card reads: name, when it started and ended, how big it was, how it went */
+  .rpt-go {
+    position: absolute;
+    right: 10px;
+    top: 13px;
+  }
+  .rpt-foot {
+    padding: 8px 10px;
+    justify-content: center;
+  }
+  .rr-recap {
+    grid-template-columns: 1fr;
+    padding: 12px 14px;
+  }
+  .rr-stats .rp-stat {
+    padding: 8px 10px;
+  }
+  .rr-stats .rp-stat b {
+    font-size: 1.02rem;
+  }
+  .rr-sub {
+    padding: 10px 14px 8px;
+  }
+  .rr-row,
+  .rr-row.cb {
+    grid-template-columns: 30px 28px minmax(0, 1fr) auto;
+    gap: 9px;
+    padding: 8px 14px 8px 10px;
+  }
+  .rp .rr-row .stage-avatar {
+    width: 28px;
+    height: 28px;
+  }
+  .rr-row b {
+    font-size: 0.92rem;
+  }
+  .rr-row .sc {
+    font-size: 0.88rem;
+  }
+  .rr-row:is(.p1, .p2, .p3) {
+    padding-top: 9px;
+    padding-bottom: 9px;
+  }
+  .rr-row:is(.p1, .p2, .p3) .rk {
+    width: 28px;
+    height: 28px;
+    font-size: 0.82rem;
+  }
+  .rr-row:is(.p1, .p2, .p3) b,
+  .rr-row:is(.p1, .p2, .p3) .sc {
+    font-size: 0.95rem;
+  }
+  .rpt-pg.far,
+  .rpt-gap,
+  .rpt-tip {
+    display: none;
+  }
+  .rr-row .rr-bar {
+    display: none;
+  }
+  .rr-row b small {
+    white-space: normal;
+  }
+  .rr-quiz {
+    grid-template-columns: 36px minmax(0, 1fr);
+    padding: 12px 14px;
+  }
+  .rr-quiz .rpt-acc {
+    width: 100%;
+  }
+  .rr-quiz > .rpt-acc,
+  .rr-quiz .rpt-link,
+  .rr-quiz > .rp-note {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .cb-top {
+    gap: 8px;
+  }
+  .cb-stats {
+    width: 100%;
+  }
+  .cb-lede {
+    padding: 12px 12px 0;
+  }
+  .cb-stat {
+    flex: 1 1 0;
+    padding: 7px 9px;
+    min-width: 0;
+  }
+  .cb-stat:first-child {
+    flex-grow: 1.35;
+  }
+  .cb-stat .k {
+    letter-spacing: 0.06em;
+  }
+  .cb-form {
+    padding: 12px;
+  }
+  .cb-s {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    padding: 8px 10px;
+  }
+  .cb-s .rp-note {
+    flex: 1 1 100%;
+    padding-left: 27px;
+  }
+  .rp .cb-gen {
+    align-self: stretch;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-head,
+  .rp-sheet,
+  .rp-stat,
+  .rpt-r,
+  .rr-row,
+  .rr-bar i,
+  .rp .cb-gen.due {
+    animation: none;
+  }
+  .rpt-pill.moves {
+    transition: none;
+  }
+}

@@ -1,372 +1,223 @@
 <template>
-  <main
-    class="flex min-h-screen flex-col gap-8 bg-jv-canvas px-4 py-5 sm:gap-10 sm:px-6 md:px-8 md:py-6"
-  >
-    <div
-      class="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between"
-    >
-      <div class="min-w-0">
-        <h1
-          class="font-headings text-[38px] leading-none text-jv-ink min-[420px]:text-[44px] sm:text-[52px] md:text-[56px]"
-        >
-          Reports
-        </h1>
-        <div
-          class="ml-1 mt-1 h-3 w-40 rounded-full border-b-[3px] border-jv-yellow sm:ml-2 sm:w-48"
-          aria-hidden="true"
-        ></div>
-      </div>
-
-      <div
-        v-if="reportType === 'quizzes'"
-        class="flex flex-col sm:flex-row gap-4 items-center"
-      >
-        <label
-          class="jv-focus-within flex h-11 w-full sm:w-auto min-w-[200px] rotate-[1deg] items-center gap-2.5 jv-border-rough bg-jv-white px-3 shadow-brutal-sm sm:h-12 sm:px-4 cursor-pointer hover:bg-jv-white/80 transition-colors"
-        >
-          <Calendar
-            class="size-5 shrink-0 text-jv-ink/40"
-            :stroke-width="2.4"
-          />
-          <input
-            v-model="date"
-            aria-label="Filter quizzes by start date"
-            type="datetime-local"
-            class="h-full min-w-0 flex-1 bg-transparent text-[15px] font-semibold text-jv-ink outline-none sm:text-[16px]"
-          />
-        </label>
-        <label
-          class="jv-focus-within flex h-11 w-full sm:w-auto min-w-[220px] rotate-[-1deg] items-center gap-2.5 jv-border-rough bg-jv-white px-3 shadow-brutal-sm sm:h-12 sm:px-4 hover:bg-jv-white/80 transition-colors"
-        >
-          <Search class="size-5 shrink-0 text-jv-ink/40" :stroke-width="2.4" />
-          <input
-            v-model="nameInput"
-            aria-label="Search quiz"
-            type="search"
-            class="h-full min-w-0 flex-1 bg-transparent text-[15px] font-semibold text-jv-ink outline-none placeholder:text-jv-ink/45 sm:text-[16px]"
-            placeholder="Search quiz"
-          />
-        </label>
-      </div>
-      <label
-        v-if="reportType === 'rooms'"
-        class="jv-focus-within flex h-11 w-full items-center gap-2.5 rotate-[1deg] jv-border-rough bg-jv-white px-3 shadow-brutal-sm sm:h-12 sm:w-auto"
-      >
-        <Calendar class="size-5 shrink-0 text-jv-ink/40" :stroke-width="2.4" />
-        <input
-          v-model="roomDate"
-          type="datetime-local"
-          aria-label="Filter rooms by start date"
-          class="h-full min-w-0 flex-1 bg-transparent text-[15px] font-semibold text-jv-ink outline-none sm:text-[16px]"
-        />
-      </label>
+  <!-- An ordinary page: the bar chart stands on the stage and stays in view, the list scrolls
+       under it. -->
+  <div ref="root" class="rp rl">
+    <div ref="top" class="rl-top">
+      <h1>Reports</h1>
+      <dl v-if="stats" class="rl-stats">
+        <div v-for="stat in stats" :key="stat.label">
+          <dt>{{ stat.label }}</dt>
+          <dd>{{ stat.value }}</dd>
+        </div>
+      </dl>
+      <p class="rl-hint">{{ hint }}</p>
     </div>
 
-    <div
-      class="grid w-full grid-cols-2 items-stretch gap-1 jv-border-rough bg-jv-white p-1 sm:flex sm:w-fit sm:items-center shadow-brutal-sm"
-      role="group"
-      aria-label="Report type"
-    >
+    <!-- The periods as buttons: for the keyboard, and in sight where there is no 3D chart. -->
+    <nav v-if="chart.unit !== 'show'" class="rl-periods" aria-label="Periods">
       <button
-        v-for="tab in ['quizzes', 'rooms']"
-        :key="tab"
+        v-for="(period, k) in chart.bars"
+        :key="period.key"
         type="button"
-        class="cursor-pointer rounded-[6px] px-4 py-2 text-center text-sm font-bold text-jv-ink hover:bg-jv-yellow/40"
-        :class="{ 'bg-jv-yellow/60': reportType === tab }"
-        :aria-pressed="reportType === tab"
-        @click="reportType = tab"
+        :style="{ '--c': toneOf(period.value) }"
+        @focus="tell('hover', k)"
+        @blur="tell('hover', -1)"
+        @click="pressBar(k)"
       >
-        {{ tab === "quizzes" ? "Quiz reports" : "Room reports" }}
+        {{ period.name }}
+        <small
+          >{{ period.count
+          }}<template v-if="period.value != null"
+            >, {{ period.value }}% correct</template
+          ></small
+        >
       </button>
-    </div>
-    <RoomReportList v-if="reportType === 'rooms'" :date="roomDate" />
-    <template v-else>
-      <!-- State: Pending -->
-      <ReportsListSkeleton
-        v-if="quizListPending || quizListStatus === 'idle'"
-        label="Loading quiz reports…"
-      />
+    </nav>
+    <StageButton
+      v-for="side in ['left', 'right']"
+      v-show="ends[side]"
+      :key="side"
+      variant="ghost"
+      class="rl-pan"
+      :style="pans[side]"
+      :aria-label="`${ends[side]} more ${chart.unit === 'show' ? 'bar' : chart.unit}s this way`"
+      @click="pan(side === 'left' ? -1 : 1)"
+      ><component
+        :is="side === 'left' ? ArrowLeft : ArrowRight"
+        aria-hidden="true"
+    /></StageButton>
 
-      <!-- State: Error -->
-      <div
-        v-else-if="quizListError"
-        class="jv-border-rough bg-jv-white p-5 text-[18px] font-semibold text-jv-coral shadow-brutal-sm mt-4"
-      >
-        Error while fetching data: {{ quizListError }}
-      </div>
-
-      <!-- State: Success -->
-      <div v-else class="flex flex-col gap-3">
-        <!-- Table Header (Grid) -->
-        <div
-          v-if="quizList?.data?.data?.length"
-          class="hidden lg:grid grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr] gap-4 px-5 py-2 text-[12px] font-black uppercase tracking-[0.1em] text-jv-muted"
-        >
-          <div
-            role="button"
-            class="flex items-center gap-1 cursor-pointer hover:text-jv-ink transition-colors"
-            @click="sortEventHandler('title')"
-          >
-            QUIZ NAME
-            <ChevronUp
-              v-if="orderBy === 'title' && order === 'asc'"
-              class="size-4"
-            />
-            <ChevronDown
-              v-else-if="orderBy === 'title' && order === 'desc'"
-              class="size-4"
-            />
-            <ChevronsUpDown v-else class="size-4 opacity-40" />
-          </div>
-          <div
-            role="button"
-            class="flex items-center justify-center text-center gap-1 cursor-pointer hover:text-jv-ink transition-colors"
-            @click="sortEventHandler('participants')"
-          >
-            TOTAL <br />
-            PARTICIPANTS
-            <ChevronUp
-              v-if="orderBy === 'participants' && order === 'asc'"
-              class="size-4"
-            />
-            <ChevronDown
-              v-else-if="orderBy === 'participants' && order === 'desc'"
-              class="size-4"
-            />
-            <ChevronsUpDown v-else class="size-4 opacity-40" />
-          </div>
-          <div
-            role="button"
-            class="flex items-center gap-1 cursor-pointer hover:text-jv-ink transition-colors"
-            @click="sortEventHandler('activated_from')"
-          >
-            STARTED AT
-            <ChevronUp
-              v-if="orderBy === 'activated_from' && order === 'asc'"
-              class="size-4"
-            />
-            <ChevronDown
-              v-else-if="orderBy === 'activated_from' && order === 'desc'"
-              class="size-4"
-            />
-            <ChevronsUpDown v-else class="size-4 opacity-40" />
-          </div>
-          <div
-            role="button"
-            class="flex items-center gap-1 cursor-pointer hover:text-jv-ink transition-colors"
-            @click="sortEventHandler('activated_to')"
-          >
-            ENDED AT
-            <ChevronUp
-              v-if="orderBy === 'activated_to' && order === 'asc'"
-              class="size-4"
-            />
-            <ChevronDown
-              v-else-if="orderBy === 'activated_to' && order === 'desc'"
-              class="size-4"
-            />
-            <ChevronsUpDown v-else class="size-4 opacity-40" />
-          </div>
-          <div
-            role="button"
-            class="flex items-center justify-center text-center gap-1 cursor-pointer hover:text-jv-ink transition-colors"
-            @click="sortEventHandler('questions')"
-          >
-            TOTAL <br />
-            QUESTIONS
-            <ChevronUp
-              v-if="orderBy === 'questions' && order === 'asc'"
-              class="size-4"
-            />
-            <ChevronDown
-              v-else-if="orderBy === 'questions' && order === 'desc'"
-              class="size-4"
-            />
-            <ChevronsUpDown v-else class="size-4 opacity-40" />
-          </div>
-          <div class="flex items-center justify-center text-center">
-            ACCURACY
-          </div>
-        </div>
-
-        <!-- No Data -->
-        <ReportsListEmpty
-          v-if="!quizList?.data?.data?.length"
-          v-bind="quizEmptyState"
-        />
-
-        <!-- Cards List -->
-        <div
-          v-for="(quiz, index) in quizList?.data?.data"
-          v-else
-          :key="index"
-          class="group/card relative grid cursor-pointer grid-cols-6 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr] gap-x-2 gap-y-2 lg:gap-x-4 lg:gap-y-3 items-start lg:items-center jv-border-rough bg-jv-white pl-3 pr-9 py-2.5 lg:py-4 shadow-brutal-sm transition-all hover:-translate-y-0.5 hover:shadow-brutal-md focus-within:shadow-brutal-md sm:pl-5 sm:pr-10"
-          @click="viewReport(quiz.id, quiz.title)"
-        >
-          <ChevronRight
-            class="pointer-events-none absolute right-3 top-1/2 size-5 -translate-y-1/2 text-jv-muted transition-colors group-hover/card:text-jv-ink"
-            aria-hidden="true"
+    <section ref="card" class="rl-card" aria-label="All reports">
+      <div ref="bar" class="rl-bar">
+        <div class="rl-tools">
+          <DeskTabs
+            v-model="reportType"
+            label="Report type"
+            :tabs="[
+              { value: 'quizzes', label: 'Quiz reports' },
+              { value: 'rooms', label: 'Room reports' },
+            ]"
           />
-          <!-- Quiz Name -->
-          <div class="contents lg:block lg:min-w-0 lg:pr-4">
-            <div class="col-span-full min-w-0">
-              <h3
-                class="font-headings text-[20px] lg:text-[24px] leading-tight text-jv-ink font-bold truncate"
+          <nav v-if="path.length" class="rl-path" aria-label="Period">
+            <button type="button" @click="goToPeriod([])">
+              <ArrowLeft aria-hidden="true" />All reports
+            </button>
+            <template v-for="(period, k) in path" :key="period.key">
+              <button
+                v-if="k < path.length - 1"
+                type="button"
+                @click="goToPeriod(path.slice(0, k + 1))"
               >
-                <a
-                  :href="`/admin/reports/${quiz.id}?title=${encodeURIComponent(decodeQuizTitle(quiz.title))}`"
-                  class="flex min-w-0 items-center gap-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-jv-ink"
-                  @click.stop.prevent="viewReport(quiz.id, quiz.title)"
-                >
-                  <span class="truncate">{{
-                    decodeQuizTitle(quiz.title)
-                  }}</span>
-                </a>
-              </h3>
-              <p
-                v-if="quiz.description.String"
-                class="text-[14px] font-semibold text-jv-muted mt-1 truncate"
-              >
-                {{ quiz.description.String }}
-              </p>
-            </div>
-            <div
-              v-if="quiz.sessions > 1"
-              class="order-last col-span-full flex items-center lg:mt-2"
-            >
-              <span class="group relative inline-flex">
-                <button
-                  type="button"
-                  :aria-describedby="`combine-tip-${quiz.id}`"
-                  class="inline-flex min-h-8 cursor-pointer whitespace-nowrap items-center gap-1 rounded-full border-2 border-jv-ink bg-jv-yellow px-2.5 py-1 text-xs lg:min-h-9 lg:gap-1.5 lg:px-3 lg:text-[13px] font-bold text-jv-ink shadow-brutal-sm transition-transform hover:-rotate-1"
-                  @click.stop="viewCombinedReport(quiz.quiz_id)"
-                >
-                  <Layers class="size-3.5 lg:size-4" :stroke-width="2.4" />
-                  Combine {{ quiz.sessions }} sessions
-                </button>
-                <span
-                  :id="`combine-tip-${quiz.id}`"
-                  role="tooltip"
-                  class="pointer-events-none invisible absolute left-0 top-full z-20 mt-2 w-64 rounded-[6px] border-2 border-jv-ink bg-jv-ink px-3 py-2 text-[13px] font-semibold leading-snug text-white opacity-0 shadow-brutal-sm transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100"
-                >
-                  Combine results from multiple sessions of this quiz into one
-                  leaderboard.
-                </span>
-              </span>
-            </div>
+                <ArrowLeft aria-hidden="true" />{{ period.name }}
+              </button>
+              <b v-else aria-current="true">{{ period.name }}</b>
+            </template>
+          </nav>
+          <div class="rpt-filters">
+            <DateFilter
+              :model-value="isQuizzes ? date : roomDate"
+              :label="`Filter ${isQuizzes ? 'quizzes' : 'rooms'} by start date`"
+              @update:model-value="setDate"
+            />
+            <label v-if="isQuizzes" class="rpt-f rpt-s">
+              <Search aria-hidden="true" />
+              <input
+                ref="search"
+                v-model="nameInput"
+                type="search"
+                aria-label="Search quiz"
+                placeholder="Search quiz"
+                autocomplete="off"
+              />
+            </label>
+            <SortMenu :columns="columns" :sort="sort" @sort="sortBy" />
           </div>
-
-          <!-- Participants -->
-          <div
-            class="order-1 col-span-2 lg:col-span-1 lg:order-none lg:text-center text-[16px] lg:text-[22px] font-bold lg:font-black text-jv-ink"
+        </div>
+        <div class="rl-cols rl-g" :class="isQuizzes ? 'q' : 'r'">
+          <button
+            v-for="column in columns"
+            :key="column.key"
+            type="button"
+            :class="{ ctr: column.center }"
+            :aria-label="`Sort by ${column.label}`"
+            :aria-pressed="column.key === sort.key"
+            @click="sortBy(column.key)"
           >
-            <span
-              class="mb-1 block lg:hidden text-[11px] leading-tight text-jv-muted font-bold uppercase"
-              >Participants:</span
-            >
-            {{ quiz.participants }}
-          </div>
-
-          <!-- Started At -->
-          <div class="hidden lg:block">
-            <div class="text-[15px] font-bold leading-snug text-jv-ink">
-              <div v-if="quiz.activated_from.Time">
-                {{ quiz.activated_from.Time.split(" ")[0] }}
-              </div>
-              <div
-                v-if="quiz.activated_from.Time"
-                class="text-[13px] font-semibold text-jv-muted"
-              >
-                {{ quiz.activated_from.Time.split(" ")[1] }}
-              </div>
-            </div>
-          </div>
-
-          <!-- Ended At -->
-          <div class="hidden lg:block">
-            <div class="text-[15px] font-bold leading-snug text-jv-ink">
-              <div v-if="quiz.activated_to.Time">
-                {{ quiz.activated_to.Time.split(" ")[0] }}
-              </div>
-              <div
-                v-if="quiz.activated_to.Time"
-                class="text-[13px] font-semibold text-jv-muted"
-              >
-                {{ quiz.activated_to.Time.split(" ")[1] }}
-              </div>
-            </div>
-          </div>
-
-          <!-- Questions -->
-          <div
-            class="order-2 col-span-2 lg:col-span-1 lg:order-none lg:text-center text-[16px] lg:text-[22px] font-bold lg:font-black text-jv-ink"
-          >
-            <span
-              class="mb-1 block lg:hidden text-[11px] leading-tight text-jv-muted font-bold uppercase"
-              >Questions:</span
-            >
-            {{ quiz.questions }}
-          </div>
-
-          <!-- Accuracy -->
-          <div
-            class="order-3 col-span-2 lg:col-span-1 lg:order-none lg:flex lg:justify-center"
-          >
-            <span
-              class="mb-1 block lg:hidden text-[11px] leading-tight text-jv-muted font-bold uppercase"
-              >Accuracy:</span
-            >
-            <div
-              class="inline-flex items-center justify-center rounded-md px-1.5 py-0.5 text-[14px] font-black leading-5 lg:jv-border-rough lg:min-w-[90px] lg:px-3 lg:py-1.5 lg:text-[16px] lg:leading-normal lg:shadow-brutal-sm"
-              :class="
-                getAccuracyClass(
-                  (quiz.correct_answers /
-                    (quiz.participants * quiz.questions)) *
-                    100
-                )
-              "
-            >
-              {{
-                (
-                  (quiz.correct_answers /
-                    (quiz.participants * quiz.questions)) *
-                  100
-                ).toFixed(2)
-              }}%
-            </div>
-          </div>
+            {{ column.label }}
+            <ChevronsUpDown v-if="column.key !== sort.key" aria-hidden="true" />
+            <ChevronUp v-else-if="sort.dir === 'asc'" aria-label="ascending" />
+            <ChevronDown v-else aria-label="descending" />
+          </button>
+          <span></span>
         </div>
       </div>
 
-      <!-- Pagination -->
-      <Pagination
-        v-if="!quizListPending && !quizListError && quizList?.data?.count > 0"
-        :page="page"
-        :num-of-records="quizList.data.count / 10"
-      />
-    </template>
-  </main>
+      <div
+        ref="listEl"
+        class="rl-list"
+        :aria-busy="list.busy.value || undefined"
+        @pointermove="overRow"
+        @pointerleave="over = null"
+        @focusin="focusRow"
+      >
+        <p v-if="failed" role="alert" class="rpt-note">
+          {{
+            isQuizzes
+              ? "Unable to load quiz reports."
+              : "Unable to load room reports."
+          }}
+          <button type="button" @click="list.retry()">Try again</button>
+        </p>
+        <ReportsListSkeleton
+          v-else-if="!rows"
+          :label="`Loading ${isQuizzes ? 'quiz' : 'room'} reports…`"
+          :kind="isQuizzes ? 'q' : 'r'"
+        />
+        <ReportsListEmpty v-else-if="!rows.length" v-bind="emptyState" />
+        <template v-for="(report, k) in rows" v-else :key="report.id">
+          <h2 v-if="sectionAt(from0 + k)" class="rl-sec">
+            <b>{{ sectionAt(from0 + k).name }}</b>
+            <span
+              >{{ sectionAt(from0 + k).count
+              }}<template v-if="sectionAt(from0 + k).value != null">
+                · {{ sectionAt(from0 + k).value }}% correct</template
+              ></span
+            >
+          </h2>
+          <ReportRow
+            :data-row="from0 + k"
+            :report="report"
+            :quiz="isQuizzes"
+            :name="nameOf(report)"
+            :href="hrefOf(report)"
+            :current="from0 + k === current"
+            @open="openReport(report)"
+            @combine="leaveTo(`/admin/reports/combined/${report.quiz_id}`)"
+          />
+        </template>
+        <div v-if="!failed && rows && total" class="rpt-foot">
+          <span v-if="rows.length" class="rp-note" role="status"
+            >Showing {{ (from0 + 1).toLocaleString() }} to
+            {{ (from0 + rows.length).toLocaleString() }} of
+            {{ total.toLocaleString() }}</span
+          >
+          <DeskPager v-if="pages > 1" :page="page" :pages="pages" />
+        </div>
+      </div>
+    </section>
+    <StageButton v-show="far" size="sm" class="rl-up" @click="toTop"
+      ><ChevronUp aria-hidden="true" />Top</StageButton
+    >
+  </div>
 </template>
 
 <script setup>
-import { computed, ref, watch } from "vue";
-import { format, formatISO } from "date-fns";
-import { useDebounceFn } from "@vueuse/core";
 import {
-  Search,
-  Calendar,
-  ChevronUp,
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from "vue";
+import {
+  useDebounceFn,
+  useEventListener,
+  useResizeObserver,
+} from "@vueuse/core";
+import {
+  ArrowLeft,
+  ArrowRight,
   ChevronDown,
   ChevronsUpDown,
-  Layers,
-  ChevronRight,
+  ChevronUp,
+  Search,
 } from "lucide-vue-next";
-import Pagination from "~/components/Pagination.vue";
-import { decodeQuizTitle } from "~/composables/quizTitle";
+import StageButton from "~/components/landing/stage/StageButton.vue";
+import ReportsListEmpty from "~/components/reports/ListEmpty.vue";
+import ReportsListSkeleton from "~/components/reports/ListSkeleton.vue";
+import DateFilter from "~/components/reports/desk/DateFilter.vue";
+import DeskTabs from "~/components/reports/desk/Tabs.vue";
+import SortMenu from "~/components/reports/desk/SortMenu.vue";
+import DeskPager from "~/components/reports/desk/Pager.vue";
+import ReportRow from "~/components/reports/list/Row.vue";
+import {
+  averageOf,
+  chartOf,
+  readPeriod,
+  useReportChart,
+  winnerColor,
+} from "~/composables/reportChart";
+import {
+  REPORTS_PAGE,
+  useQuizReports,
+  useRoomReports,
+} from "~/composables/reportList";
+import { roomCode } from "~/composables/reportsDesk";
+import { toneOf } from "~/lib/stage/tones";
 
-definePageMeta({
-  layout: "empty",
-});
+// The page puts itself back where it was left, once its rows are there.
+definePageMeta({ layout: "stage", dockLeft: true, scrollToTop: false });
 
 useSeoMeta({
   title: "Reports - jovVix",
@@ -375,130 +226,508 @@ useSeoMeta({
   robots: "noindex, nofollow",
 });
 
-const reportType = ref(useRoute().query.type === "rooms" ? "rooms" : "quizzes");
-watch(reportType, (type) => {
-  const current = useRoute();
-  navigateTo(
-    { path: current.path, query: { ...current.query, type } },
-    { replace: true }
-  );
-});
-const roomDate = ref("");
-const { apiUrl } = useRuntimeConfig().public;
-const headers = useRequestHeaders(["cookie"]);
+const QUIZ_COLUMNS = [
+  { key: "title", label: "Quiz" },
+  { key: "activated_from", label: "Started at" },
+  { key: "activated_to", label: "Ended at" },
+  { key: "participants", label: "Participants", center: true },
+  { key: "questions", label: "Questions", center: true },
+  { key: "accuracy", label: "Accuracy" },
+];
+const ROOM_COLUMNS = [
+  { key: "code", label: "Room" },
+  { key: "started", label: "Started at" },
+  { key: "finished", label: "Ended at" },
+  { key: "participants", label: "Participants", center: true },
+  { key: "rounds", label: "Completed quizzes", center: true },
+  { key: "ended", label: "Status" },
+];
+
 const route = useRoute();
-const page = computed(() => Number(route.query.page) || 1);
+/* another list starts at its first page */
+const goQuery = (query, options) =>
+  navigateTo(
+    { path: route.path, query: { ...route.query, page: undefined, ...query } },
+    options
+  );
+const page = computed(() => Math.max(1, Number(route.query.page) || 1));
+
+const reportType = ref(route.query.type === "rooms" ? "rooms" : "quizzes");
+const isQuizzes = computed(() => reportType.value === "quizzes");
+const word = computed(() => (isQuizzes.value ? "show" : "room"));
+watch(reportType, (type) => goQuery({ type }, { replace: true }));
+
+/* ---- filters ---- */
 const order = computed(() => route.query.order || "desc");
-const orderBy = computed(() => route.query.orderBy || "activated_to");
-const date = ref(route.query.date);
+const orderBy = computed(() => route.query.orderBy || "activated_from");
+const roomSort = ref({ key: "started", dir: "desc" });
+const date = ref(route.query.date || "");
+const roomDate = ref("");
 const name = computed(() => route.query.name || "");
 const nameInput = ref(route.query.name);
-
-const {
-  data: quizList,
-  error: quizListError,
-  pending: quizListPending,
-  status: quizListStatus,
-  execute: loadQuizReports,
-} = useFetch(`${apiUrl}/admin/reports/list`, {
-  lazy: true,
-  immediate: reportType.value === "quizzes",
-  watch: false,
-  transform: (quizList) => {
-    quizList.data.data = quizList.data?.data?.map((quiz) => {
-      quiz.activated_from.Time = format(
-        formatISO(quiz.activated_from.Time),
-        "dd-MMM-yyyy HH:mm:ss"
-      );
-      quiz.activated_to.Time = format(
-        formatISO(quiz.activated_to.Time),
-        "dd-MMM-yyyy HH:mm:ss"
-      );
-      return quiz;
-    });
-    return quizList;
-  },
-  credentials: "include",
-  headers: headers,
-  query: {
-    page,
-    orderBy,
-    order,
-    name,
-    date,
-  },
-});
-watch([reportType, page, orderBy, order, name, date], ([type]) => {
-  if (type === "quizzes") loadQuizReports();
-});
-useSessionExpiredRedirect(
-  computed(() => (reportType.value === "quizzes" ? quizListError.value : null))
+/* the periods the reader has stepped into, the widest first */
+const path = computed(() =>
+  String(route.query.period || "")
+    .split(",")
+    .map(readPeriod)
+    .filter(Boolean)
 );
+const goToPeriod = (periods) =>
+  goQuery({ period: periods.map((p) => p.key).join(",") || undefined });
+const inside = computed(() => path.value.at(-1));
 
-const quizEmptyState = computed(() => {
-  if (quizList.value?.data?.count > 0) {
+/* from the later of the two: the date that was picked, or the start of the period */
+const startOf = (picked) => {
+  const day = picked ? new Date(picked) : null,
+    start = inside.value?.start;
+  if (!day || Number.isNaN(day.getTime())) return start || null;
+  return start && start > day ? start : day;
+};
+const quizFilter = computed(() => ({
+  name: name.value,
+  date: startOf(date.value)?.toISOString() || "",
+  to: inside.value?.end.toISOString() || "",
+}));
+const setDate = (value) => {
+  if (isQuizzes.value) date.value = value;
+  else roomDate.value = value;
+  if (path.value.length || page.value > 1) goToPeriod([]);
+};
+const debouncedSearch = useDebounceFn(
+  (text) => goQuery({ name: text || undefined }),
+  500
+);
+watch(nameInput, debouncedSearch);
+
+/* ---- sorting ---- */
+const columns = computed(() => (isQuizzes.value ? QUIZ_COLUMNS : ROOM_COLUMNS));
+const sort = computed(() =>
+  isQuizzes.value ? { key: orderBy.value, dir: order.value } : roomSort.value
+);
+/* A heading pressed again turns the list round; a new one starts with names from A and everything
+   else from the newest or the most. */
+const sortBy = (key, to) => {
+  const now = sort.value,
+    turned = now.dir === "asc" ? "desc" : "asc",
+    first = key === "title" || key === "code" ? "asc" : "desc",
+    dir = to || (key === now.key ? turned : first);
+  if (isQuizzes.value) goQuery({ orderBy: key, order: dir });
+  else {
+    roomSort.value = { key, dir };
+    if (page.value > 1) goQuery({});
+  }
+};
+
+/* ---- the reports ---- */
+const left = useState("reports-list-left", () => null);
+const kept =
+  import.meta.client && left.value?.path === route.fullPath ? left.value : null;
+left.value = null;
+const quizzes = useQuizReports({
+  active: isQuizzes,
+  page,
+  filter: quizFilter,
+  order,
+  orderBy,
+  kept: isQuizzes.value ? kept : null,
+});
+const rooms = useRoomReports({
+  active: computed(() => !isQuizzes.value),
+  page,
+  from: computed(() => startOf(roomDate.value)),
+  to: computed(() => inside.value?.end),
+  sort: roomSort,
+});
+if (kept?.roomSort) {
+  roomSort.value = kept.roomSort;
+  roomDate.value = kept.roomDate;
+}
+const list = computed(() => (isQuizzes.value ? quizzes : rooms));
+const rows = computed(() => list.value.rows.value);
+const reports = computed(() => list.value.reports.value);
+const total = computed(() => list.value.total.value);
+const pages = computed(() => Math.ceil(total.value / REPORTS_PAGE));
+/* the place in the whole list of the first row on this page */
+const from0 = computed(() => (page.value - 1) * REPORTS_PAGE);
+const failed = computed(() => list.value.error.value);
+useSessionExpiredRedirect(computed(() => list.value.error.value));
+
+const nameOf = (report) =>
+  isQuizzes.value ? report.name : `Room ${roomCode(report.code)}`;
+const hrefOf = (report) =>
+  isQuizzes.value
+    ? `/admin/reports/${report.id}?title=${encodeURIComponent(report.name)}`
+    : `/room/report/${report.id}`;
+const emptyState = computed(() => {
+  if (total.value)
     return {
-      title: "No quiz reports on this page",
+      title: `No ${isQuizzes.value ? "quiz" : "room"} reports on this page`,
       description: "Go to a previous page to see available reports.",
     };
-  }
-  if (name.value || date.value) {
+  if (path.value.length)
+    return {
+      title: `Nothing was played in ${inside.value.name}`,
+      description: "Go back to all reports, or pick another date.",
+    };
+  if (!isQuizzes.value)
+    return roomDate.value
+      ? {
+          title: "No rooms match the selected date",
+          description: "Choose an earlier date or clear the date filter.",
+        }
+      : {
+          title: "No room reports yet",
+          description: "Reports appear here after you host a quiz in a room.",
+        };
+  if (name.value || date.value)
     return {
       title: "No matching quiz reports",
-      description: "Try a different quiz title or clear the date filter.",
+      description: !date.value
+        ? "Try a different quiz title."
+        : name.value
+          ? "Try a different quiz title or clear the date filter."
+          : "Choose an earlier date or clear the date filter.",
     };
-  }
   return {
     title: "No quiz reports yet",
     description: "Reports appear here after you finish hosting a quiz.",
   };
 });
 
-// The title names the downloaded PDF; the report API does not return it.
-const viewReport = (activeQuizId, title) => {
-  navigateTo({
-    path: `/admin/reports/${activeQuizId}`,
-    query: { title: decodeQuizTitle(title) },
-  });
+/* ---- the chart ---- */
+const byDate = computed(() =>
+  ["started", "activated_from"].includes(sort.value.key)
+);
+const chart = computed(() =>
+  chartOf(reports.value, {
+    word: word.value,
+    oldestFirst: byDate.value && sort.value.dir === "asc",
+  })
+);
+/* sorted by date, the list says where each period starts, and at its top which one goes on */
+const sectionAt = (k) => {
+  const { unit, bars, barOf } = chart.value;
+  if (!byDate.value || unit === "show") return null;
+  if (k !== from0.value && barOf[k] === barOf[k - 1]) return null;
+  return bars[barOf[k]];
 };
-
-const viewCombinedReport = (quizId) => {
-  navigateTo(`/admin/reports/combined/${quizId}`);
-};
-
-const sortEventHandler = (columnName) => {
-  let ordercol = order.value;
-  if (columnName === orderBy.value) {
-    ordercol = ordercol === "asc" ? "desc" : "asc";
-  }
-  navigateTo({
-    path: route.path,
-    query: {
-      ...route.query,
-      orderBy: columnName,
-      order: ordercol,
-    },
-  });
-};
-
-const debouncedNavigateTo = useDebounceFn((query) => {
-  navigateTo({
-    path: route.path,
-    query: query,
-  });
-}, 500);
-
-watch(nameInput, (newName) => {
-  debouncedNavigateTo({
-    ...route.query,
-    name: newName,
-  });
+const stats = computed(() => {
+  if (!reports.value.length) return null;
+  const average = averageOf(reports.value),
+    players = reports.value.reduce((sum, r) => sum + r.participants, 0),
+    some = (n, one) => ({
+      value: n.toLocaleString(),
+      label: n === 1 ? one : `${one}s`,
+    });
+  return [
+    some(reports.value.length, word.value),
+    some(players, "player"),
+    { value: average == null ? "–" : `${average}%`, label: "correct" },
+  ];
+});
+const hint = computed(() => {
+  if (!reports.value.length) return "";
+  return chart.value.unit === "show"
+    ? `Each bar is one ${word.value}.`
+    : `Each bar is a ${chart.value.unit}. Pick one.`;
 });
 
-const getAccuracyClass = (accuracy) => {
-  if (isNaN(accuracy)) return "bg-jv-white text-jv-ink";
-  if (accuracy >= 60) return "bg-[#d1f4e0] text-[#1e5631]";
-  if (accuracy >= 40) return "bg-jv-yellow text-jv-ink";
-  return "bg-jv-coral text-white";
+const root = ref(null),
+  top = ref(null),
+  card = ref(null),
+  bar = ref(null),
+  listEl = ref(null),
+  search = ref(null);
+const stage = useStage();
+const { tell, at, more } = useReportChart("reports");
+const ends = ref({ left: 0, right: 0 }),
+  pans = ref({ left: {}, right: {} }),
+  far = ref(false);
+
+/* the row the reader is on */
+const current = ref(-1);
+const mark = (k) => {
+  current.value = k;
+  const report = reports.value[k];
+  if (!report) return;
+  tell("focus", {
+    i: chart.value.barOf[k],
+    color: winnerColor(rows.value?.[k - from0.value]?.winner),
+    players: report.participants,
+  });
+  ends.value = more();
 };
+
+/* The space the chart has: between the menu and the list as they are before anything is scrolled. The
+   stage stands still while the list scrolls. The rows that go up behind the list's bar are cut off
+   there. The words leave with the page, and the list goes over the stage. */
+const wordsBox = (element) => {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  const { left, top, right, bottom } = range.getBoundingClientRect(),
+    y = window.scrollY;
+  return [left, top + y, right, bottom + y];
+};
+const fit = () => {
+  if (!bar.value) return;
+  const W = window.innerWidth,
+    H = window.innerHeight,
+    wide = W > 860,
+    nav =
+      document.querySelector("[data-stage-nav]")?.getBoundingClientRect()
+        .bottom || 0;
+  top.value.style.top = `${nav + (wide ? 20 : 10)}px`;
+  const b = bar.value.getBoundingClientRect(),
+    rest = card.value.getBoundingClientRect().top + window.scrollY,
+    cut = b.bottom - 14 - listEl.value.getBoundingClientRect().top;
+  listEl.value.style.clipPath =
+    cut > 0 ? `inset(${cut}px -14px -14px -4px)` : "";
+  const sheet = card.value.getBoundingClientRect(),
+    head = top.value.getBoundingClientRect(),
+    /* the words beside the chart; the title is above it */
+    words = [...top.value.children].map(wordsBox),
+    /* The same room on both sides, so the stage stands exactly in the middle: what the words take,
+       and on a small window no more than that. */
+    side =
+      W > 1100
+        ? Math.max(head.right + 10, W - sheet.right - 10)
+        : Math.max(...words.slice(1).map((box) => box[2])) + 14,
+    inset = {
+      top: wide ? nav + 6 : words.at(-1)[3] + 2,
+      left: wide ? side : 6,
+      right: wide ? W - (sheet.left + sheet.right - side) : 6,
+      bottom: H - rest + 8,
+    },
+    y = `${(inset.top + rest) / 2 + 14}px`;
+  ends.value = more();
+  /* they leave before the menu, or they would show above it */
+  const opacity = window.scrollY > 40 ? 0 : 1,
+    pointerEvents = opacity ? "auto" : "none";
+  pans.value = {
+    left: { top: y, left: `${inset.left}px`, opacity, pointerEvents },
+    right: { top: y, right: `${inset.right}px`, opacity, pointerEvents },
+  };
+  if (ends.value.left || ends.value.right) {
+    inset.left += wide ? 50 : 34;
+    inset.right += wide ? 50 : 34;
+  }
+  tell("inset", inset);
+  tell("back", window.scrollY / 300);
+  /* nobody sits within 24px of the menu, nor behind the words, nor in the same seats on the other side: the house stays even */
+  const across = sheet.left + sheet.right;
+  stage.cover = [[0, 0, W, nav + 14]].concat(
+    wide
+      ? words.flatMap(([, t, r, b]) => [
+          [0, t, r, b],
+          [across - r, t, W, b],
+        ])
+      : words
+  );
+};
+
+/* the row under the mouse, else the first whole row below the bar */
+let over = null;
+const rowAt = (x, y) => {
+  const row = document.elementFromPoint(x, y)?.closest?.("[data-row]");
+  return row ? Number(row.dataset.row) : -1;
+};
+const follow = () => {
+  if (!bar.value || !rows.value?.length) return;
+  const H = window.innerHeight,
+    below = document.documentElement.scrollHeight - H - window.scrollY;
+  far.value = window.scrollY > H * 1.5;
+  if (over) {
+    const k = rowAt(...over);
+    if (k >= 0) return mark(k);
+  }
+  if (below < 4 && window.scrollY > 40)
+    return mark(from0.value + rows.value.length - 1);
+  const b = bar.value.getBoundingClientRect(),
+    k = [44, 90, 14]
+      .map((dy) => rowAt(b.left + b.width * 0.42, b.bottom + dy))
+      .find((row) => row >= 0);
+  if (k !== undefined) mark(k);
+  else if (current.value < 0) mark(from0.value);
+};
+const overRow = (event) => {
+  if (event.pointerType !== "mouse") return;
+  over = [event.clientX, event.clientY];
+  const row = event.target.closest("[data-row]");
+  if (row) mark(Number(row.dataset.row));
+};
+const focusRow = (event) => {
+  const row = event.target.closest("[data-row]");
+  if (!row || !event.target.matches(":focus-visible")) return;
+  mark(Number(row.dataset.row));
+  const hidden =
+    bar.value.getBoundingClientRect().bottom - row.getBoundingClientRect().top;
+  if (hidden > 0) window.scrollBy(0, -hidden - 8);
+};
+
+const pan = (way) => {
+  tell("page", way);
+  ends.value = more();
+};
+/* A report's bar marks its row and opens it; a period's bar narrows the list to it. */
+const pressBar = (k) => {
+  const { unit, bars } = chart.value;
+  if (unit !== "show") goToPeriod([...path.value, readPeriod(bars[k].period)]);
+  else openReport(reports.value[k]);
+};
+const barAt = (event) => {
+  const { target } = event,
+    page = root.value;
+  if (!page || !(target instanceof Element)) return -1;
+  /* only the open stage: not the list, a button, the menu or anything that lies over the page */
+  const open = page.contains(target)
+    ? !target.closest(".rl-card,a,button")
+    : target.contains(page) || target.tagName === "CANVAS";
+  return open ? at(event.clientX, event.clientY) : -1;
+};
+const point = (k) => {
+  document.body.style.cursor = k >= 0 ? "pointer" : "";
+  tell("hover", k);
+};
+if (import.meta.client) {
+  useEventListener(document, "pointermove", (event) => {
+    if (event.pointerType !== "mouse") return;
+    const k = barAt(event);
+    point(k);
+    if (k >= 0 && chart.value.unit === "show") mark(k);
+  });
+  useEventListener(document, "click", (event) => {
+    const k = barAt(event);
+    if (k >= 0) pressBar(k);
+  });
+  useEventListener(document, "keydown", (event) => {
+    if (
+      event.key !== "/" ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.target.closest?.("input,select,textarea,[role=dialog]")
+    )
+      return;
+    if (!search.value) return;
+    event.preventDefault();
+    search.value.focus();
+  });
+  useEventListener(
+    window,
+    "scroll",
+    () => {
+      fit();
+      follow();
+    },
+    { passive: true }
+  );
+  useEventListener(window, "resize", () => {
+    fit();
+    follow();
+  });
+}
+useResizeObserver([top, bar], fit);
+
+/* where the list's bar comes to rest under the chart */
+const restingPlace = () =>
+  card.value.offsetTop - parseFloat(getComputedStyle(bar.value).top);
+const toTop = () =>
+  window.scrollTo({
+    top: 0,
+    behavior:
+      window.scrollY > 6000 ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+  });
+
+onMounted(() => {
+  const scroll = (y) => window.scrollTo({ top: y, behavior: "instant" });
+  /* where the list was left; until its rows and its chart are both there, nothing else scrolls */
+  let back = kept?.y || 0;
+  if (!back) scroll(0);
+  const goBack = () => {
+    scroll(back);
+    if (rows.value && reports.value.length) back = 0;
+  };
+  let turned = false;
+  watch(page, () => {
+    turned = true;
+    current.value = -1;
+    over = null;
+  });
+  /* another chart: another filter, tab or order */
+  watch(
+    chart,
+    (next) => {
+      current.value = -1;
+      tell(
+        "show",
+        next.bars.length
+          ? {
+              mode: "chart",
+              cur: next.barOf[from0.value] ?? next.barOf[0],
+              list: next.bars,
+            }
+          : null
+      );
+      nextTick(() => {
+        if (!bar.value) return;
+        if (back) goBack();
+        else scroll(Math.min(window.scrollY, restingPlace()));
+        fit();
+        follow();
+      });
+    },
+    { immediate: true }
+  );
+  /* the rows of the new list, or of another page of it */
+  watch(
+    rows,
+    () =>
+      nextTick(() => {
+        if (!bar.value) return;
+        if (back) goBack();
+        else if (turned) {
+          /* another page is read from its top, and the keyboard stays on the page numbers */
+          scroll(Math.min(window.scrollY, restingPlace()));
+          listEl.value
+            .querySelector('.rpt-pg[aria-current="page"]')
+            ?.focus({ preventScroll: true });
+        }
+        turned = false;
+        fit();
+        follow();
+      }),
+    { immediate: true }
+  );
+});
+onBeforeUnmount(() => {
+  stage.cover = null;
+  document.body.style.cursor = "";
+});
+
+/* ---- opening a report ---- */
+const leaveTo = (to) => {
+  left.value = {
+    path: route.fullPath,
+    y: window.scrollY,
+    rows: quizzes.rows.value,
+    total: quizzes.total.value,
+    roomSort: roomSort.value,
+    roomDate: roomDate.value,
+  };
+  return navigateTo(to);
+};
+// The title names the downloaded PDF; the report API does not return it.
+const openReport = (report) =>
+  leaveTo(
+    isQuizzes.value
+      ? { path: `/admin/reports/${report.id}`, query: { title: report.name } }
+      : `/room/report/${report.id}`
+  );
 </script>
+
+<style>
+@import "@/assets/css/reports.css";
+@import "@/assets/css/reports-list.css";
+</style>

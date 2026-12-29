@@ -13,7 +13,12 @@ type CombinedSession struct {
 	ActivatedFrom time.Time  `json:"activated_from" db:"activated_from"`
 	ActivatedTo   *time.Time `json:"activated_to" db:"activated_to"`
 	Participants  int        `json:"participants" db:"participants"`
-	Selected      bool       `json:"selected" db:"-"`
+	Questions     int        `json:"questions" db:"questions"`
+	Correct       int        `json:"correct" db:"correct"`
+	// Accuracy is the share of right answers in percent, surveys left out; Winner has the most points.
+	Accuracy *float64 `json:"accuracy" db:"accuracy"`
+	Winner   *string  `json:"winner" db:"winner"`
+	Selected bool     `json:"selected" db:"-"`
 }
 
 // CombinedPlay is one player's result in one session.
@@ -119,10 +124,18 @@ func (model *QuizModel) GetCombinedReport(quizID, hostID string, selected []stri
 	// Only the user's own ended sessions are listed, so a host can never select
 	// another host's session. Sessions count when a player answered, as on the reports list.
 	err := model.db.ScanStructs(&report.Sessions, `SELECT a.id::text AS id, a.activated_from, a.activated_to,
- count(DISTINCT p.id)::int AS participants
+ count(DISTINCT p.id)::int AS participants,
+ (SELECT count(*) FROM active_quiz_questions q WHERE q.active_quiz_id = a.id)::int AS questions,
+ count(r.id) FILTER (WHERE r.calculated_score > 0)::int AS correct,
+ (avg(CASE WHEN r.calculated_score > 0 THEN 100.0 ELSE 0 END) FILTER (WHERE qn.type IS DISTINCT FROM 2))::float8 AS accuracy,
+ (SELECT COALESCE(w.player_name, u.first_name) FROM user_played_quizzes w JOIN users u ON u.id = w.user_id
+  JOIN user_quiz_responses s ON s.user_played_quiz_id = w.id WHERE w.active_quiz_id = a.id AND w.is_host = false
+  GROUP BY w.id, u.first_name HAVING sum(s.calculated_score) > 0
+  ORDER BY sum(s.calculated_score) DESC, COALESCE(w.player_name, u.first_name) LIMIT 1) AS winner
  FROM active_quizzes a
  JOIN user_played_quizzes p ON p.active_quiz_id = a.id AND p.is_host = false
  JOIN user_quiz_responses r ON r.user_played_quiz_id = p.id
+ LEFT JOIN questions qn ON qn.id = r.question_id
  WHERE a.quiz_id = $1 AND a.admin_id = $2 AND a.activated_to IS NOT NULL
  GROUP BY a.id ORDER BY a.activated_from, a.id`, quizID, hostID)
 	if err != nil {

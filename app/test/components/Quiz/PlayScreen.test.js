@@ -54,4 +54,76 @@ describe("PlayScreen", () => {
     expect(wrapper.text()).not.toContain("The room has voted");
     wrapper.unmount();
   });
+
+  it("shows the answer this player gave in another tab", async () => {
+    const question = {
+      status: "success",
+      event: "send_question",
+      component: "Question",
+      data: {
+        id: "q1",
+        no: 1,
+        totalQuestions: 2,
+        duration: 30,
+        start_time: new Date().toISOString(),
+        question: "Which of these is a colour",
+        question_media: "text",
+        options_media: "text",
+        options: { 1: "Table", 2: "Red" },
+      },
+    };
+    const wrapper = await mountSuspended(PlayScreen, {
+      props: { data: question, quizState: "running", restoredAnswer: 2 },
+    });
+    expect(wrapper.text()).not.toContain("Tap an answer");
+
+    // Nothing given yet, then the other tab answers.
+    await wrapper.setProps({
+      data: { ...question, data: { ...question.data, id: "q2", no: 2 } },
+      restoredAnswer: 0,
+      selectedAnswer: 0,
+    });
+    expect(wrapper.text()).toContain("Tap an answer");
+    await wrapper.setProps({ selectedAnswer: 1 });
+    expect(wrapper.text()).not.toContain("Tap an answer");
+    wrapper.unmount();
+  });
+
+  it("opens in the middle of a question at the time that is left", async () => {
+    const wrapper = await mountSuspended(PlayScreen, {
+      props: {
+        quizState: "running",
+        data: {
+          status: "success",
+          event: "send_question",
+          component: "Question",
+          data: {
+            id: "q1",
+            no: 1,
+            totalQuestions: 2,
+            duration: 30,
+            start_time: new Date(Date.now() - 21500).toISOString(),
+            server_time: new Date().toISOString(),
+            question: "Which of these is a colour",
+            question_media: "text",
+            options_media: "text",
+            options: { 1: "Table", 2: "Red" },
+          },
+        },
+      },
+    });
+    expect(wrapper.find(".pq-sec").text()).toMatch(/^[89]s$/);
+    wrapper.unmount();
+  });
+
+  it("corrects the verdict when the other tab's answer arrives after the score", async () => {
+    const wrapper = await mountSuspended(PlayScreen, {
+      props: { data: showScore, quizState: "running", userName: "asha" },
+    });
+    expect(wrapper.text()).toContain("Time is up");
+    await wrapper.setProps({ selectedAnswer: 2 });
+    expect(wrapper.text()).toContain("Correct");
+    expect(wrapper.text()).not.toContain("Time is up");
+    wrapper.unmount();
+  });
 });

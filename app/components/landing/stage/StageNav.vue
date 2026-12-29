@@ -5,6 +5,7 @@
        on a narrow one they fold into a sheet that drops from the bar. -->
   <header
     ref="header"
+    data-stage-nav
     class="fixed left-1/2 top-3.5 z-30 stage-wrap -translate-x-1/2 font-stage"
   >
     <div

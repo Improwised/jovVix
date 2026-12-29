@@ -52,6 +52,7 @@ type QuizAnalysis struct {
 	SelectedAnswers   map[string]interface{} `json:"selected_answers" db:"selected_answers"`
 	DurationInSeconds int                    `json:"duration" db:"duration_in_seconds"`
 	AvgResponseTime   float32                `json:"avg_response_time" db:"avg_response_time"`
+	RoomCode          *int                   `json:"room_code" db:"room_code"`
 }
 
 type QuizzesAnalysis struct {
@@ -65,6 +66,24 @@ type QuizzesAnalysis struct {
 	Questions      int            `json:"questions" db:"questions"`
 	Participants   int            `json:"participants" db:"participants"`
 	CorrectAnswers int            `json:"correct_answers" db:"correct_answers"`
+	// Accuracy is the share of right answers in percent. Surveys have no right answer and are left
+	// out; without a graded question there is none.
+	Accuracy *float64 `json:"accuracy" db:"accuracy"`
+	Winner   *string  `json:"winner" db:"-"`
+}
+
+// ReportBar is one report as the chart above the list draws it.
+type ReportBar struct {
+	ID           uuid.UUID  `json:"id" db:"id"`
+	Title        string     `json:"title" db:"title"`
+	Started      *time.Time `json:"started" db:"activated_from"`
+	Participants int        `json:"participants" db:"participants"`
+	Accuracy     *float64   `json:"accuracy" db:"accuracy"`
+}
+
+// ReportFilter narrows the reports list: a part of the title, and sessions started from Date up to To.
+type ReportFilter struct {
+	Name, Date, To string
 }
 
 type QuizWithQuestions struct {
@@ -526,7 +545,8 @@ func (model *QuizModel) GetQuizAnalysis(activeQuizId string) ([]QuizAnalysis, er
 		Select(
 			goqu.C("question_id"),
 			goqu.L("jsonb_object_agg(?, ?)", goqu.I("u.username"), goqu.I("uqr.answers")).As("selected_answers"),
-			goqu.L("avg(?)", goqu.I("response_time")).As("avg_response_time"),
+			// A question nobody answered has no average. Skips are stored as -1, so they stay out.
+			goqu.L("COALESCE(avg(?) FILTER (WHERE ?), 0)", goqu.I("uqr.response_time"), goqu.I("uqr.is_attend")).As("avg_response_time"),
 		).
 		Where(goqu.Ex{"upq.active_quiz_id": activeQuizId, "upq.is_host": false}).
 		GroupBy(goqu.C("question_id").Table("uqr"))
@@ -551,6 +571,7 @@ func (model *QuizModel) GetQuizAnalysis(activeQuizId string) ([]QuizAnalysis, er
 			goqu.C("duration_in_seconds").Table("q"),
 			goqu.C("avg_response_time").Table("a"),
 			goqu.C("type").Table("q"),
+			goqu.L("(SELECT r.code FROM active_quizzes aq JOIN quiz_rooms r ON r.id = aq.room_id WHERE aq.id = active_quiz_questions.active_quiz_id)").As("room_code"),
 		)
 
 	rows, err := query.Executor().Query()
@@ -567,7 +588,7 @@ func (model *QuizModel) GetQuizAnalysis(activeQuizId string) ([]QuizAnalysis, er
 		var options []byte
 		var answers []byte
 		var selectedAnswer []byte
-		err := rows.Scan(&quizAnalysisRow.ID, &quizAnalysisRow.Question, &options, &quizAnalysisRow.QuestionsMedia, &quizAnalysisRow.OptionsMedia, &quizAnalysisRow.Resource, &answers, &selectedAnswer, &quizAnalysisRow.DurationInSeconds, &quizAnalysisRow.AvgResponseTime, &quizAnalysisRow.Type)
+		err := rows.Scan(&quizAnalysisRow.ID, &quizAnalysisRow.Question, &options, &quizAnalysisRow.QuestionsMedia, &quizAnalysisRow.OptionsMedia, &quizAnalysisRow.Resource, &answers, &selectedAnswer, &quizAnalysisRow.DurationInSeconds, &quizAnalysisRow.AvgResponseTime, &quizAnalysisRow.Type, &quizAnalysisRow.RoomCode)
 		if err != nil {
 
 			return nil, err
@@ -597,35 +618,21 @@ func (model *QuizModel) GetQuizAnalysis(activeQuizId string) ([]QuizAnalysis, er
 	return quizAnalysis, err
 }
 
-func (model *QuizModel) ListQuizzesAnalysis(name, order, orderBy, date, userId string, page int) ([]QuizzesAnalysis, int64, error) {
-	var reports []QuizzesAnalysis
-	if orderBy == "" {
-		orderBy = "activated_to"
-	}
-	// Keep pagination stable when sessions have the same title, time or totals.
-	sort := func(column, id string) []exp.OrderedExpression {
-		if order == "desc" {
-			return []exp.OrderedExpression{goqu.I(column).Desc(), goqu.I(id).Desc()}
-		}
-		return []exp.OrderedExpression{goqu.I(column).Asc(), goqu.I(id).Asc()}
-	}
-	paginate := func(query *goqu.SelectDataset) *goqu.SelectDataset {
-		if page > 1 {
-			query = query.Offset(uint(page-1) * constants.DefaultPageSize)
-		}
-		return query.Limit(constants.DefaultPageSize)
-	}
-
-	visible := model.db.From(goqu.T(ActiveQuizzesTable).As("aq")).
+// visibleReports is the ended sessions userId may read the report of, narrowed by the filter;
+// eligible keeps those a player answered in.
+func (model *QuizModel) visibleReports(filter ReportFilter, userId string) (visible, eligible *goqu.SelectDataset) {
+	visible = model.db.From(goqu.T(ActiveQuizzesTable).As("aq")).
 		InnerJoin(goqu.T(QuizzesTable).As("q"), goqu.On(goqu.Ex{"q.id": goqu.I("aq.quiz_id")})).
 		Where(ReportVisibleTo(userId), goqu.I("aq.activated_to").IsNotNull())
-	if name != "" {
-		visible = visible.Where(goqu.Func("LOWER", goqu.I("q.title")).Like("%" + strings.ToLower(name) + "%"))
+	if filter.Name != "" {
+		visible = visible.Where(goqu.Func("LOWER", goqu.I("q.title")).Like("%" + strings.ToLower(filter.Name) + "%"))
 	}
-	if date != "" {
-		visible = visible.Where(goqu.I("aq.activated_from").Gte(date))
+	if filter.Date != "" {
+		visible = visible.Where(goqu.I("aq.activated_from").Gte(filter.Date))
 	}
-
+	if filter.To != "" {
+		visible = visible.Where(goqu.I("aq.activated_from").Lt(filter.To))
+	}
 	answered := model.db.From(goqu.T(UserPlayedQuizTable).As("p")).
 		Join(goqu.T(UserQuizResponsesTable).As("r"), goqu.On(goqu.Ex{"r.user_played_quiz_id": goqu.I("p.id")})).
 		Join(goqu.T(ActiveQuizQuestionsTable).As("qq"), goqu.On(goqu.Ex{
@@ -633,7 +640,107 @@ func (model *QuizModel) ListQuizzesAnalysis(name, order, orderBy, date, userId s
 		})).
 		Where(goqu.Ex{"p.active_quiz_id": goqu.I("aq.id"), "p.is_host": false}).
 		Select(goqu.L("1"))
-	eligible := visible.Where(goqu.L("EXISTS ?", answered))
+	return visible, visible.Where(goqu.L("EXISTS ?", answered))
+}
+
+// reportStats is one row per session of candidates with its totals. Only answers by players to
+// questions in that session count.
+func (model *QuizModel) reportStats(candidates *goqu.SelectDataset) *goqu.SelectDataset {
+	candidates = candidates.Select("aq.id", "aq.quiz_id", "aq.activated_from", "aq.activated_to", "q.title", "q.description")
+	return model.db.From(candidates.As("c")).
+		Join(goqu.T(UserPlayedQuizTable).As("p"), goqu.On(goqu.Ex{
+			"p.active_quiz_id": goqu.I("c.id"), "p.is_host": false,
+		})).
+		Join(goqu.T(UserQuizResponsesTable).As("r"), goqu.On(goqu.Ex{"r.user_played_quiz_id": goqu.I("p.id")})).
+		Join(goqu.T(ActiveQuizQuestionsTable).As("qq"), goqu.On(goqu.Ex{
+			"qq.active_quiz_id": goqu.I("c.id"), "qq.question_id": goqu.I("r.question_id"),
+		})).
+		LeftJoin(goqu.T(QuestionTable).As("qn"), goqu.On(goqu.Ex{"qn.id": goqu.I("r.question_id")})).
+		Select("c.id", "c.quiz_id", "c.activated_from", "c.activated_to", "c.title", "c.description",
+			goqu.COUNT(goqu.DISTINCT("qq.question_id")).As("questions"),
+			goqu.COUNT(goqu.DISTINCT("r.user_played_quiz_id")).As("participants"),
+			goqu.SUM(goqu.Case().When(goqu.I("r.calculated_score").Gt(0), 1).
+				When(goqu.I("r.calculated_score").Lte(0), 0)).As("correct_answers"),
+			goqu.L("CAST(AVG(CASE WHEN qn.type = ? THEN NULL WHEN r.calculated_score > 0 THEN 100.0 ELSE 0 END) AS double precision)", constants.Survey).As("accuracy")).
+		GroupBy("c.id", "c.quiz_id", "c.activated_from", "c.activated_to", "c.title", "c.description")
+}
+
+// reportOrder keeps pages stable when sessions have the same title, time or totals. A report
+// without an accuracy comes last either way.
+func reportOrder(order, column, id string) []exp.OrderedExpression {
+	if order == "desc" {
+		return []exp.OrderedExpression{goqu.I(column).Desc().NullsLast(), goqu.I(id).Desc()}
+	}
+	return []exp.OrderedExpression{goqu.I(column).Asc().NullsLast(), goqu.I(id).Asc()}
+}
+
+// ListReportBars is every report of the filtered list, in the list's order, without paging.
+func (model *QuizModel) ListReportBars(filter ReportFilter, order, orderBy, userId string) ([]ReportBar, error) {
+	bars := []ReportBar{}
+	if orderBy == "" {
+		orderBy = "activated_to"
+	}
+	visible, _ := model.visibleReports(filter, userId)
+	err := model.db.From(model.reportStats(visible).As("s")).
+		Select("s.id", "s.title", "s.activated_from", "s.participants", "s.accuracy").
+		Order(reportOrder(order, "s."+orderBy, "s.id")...).ScanStructs(&bars)
+	return bars, err
+}
+
+// addReportDetails fills in who won each session.
+func (model *QuizModel) addReportDetails(reports []QuizzesAnalysis) error {
+	if len(reports) == 0 {
+		return nil
+	}
+	ids, at := make([]string, len(reports)), map[uuid.UUID]*QuizzesAnalysis{}
+	for i := range reports {
+		ids[i], at[reports[i].ID] = reports[i].ID.String(), &reports[i]
+	}
+	played := func(columns ...interface{}) *goqu.SelectDataset {
+		return model.db.From(goqu.T(UserPlayedQuizTable).As("p")).
+			Join(goqu.T(UserQuizResponsesTable).As("r"), goqu.On(goqu.Ex{"r.user_played_quiz_id": goqu.I("p.id")})).
+			Join(goqu.T(ActiveQuizQuestionsTable).As("qq"), goqu.On(goqu.Ex{
+				"qq.active_quiz_id": goqu.I("p.active_quiz_id"), "qq.question_id": goqu.I("r.question_id"),
+			})).
+			Where(goqu.Ex{"p.active_quiz_id": ids, "p.is_host": false}).Select(columns...)
+	}
+
+	players := []struct {
+		Session uuid.UUID `db:"session"`
+		Name    string    `db:"name"`
+	}{}
+	name := goqu.L("COALESCE(p.player_name, u.first_name, '')")
+	err := played(goqu.I("p.active_quiz_id").As("session"), name.As("name")).
+		Join(goqu.T(UserTable).As("u"), goqu.On(goqu.Ex{"u.id": goqu.I("p.user_id")})).
+		GroupBy("p.active_quiz_id", "p.id", name).
+		Having(goqu.SUM("r.calculated_score").Gt(0)).
+		Order(goqu.SUM("r.calculated_score").Desc(), name.Asc()).ScanStructs(&players)
+	if err != nil {
+		return err
+	}
+	for _, player := range players {
+		if row := at[player.Session]; row.Winner == nil {
+			winner := player.Name
+			row.Winner = &winner
+		}
+	}
+	return nil
+}
+
+func (model *QuizModel) ListQuizzesAnalysis(filter ReportFilter, order, orderBy, userId string, page int) ([]QuizzesAnalysis, int64, error) {
+	var reports []QuizzesAnalysis
+	if orderBy == "" {
+		orderBy = "activated_to"
+	}
+	sort := func(column, id string) []exp.OrderedExpression { return reportOrder(order, column, id) }
+	paginate := func(query *goqu.SelectDataset) *goqu.SelectDataset {
+		if page > 1 {
+			query = query.Offset(uint(page-1) * constants.DefaultPageSize)
+		}
+		return query.Limit(constants.DefaultPageSize)
+	}
+
+	visible, eligible := model.visibleReports(filter, userId)
 	count, err := eligible.Count()
 	if err != nil || count == 0 {
 		return reports, count, err
@@ -652,23 +759,7 @@ func (model *QuizModel) ListQuizzesAnalysis(name, order, orderBy, date, userId s
 	if pageFirst {
 		candidates = paginate(eligible.Order(sort(column, "aq.id")...))
 	}
-	candidates = candidates.Select("aq.id", "aq.quiz_id", "aq.activated_from", "aq.activated_to", "q.title", "q.description")
-
-	// Only answers by players to questions in this session contribute to the totals.
-	stats := model.db.From(candidates.As("c")).
-		Join(goqu.T(UserPlayedQuizTable).As("p"), goqu.On(goqu.Ex{
-			"p.active_quiz_id": goqu.I("c.id"), "p.is_host": false,
-		})).
-		Join(goqu.T(UserQuizResponsesTable).As("r"), goqu.On(goqu.Ex{"r.user_played_quiz_id": goqu.I("p.id")})).
-		Join(goqu.T(ActiveQuizQuestionsTable).As("qq"), goqu.On(goqu.Ex{
-			"qq.active_quiz_id": goqu.I("c.id"), "qq.question_id": goqu.I("r.question_id"),
-		})).
-		Select("c.id", "c.quiz_id", "c.activated_from", "c.activated_to", "c.title", "c.description",
-			goqu.COUNT(goqu.DISTINCT("qq.question_id")).As("questions"),
-			goqu.COUNT(goqu.DISTINCT("r.user_played_quiz_id")).As("participants"),
-			goqu.SUM(goqu.Case().When(goqu.I("r.calculated_score").Gt(0), 1).
-				When(goqu.I("r.calculated_score").Lte(0), 0)).As("correct_answers")).
-		GroupBy("c.id", "c.quiz_id", "c.activated_from", "c.activated_to", "c.title", "c.description")
+	stats := model.reportStats(candidates)
 
 	if !pageFirst && orderBy != "sessions" {
 		stats = paginate(stats.Order(sort(orderBy, "c.id")...))
@@ -694,7 +785,7 @@ func (model *QuizModel) ListQuizzesAnalysis(name, order, orderBy, date, userId s
 	if err := query.ScanStructs(&reports); err != nil {
 		return reports, count, err
 	}
-	return reports, count, nil
+	return reports, count, model.addReportDetails(reports)
 }
 
 // Delete quiz and and their question using `quiz_id`

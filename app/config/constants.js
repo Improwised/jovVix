@@ -43,6 +43,7 @@ export default {
   RedirectToAdmin: "redirect_to_admin",
   NextQuestionAsk: "next_question",
   AdminDisconnected: "admin_is_disconnected",
+  HostElsewhere: "host_connected_elsewhere",
   AskSkip: "ask_skip",
   AskForceSkip: "ask_force_skip",
   ShowScore: "show_score",

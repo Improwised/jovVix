@@ -69,4 +69,19 @@ describe("lobby participants on the player socket", () => {
     expect(handler.currentEvent).toBe("send_question");
     expect(handler.getAnswerResponseTime()).toBeTypeOf("number");
   });
+
+  it("counts the answer time from when the question opened, also after a reload", () => {
+    // Opened 12 seconds ago by the server's clock; this device's clock is an hour off.
+    const server = Date.now() + 3600000;
+    handler.onMessage(
+      frame("send_question", "Question", {
+        id: "q1",
+        start_time: new Date(server - 12000).toISOString(),
+        server_time: new Date(server).toISOString(),
+      })
+    );
+    expect(handler.getAnswerResponseTime()).toBe(12000);
+    vi.advanceTimersByTime(3000);
+    expect(handler.getAnswerResponseTime()).toBe(15000);
+  });
 });

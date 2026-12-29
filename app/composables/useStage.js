@@ -20,6 +20,14 @@ const HOOKS = [
   "go",
   "play",
   "cc",
+  "room",
+  "screen",
+  "screenShow",
+  "screenLift",
+  "house",
+  "spot",
+  "hop",
+  "chart",
 ];
 
 const createBridge = () => {

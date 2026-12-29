@@ -1,0 +1,512 @@
+/* The reports list (v29): the stage stands still and the list goes over it.
+   Sizes and places are the prototype's. `--band` is where the list's bar comes to rest. */
+.rl {
+  --band: 96px;
+  display: flow-root;
+  padding-bottom: 60px;
+}
+.rl-top {
+  position: absolute;
+  z-index: 1;
+  left: max(104px, calc(50% - 590px));
+  top: 104px;
+  width: 190px;
+  pointer-events: none;
+}
+.rl-top h1 {
+  font: 800 2.35rem/1.05 var(--font-stage-display);
+  letter-spacing: -0.045em;
+  margin: 0 0 16px;
+}
+.rl-stats {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+}
+.rl-stats div {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 9px;
+}
+.rl-stats dd {
+  margin: 0;
+  font: 800 1.35rem/1.15 var(--font-stage-display);
+  letter-spacing: -0.03em;
+}
+.rl-stats dt {
+  font-size: 0.92rem;
+  font-weight: 400;
+  color: var(--jv-muted);
+}
+.rl-hint {
+  margin: 9px 0 0;
+  font-size: 0.86rem;
+  line-height: 1.35;
+  color: var(--jv-muted);
+}
+/* the lines of the seats pass behind the words, not through them */
+.rl-stats dt,
+.rl-hint {
+  text-shadow:
+    0 0 3px var(--jv-canvas),
+    0 0 3px var(--jv-canvas),
+    0 0 5px var(--jv-canvas),
+    0 0 5px var(--jv-canvas);
+}
+.rl-card {
+  position: relative;
+  z-index: 2;
+  width: min(1130px, calc(100% - 176px));
+  margin: clamp(312px, 57vh, 470px) auto 0;
+}
+.rl-bar {
+  position: sticky;
+  top: var(--band);
+  z-index: 3;
+  background: var(--jv-canvas);
+  border: 2.5px solid var(--jv-ink);
+  border-radius: 20px 20px 0 0;
+  box-shadow: 7px 0 0 var(--jv-ink);
+}
+.rl-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 11px 14px;
+}
+.rl-g {
+  display: grid;
+  gap: 14px;
+  align-items: center;
+  padding-inline: 20px 16px;
+}
+.rl-g.q {
+  grid-template-columns: minmax(0, 1fr) 118px 118px 108px 96px 150px 18px;
+}
+.rl-g.r {
+  grid-template-columns: minmax(0, 1fr) 118px 118px 108px 150px 90px 18px;
+}
+.rl-g .ctr {
+  justify-content: center;
+  text-align: center;
+}
+.rl-cols {
+  padding-block: 8px;
+  border-top: 1.5px solid var(--line);
+  background: var(--jv-white);
+}
+.rl-cols > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 600 0.82rem/1.2 var(--font-stage);
+  color: var(--jv-muted);
+  text-align: left;
+}
+.rl-cols button {
+  cursor: pointer;
+}
+.rl-cols button:hover,
+.rl-cols button:focus-visible {
+  color: var(--jv-ink);
+}
+.rl-cols button:focus-visible {
+  outline: 2.5px solid var(--jv-ink);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.rl-cols svg {
+  width: 13px;
+  height: 13px;
+}
+.rl-list {
+  min-height: 40vh;
+  margin-top: -8px;
+  padding-top: 8px;
+  overflow: hidden;
+  background: var(--jv-white);
+  border: 2.5px solid var(--jv-ink);
+  border-top: 0;
+  border-radius: 0 0 20px 20px;
+  box-shadow: 7px 7px 0 var(--jv-ink);
+}
+.rl-list[aria-busy] .rl-r {
+  opacity: 0.55;
+}
+.rl-r,
+.rl-r a,
+.rl-r button {
+  scroll-margin: calc(var(--band) + 130px) 0 110px;
+}
+.rl-r {
+  position: relative;
+  min-height: 74px;
+  padding-block: 11px;
+  border-top: 1.5px solid var(--line);
+  cursor: pointer;
+  transition: background 0.16s;
+}
+.rl-list > :first-child,
+.rl-sec + .rl-r {
+  border-top: 0;
+}
+.rl-r.cur {
+  background: var(--jv-yellow-soft);
+}
+.rl-r.cur .rpt-go {
+  transform: translateX(3px);
+  color: var(--jv-ink);
+}
+.rl-r:has(.rpt-link:focus-visible) {
+  box-shadow: inset 0 0 0 2.5px var(--jv-ink);
+}
+.rl-name {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+.rl-name b {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font: 700 1.02rem/1.25 var(--font-stage);
+}
+.rl-name .rp-note {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.3;
+}
+.rl .rpt-empty {
+  min-height: 40vh;
+  justify-content: center;
+}
+/* where a day, a month or a year starts in the list */
+.rl .rl-sec {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 13px 20px 9px;
+  background: var(--jv-slate);
+  border-top: 1.5px solid var(--line);
+  letter-spacing: 0;
+}
+.rl-sec b {
+  font: 700 0.98rem/1.2 var(--font-stage-display);
+  letter-spacing: -0.02em;
+}
+.rl-sec span {
+  font: 400 0.86rem/1.2 var(--font-stage);
+  color: var(--jv-muted);
+}
+.rl-path {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  min-width: 0;
+  font-size: 0.92rem;
+}
+.rl-path button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 12px;
+  border: 2px solid var(--jv-ink);
+  border-radius: 12px;
+  background: var(--jv-white);
+  font: 600 0.86rem/1 var(--font-stage);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rl-path button:hover,
+.rl-path button:focus-visible {
+  background: var(--jv-yellow-soft);
+}
+.rl-path svg {
+  width: 14px;
+  height: 14px;
+}
+.rl-path b {
+  white-space: nowrap;
+}
+.rl .rl-pan {
+  position: absolute;
+  z-index: 1;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  translate: 0 -50%;
+}
+.rl .rl-up {
+  position: fixed;
+  z-index: 4;
+  right: 22px;
+  bottom: 22px;
+  padding: 0.7em 1em;
+  font-size: 0.88rem;
+}
+/* The chart shows the periods; the buttons are there for the keyboard, whose focus lifts the bar. */
+.rl-periods {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* no 3D: the periods stand where the chart would */
+.stage-no-gl .rl-card {
+  margin-top: 270px;
+}
+.stage-no-gl .rl-bar {
+  top: 96px;
+}
+.stage-no-gl .rl-periods {
+  top: 108px;
+  left: calc(max(104px, 50% - 590px) + 260px);
+  right: 40px;
+  width: auto;
+  height: auto;
+  max-height: 150px;
+  overflow-y: auto;
+  clip-path: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rl-periods button {
+  flex: none;
+  display: grid;
+  gap: 3px;
+  padding: 8px 12px;
+  border: 2px solid var(--jv-ink);
+  border-radius: 12px;
+  background: var(--c);
+  font: 700 0.86rem/1.2 var(--font-stage);
+  text-align: left;
+  cursor: pointer;
+}
+.rl-periods button:focus-visible {
+  outline: 2.5px solid var(--jv-ink);
+  outline-offset: 2px;
+}
+.rl-periods small {
+  font-weight: 400;
+  font-size: 0.76rem;
+}
+
+@media (max-height: 700px) and (min-width: 861px) {
+  .rl-top h1 {
+    font-size: 1.9rem;
+    margin-bottom: 8px;
+  }
+  .rl-stats {
+    gap: 2px;
+  }
+}
+@media (max-width: 1080px) and (min-width: 861px) {
+  .rl-g {
+    gap: 10px;
+  }
+  .rl-g.q,
+  .rl-g.r {
+    grid-template-columns: minmax(0, 1fr) 92px 92px 88px 80px 92px 18px;
+  }
+  .rl-cols > * {
+    font-size: 0.74rem;
+  }
+  .rl-name .rpt-comb {
+    white-space: normal;
+    text-align: left;
+  }
+}
+@media (max-width: 860px) {
+  .rl {
+    --band: 84px;
+    padding-bottom: calc(100px + var(--jv-dock, 0px));
+  }
+  .rl-top {
+    left: 16px;
+    right: 16px;
+    top: 84px;
+    width: auto;
+  }
+  .rl-top h1 {
+    font-size: 1.5rem;
+    margin: 0 0 5px;
+  }
+  .rl-stats {
+    display: flex;
+    gap: 16px;
+  }
+  .rl-stats div {
+    gap: 5px;
+  }
+  .rl-stats dd {
+    font-size: 1rem;
+  }
+  .rl-stats dt {
+    font-size: 0.84rem;
+  }
+  .rl-hint {
+    margin-top: 3px;
+    font-size: 0.8rem;
+  }
+  .rl .rl-pan {
+    width: 34px;
+    height: 44px;
+    border-radius: 10px;
+  }
+  .rl .rl-up {
+    right: 14px;
+    bottom: calc(22px + var(--jv-dock, 0px));
+  }
+  .rl-card {
+    width: calc(100% - 24px);
+    margin-top: clamp(318px, 52vh, 480px);
+  }
+  .rl-bar {
+    border-width: 2px;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 4px 0 0 var(--jv-ink);
+  }
+  .rl-list {
+    border-width: 2px;
+    border-top: 0;
+    border-radius: 0 0 16px 16px;
+    box-shadow: 4px 4px 0 var(--jv-ink);
+  }
+  .rl-tools {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 9px;
+  }
+  .rl-tools .rpt-tabs button {
+    flex: 1 1 0;
+  }
+  .rl-tools .rpt-filters {
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+  .rl-tools .rpt-f {
+    min-width: 0;
+    padding: 0 10px;
+  }
+  .rl-tools .rpt-s {
+    flex: 1 1 0;
+  }
+  .rl-tools .rpt-date {
+    flex: 0 0 auto;
+  }
+  .rl-tools .rpt-s input {
+    width: 100%;
+    min-width: 0;
+  }
+  .rl-tools .rpt-sortsel {
+    display: inline-flex;
+    position: relative;
+    flex: 0 0 42px;
+    justify-content: center;
+    padding: 0;
+  }
+  .rl-tools .rpt-sortsel svg {
+    color: var(--jv-ink);
+  }
+  .rl-tools .rpt-sortsel select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+  }
+  .rl-path {
+    order: 3;
+    width: 100%;
+  }
+  .rl-path button:not(:last-of-type) {
+    display: none;
+  }
+  .rl-cols {
+    display: none;
+  }
+  .rl .rl-sec {
+    padding: 11px 14px 8px;
+  }
+  .rl-g.q,
+  .rl-g.r {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px 14px;
+    padding: 14px;
+  }
+  .rl-r .rl-name {
+    grid-column: 1 / -1;
+  }
+  .rl-r .ctr {
+    text-align: left;
+  }
+  .rl-r [data-l] {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  .rl-r [data-l]::before {
+    content: attr(data-l);
+    font: 600 0.76rem/1.2 var(--font-stage);
+    color: var(--jv-muted);
+  }
+  .rl-r .rpt-acc {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .rl-r .rpt-acc::before {
+    flex: 1 1 100%;
+  }
+  .rl-r [data-l="Accuracy"],
+  .rl-r [data-l="Status"] {
+    grid-column: 1 / -1;
+  }
+  .rl-list .rpt-foot {
+    justify-content: center;
+  }
+  .rl-r .rpt-go,
+  .rl .rpt-tip {
+    display: none;
+  }
+  .stage-no-gl .rl-card {
+    margin-top: 300px;
+  }
+  .stage-no-gl .rl-bar {
+    top: 84px;
+  }
+  .stage-no-gl .rl-periods {
+    top: 190px;
+    left: 12px;
+    right: 12px;
+    flex-wrap: nowrap;
+    overflow: auto hidden;
+    padding-bottom: 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rl-r,
+  .rl-r .rpt-go {
+    transition: none;
+  }
+}

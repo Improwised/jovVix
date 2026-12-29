@@ -294,6 +294,7 @@ func setupQuizController(v1 fiber.Router, db *goqu.Database, logger *zap.Logger,
 
 	report := admin.Group("/reports")
 	report.Get("/list", quizController.ListQuizzesAnalysis)
+	report.Get("/chart", quizController.ReportsChart)
 	report.Get(fmt.Sprintf("/:%s/analysis", constants.ActiveQuizId), middleware.VerifyReportAccess, middleware.VerifySessionEnded, quizController.GetQuizAnalysis)
 	report.Get(fmt.Sprintf("/quizzes/:%s/combined", constants.QuizId), quizController.GetCombinedReport)
 	return nil

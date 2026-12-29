@@ -59,13 +59,17 @@ const ranks = [
   { username: "bob", rank: 2, score: 0, response_time: 2, img_key: "" },
 ];
 
-const mountPage = async (analyticsRows = analytics) => {
+const mountPage = async (
+  analyticsRows = analytics,
+  rankRows = ranks,
+  ok = true
+) => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url) => ({
-      ok: true,
+      ok,
       json: async () => ({
-        data: String(url).includes("final_score") ? ranks : analyticsRows,
+        data: String(url).includes("final_score") ? rankRows : analyticsRows,
       }),
     }))
   );
@@ -241,6 +245,17 @@ describe("Report page: Download PDF", () => {
     expect(downloadButton(wrapper).attributes("disabled")).toBeDefined();
     expect(wrapper.text()).not.toContain("No report data to download yet.");
   });
+
+  // Signed out, the API sends a sentence where the scores would be.
+  it("does not read a refusal as the list of scores", async () => {
+    state.analysis = analysis;
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    const wrapper = await mountPage("no", "unauthenticated", false);
+    expect(wrapper.text()).toContain(
+      "The players' answers could not be loaded"
+    );
+    quiet.mockRestore();
+  });
 });
 
 describe("Report page: grouping usernames that shadow Object.prototype", () => {
@@ -265,22 +280,58 @@ describe("Report page: grouping usernames that shadow Object.prototype", () => {
         img_key: "",
       },
     ];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url) => ({
-        ok: true,
-        json: async () => ({
-          data: String(url).includes("final_score") ? constructorRanks : rows,
-        }),
-      }))
-    );
-    const wrapper = await mountPage();
+    state.analysis = analysis;
+    const wrapper = await mountPage(rows, constructorRanks);
     await flushPromises();
-    // On the participants tab, a colliding key must group into an array and
-    // render cards — not trip the catch, which sets the error note.
-    const reportPage = wrapper.findComponent(ReportPage);
-    await reportPage.vm.changeTab("participants");
+    // The players' chapter: a colliding key must group into an array and list its player,
+    // not trip the catch, which shows the error note.
+    expect(wrapper.findAll("[data-player]").length).toBeGreaterThan(0);
+    expect(wrapper.text()).not.toContain("could not be loaded");
+  });
+});
+
+describe("Report page: the chapters", () => {
+  const answered = analytics.map((row) => ({
+    ...row,
+    question: "Capital of France?",
+  }));
+
+  it("shows the recap, every question with who answered what, and every player", async () => {
+    state.analysis = analysis;
+    const wrapper = await mountPage(answered);
+    const screen = wrapper.find(".an-screen");
+    expect(screen.text()).toContain("A tough round.");
+    expect(screen.text()).toContain("50%");
+    expect(wrapper.findAll("article.ch-card")).toHaveLength(2);
+    expect(wrapper.find(".an-who.ok").text()).toContain("Ann");
+    expect(wrapper.find(".an-who.no").text()).toContain("Bob");
+    expect(wrapper.findAll("[data-player]")).toHaveLength(2);
+    expect(
+      wrapper.findAll(".an-steps button").map((step) => step.text())
+    ).toEqual(["Recap", "1", "Participants"]);
+  });
+
+  it("follows a picked player through the quiz until told to stop", async () => {
+    state.analysis = analysis;
+    const wrapper = await mountPage(answered);
+    await wrapper.findAll("[data-player] .an-phead")[1].trigger("click");
     await flushPromises();
-    expect(wrapper.text()).not.toContain("Error while fetching data");
+    expect(wrapper.find(".an-fol").text()).toContain("Bob");
+    expect(wrapper.find(".ch-follow").text()).toContain("Lyon");
+    expect(wrapper.find(".an-step.fno").text()).toBe("1");
+
+    await wrapper.find(".an-fol").trigger("click");
+    await flushPromises();
+    expect(wrapper.find(".an-fol").exists()).toBe(false);
+    expect(wrapper.find(".ch-follow").exists()).toBe(false);
+  });
+
+  it("says so when nobody has played, without an error", async () => {
+    state.analysis = () => ({ data: null });
+    const failed = vi.spyOn(console, "error").mockImplementation(() => {});
+    const wrapper = await mountPage(null, null);
+    expect(wrapper.text()).toContain("Nothing to show yet");
+    expect(failed).not.toHaveBeenCalled();
+    failed.mockRestore();
   });
 });

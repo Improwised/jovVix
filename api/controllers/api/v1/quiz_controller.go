@@ -358,7 +358,7 @@ func (qc *QuizController) ListQuizzesAnalysis(c *fiber.Ctx) error {
 		page = 1
 	}
 
-	quizzes, count, err := qc.quizModel.ListQuizzesAnalysis(filters[constants.NameQueryParam], filters[constants.OrderQueryParam], filters[constants.OrderByQueryParam], filters["date"], userID, page)
+	quizzes, count, err := qc.quizModel.ListQuizzesAnalysis(reportFilter(filters), filters[constants.OrderQueryParam], filters[constants.OrderByQueryParam], userID, page)
 
 	if err != nil {
 		qc.logger.Error("error occured while listing quizzes for analysis", zap.Error(err))
@@ -366,6 +366,31 @@ func (qc *QuizController) ListQuizzesAnalysis(c *fiber.Ctx) error {
 	}
 
 	return utils.JSONSuccess(c, http.StatusOK, resQuizAnalysisList{Data: quizzes, Count: count})
+}
+
+func reportFilter(query map[string]string) models.ReportFilter {
+	return models.ReportFilter{Name: query[constants.NameQueryParam], Date: query["date"], To: query["to"]}
+}
+
+// ReportsChart for getting every report of the filtered list as a bar of the chart above it
+// swagger:route GET /v1/admin/reports/chart Reports RequestReportsChart
+//
+// Get the time, players and accuracy of every report that matches the filter, in the list's order.
+//
+//			Schemes: http, https
+//
+//			Responses:
+//			  200: GenericResOk
+//	     401: GenericResFailConflict
+//			  500: GenericResError
+func (qc *QuizController) ReportsChart(c *fiber.Ctx) error {
+	query := c.Queries()
+	bars, err := qc.quizModel.ListReportBars(reportFilter(query), query[constants.OrderQueryParam], query[constants.OrderByQueryParam], quizUtilsHelper.GetString(c.Locals(constants.ContextUid)))
+	if err != nil {
+		qc.logger.Error("error while listing the reports chart", zap.Error(err))
+		return utils.JSONError(c, http.StatusInternalServerError, err.Error())
+	}
+	return utils.JSONSuccess(c, http.StatusOK, bars)
 }
 
 // CreateQuizByCsv a new quiz by uploading a CSV file

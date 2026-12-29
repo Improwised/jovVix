@@ -14,7 +14,7 @@ import { computed, resolveComponent } from "vue";
 
 // A buzzer: a coloured cap on an ink base that travels down when pressed.
 const props = defineProps({
-  to: { type: String, default: "" },
+  to: { type: [String, Object], default: "" },
   href: { type: String, default: "" },
   variant: { type: String, default: "sun" },
   size: { type: String, default: "md" },

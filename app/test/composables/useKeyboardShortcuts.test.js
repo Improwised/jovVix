@@ -57,6 +57,20 @@ describe("useKeyboardShortcuts test", () => {
     expect(onEnter).not.toHaveBeenCalled();
   });
 
+  it("still answers while the cookie pop-up waits for a choice", () => {
+    const onDigit = vi.fn();
+    mountWithShortcuts({ onDigit });
+
+    const banner = document.createElement("div");
+    banner.setAttribute("role", "dialog");
+    banner.setAttribute("aria-modal", "false");
+    document.body.appendChild(banner);
+
+    press("1");
+
+    expect(onDigit).toHaveBeenCalledWith(1);
+  });
+
   it("stays silent while typing in an input", () => {
     const onDigit = vi.fn();
     mountWithShortcuts({ onDigit });

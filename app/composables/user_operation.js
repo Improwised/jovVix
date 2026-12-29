@@ -137,6 +137,12 @@ export default class UserOperation extends QuizHandler {
         }
       );
 
+      // Another tab answered first: this is the answer that counts.
+      if (response.status === 409) {
+        const stored = (await response.json())?.data?.answer;
+        if (stored?.length) return { error: null, stored };
+      }
+
       if (response.status !== 202) {
         return { error: `Failed to submit answer` };
       }

@@ -25,21 +25,13 @@ import {
   saveQuizLocation,
   waitForLocationNotice,
 } from "@/composables/quizLocation";
+import { useSessionTitle } from "@/composables/sessionTitle";
 import { useQuizEndedAt, useStage, useStageUi } from "@/composables/useStage";
 import QuizHostNameStage from "@/components/Quiz/HostNameStage.vue";
 import QuizPlayScreen from "@/components/Quiz/PlayScreen.vue";
 const sessionStore = useSessionStore();
-const {
-  setSession,
-  setLastComponent,
-  getLastComponent,
-  setActiveQuizTitle,
-  getActiveQuizTitle,
-} = sessionStore;
-const { activeQuizTitle } = storeToRefs(sessionStore);
-const quizTitle = computed(
-  () => activeQuizTitle.value || getActiveQuizTitle() || ""
-);
+const { setSession, setLastComponent, getLastComponent, setActiveQuizTitle } =
+  sessionStore;
 const usersStore = useUsersStore();
 
 const invitationCodeStore = useInvitationCodeStore();
@@ -74,9 +66,13 @@ const confirmNeeded = reactive({
 const terminating = ref(false);
 let disposed = false;
 const lobbyError = ref("");
+// Another tab is hosting this quiz: say so, and take over when that one closes.
+const elsewhere = ref(false);
 const currentComponent = ref("Loading");
 const adminOperationHandler = ref();
 const session_id = route.params.session_id;
+
+const { quizTitle, learnTitle } = useSessionTitle(session_id);
 const runningQuizJoinUser = ref(0);
 const isPauseQuiz = ref(false);
 const selectedAnswer = ref(0);
@@ -121,10 +117,14 @@ const inGame = computed(
     ["Question", "Score"].includes(currentComponent.value) && !lobbyError.value
 );
 // Set further down, once the page knows whether this visitor still has to pick a name.
-const namingGuest = ref(false);
+const namingGuest = ref(
+  session_id === PENDING_SENTINEL && route.query.public === "1"
+);
 watch(
   [inLobby, inGame, namingGuest],
   ([lobby, game, naming]) => {
+    // On the server the layout is drawn before this page: it could no longer follow.
+    if (!import.meta.client) return;
     stageUi.value.plain = !lobby && !game && !naming;
   },
   { immediate: true }
@@ -243,6 +243,12 @@ const sendHostAnswer = async (answers) => {
     );
     selectedAnswer.value = answers[0] || 0;
   } catch (error) {
+    const stored = error?.data?.data?.answer;
+    if (error?.statusCode === 409 && stored?.length) {
+      selectedAnswer.value = stored[0];
+      toast.info("You had already answered this question.");
+      return;
+    }
     questionRenderKey.value += 1;
     toast.error(error?.data?.data || "Failed to submit answer");
   }
@@ -498,6 +504,8 @@ onBeforeUnmount(() => {
 });
 
 const handleQuizEvents = async (message) => {
+  elsewhere.value = message.data === app.$HostElsewhere;
+  if (elsewhere.value) return;
   if (message.status === app.$Fail && message.event === app.$StartQuiz) {
     toast.error(
       typeof message.data === "string"
@@ -587,6 +595,8 @@ const handleQuizEvents = async (message) => {
     if (inboundTitle) {
       setActiveQuizTitle(inboundTitle);
     }
+    // The first messages mean the session is open, so the API lists it now.
+    learnTitle();
 
     if (currentComponent.value == "Waiting") {
       if (isSolo.value && !soloStarting && message.data?.code !== undefined) {
@@ -741,7 +751,8 @@ definePageMeta({
 });
 
 useSeoMeta({
-  title: "Quiz Session - jovVix",
+  title: () =>
+    quizTitle.value ? `${quizTitle.value} - jovVix` : "Quiz Session - jovVix",
   description: "Configure and launch your live quiz session on jovVix.",
   robots: "noindex, nofollow",
 });
@@ -796,6 +807,11 @@ useSeoMeta({
       :model-negative-message="confirmNeeded.negative || 'Cancel'"
       @confirm-message="(c) => handleModal(c)"
     ></UtilsConfirmModal>
+    <QuizHostElsewhere
+      v-if="elsewhere && !inLobby"
+      class="fixed inset-x-4 top-20 z-40 mx-auto max-w-[560px]"
+      @retry="adminOperationHandler?.retryNow()"
+    />
     <div
       v-if="
         isSolo &&
@@ -824,6 +840,7 @@ useSeoMeta({
       v-else-if="inLobby"
       :data="data"
       :connecting="currentComponent == 'Loading'"
+      :elsewhere="elsewhere"
       :quiz-title="quizTitle"
       :allow-host-participation="isPublicQuiz"
       :host-participates="hostParticipates"
@@ -839,6 +856,7 @@ useSeoMeta({
         hostNameSuggestions = [];
       "
       @start-quiz="startQuiz"
+      @retry="adminOperationHandler?.retryNow()"
     >
     </QuizHostLobby>
     <!-- The game itself: one screen from "get ready" to the rank board. -->

@@ -1,23 +1,30 @@
 <script setup>
-import ReportTabs from "@/components/reports/PageLayout.vue";
-import { Trophy, Zap, ArrowRight } from "lucide-vue-next";
+import { ChevronRight, ClipboardList, Trophy, Zap } from "lucide-vue-next";
+import StageEyebrow from "@/components/landing/stage/StageEyebrow.vue";
+import ReportsListEmpty from "@/components/reports/ListEmpty.vue";
+import Accuracy from "@/components/reports/desk/Accuracy.vue";
+import RankRow from "@/components/reports/desk/RankRow.vue";
+import RankSkeleton from "@/components/reports/desk/RankSkeleton.vue";
+import SignIn from "@/components/reports/desk/SignIn.vue";
+import { reportDay } from "@/composables/reportsDesk";
+
 const props = defineProps({
   roomId: { type: String, required: true },
-  detailed: { type: Boolean, default: false },
+  /* the quiz being read, whose bar is lifted on the stage */
+  current: { type: Number, default: -1 },
 });
 const emit = defineEmits(["report-loaded"]);
 const route = useRoute();
-const currentTab = computed(() =>
-  route.query.tab === "quizzes" ? "quizzes" : "standings"
-);
-const changeReportTab = (tab) => {
-  router.push({ path: route.path, query: { ...route.query, tab } });
-};
+const showQuizzes = computed(() => route.query.tab === "quizzes");
 const { apiUrl } = useRuntimeConfig().public;
-const router = useRouter();
 const { data, error, status, refresh } = await useFetch(
   () => `${apiUrl}/rooms/${props.roomId}/report`,
-  { credentials: "include", headers: useRequestHeaders(["cookie"]) }
+  {
+    credentials: "include",
+    headers: useRequestHeaders(["cookie"]),
+    /* the page opens at once and the board loads on it */
+    lazy: true,
+  }
 );
 const report = computed(() => data.value?.data);
 watch(
@@ -32,49 +39,59 @@ const refreshOnFocus = () => {
 };
 onMounted(() => window.addEventListener("focus", refreshOnFocus));
 onBeforeUnmount(() => window.removeEventListener("focus", refreshOnFocus));
+
+const stats = computed(() => [
+  { label: "Quizzes played", value: report.value.quizzes.length },
+  { label: "Total players", value: report.value.standings.length },
+  { label: "Room status", value: report.value.ended ? "Ended" : "Open" },
+]);
+const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const aboutQuiz = (quiz) => {
+  const started = reportDay(quiz.started);
+  return [
+    count(quiz.players, "player"),
+    count(quiz.questions, "question"),
+    started && `started ${started.time}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+};
+/* the host opens a quiz's analysis; a player opens their own result, if they played */
+const resultOf = (quiz) => {
+  if (report.value.is_host)
+    return `/admin/reports/${quiz.id}?room=${props.roomId}&title=${encodeURIComponent(quiz.title || "")}`;
+  return quiz.participant
+    ? `/join/${encodeURIComponent(report.value.username)}/scoreboard?user_played_quiz=${quiz.participant}&view=quiz`
+    : "";
+};
 </script>
 <template>
-  <section
-    class="font-body text-jv-ink"
-    :class="
-      detailed
-        ? 'space-y-8 sm:space-y-10'
-        : 'space-y-5 rounded-[12px] border-[3px] border-jv-ink bg-jv-white p-5 shadow-brutal sm:p-7'
-    "
-    aria-label="Room results"
-  >
-    <ReportTabs
-      v-if="detailed"
-      :current-tab="currentTab"
-      first-value="standings"
-      second-value="quizzes"
-      first-label="Overall standings"
-      second-label="Played quizzes"
-      @change-tab="changeReportTab"
+  <section aria-label="Room results">
+    <RankSkeleton
+      v-if="!report && status === 'pending'"
+      label="Loading room results…"
     />
-    <section
-      v-if="detailed && report"
-      class="jv-border-rough bg-jv-ink p-5 text-white shadow-brutal sm:p-7 md:p-8"
-    >
-      <div class="flex flex-col gap-6 lg:flex-row lg:items-center">
-        <div class="min-w-0 flex-1">
-          <p
-            class="flex items-center gap-2 text-[12px] font-black uppercase tracking-[0.16em] text-jv-yellow"
-          >
-            <Zap class="size-4" :stroke-width="2.6" />Room recap
-          </p>
-          <h2
-            class="mt-3 font-headings text-[28px] leading-tight text-white sm:text-[32px] md:text-[36px]"
-          >
+    <p v-else-if="error" role="alert" class="rpt-note">
+      <template v-if="error.statusCode === 401"
+        ><SignIn /> to see this room's results.</template
+      >
+      <template v-else>
+        Could not load room results.
+        <button type="button" @click="refresh()">Try again</button>
+      </template>
+    </p>
+    <template v-else-if="report">
+      <div class="rr-recap">
+        <div>
+          <StageEyebrow><Zap aria-hidden="true" />Room recap</StageEyebrow>
+          <h2>
             {{
               report.ended
                 ? "The final scores are in."
                 : "The competition continues."
             }}
           </h2>
-          <p
-            class="mt-2 max-w-md text-[14px] font-semibold text-white/70 sm:text-[15px]"
-          >
+          <p>
             {{
               report.ended
                 ? "Review the final standings or revisit a completed quiz."
@@ -82,165 +99,93 @@ onBeforeUnmount(() => window.removeEventListener("focus", refreshOnFocus));
             }}
           </p>
         </div>
-        <div
-          class="grid grid-cols-3 gap-3 jv-border-rough bg-jv-white p-4 text-jv-ink shadow-brutal-sm sm:p-5 lg:w-[340px]"
-        >
-          <div
-            v-for="stat in [
-              { label: 'Quizzes played', value: report.quizzes.length },
-              { label: 'Total players', value: report.standings.length },
-              { label: 'Room status', value: report.ended ? 'Ended' : 'Open' },
-            ]"
-            :key="stat.label"
-            class="flex min-w-0 flex-col"
-          >
-            <p
-              class="text-[10px] font-black uppercase tracking-[0.12em] text-jv-muted"
-            >
-              {{ stat.label }}
-            </p>
-            <p class="mt-auto pt-1 text-[20px] font-black text-jv-ink">
-              {{ stat.value }}
-            </p>
+        <div class="rr-stats">
+          <div v-for="stat in stats" :key="stat.label" class="rp-stat">
+            <span class="k">{{ stat.label }}</span>
+            <b class="rp-num">{{ stat.value }}</b>
           </div>
         </div>
       </div>
-    </section>
-    <div v-if="!detailed">
-      <p class="text-xs font-black uppercase tracking-widest text-jv-muted">
-        {{ report?.ended ? "Room complete" : "Room results" }}
-      </p>
-      <div
-        class="mt-2 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-5"
-      >
-        <div class="min-w-0 flex-1">
-          <h2 class="font-headings text-3xl sm:text-4xl">
-            {{ report?.ended ? "Final room standings" : "Overall standings" }}
-          </h2>
-          <p v-if="report" class="mt-2 text-sm text-jv-muted">
-            Total points across {{ report.quizzes.length }} completed
-            {{ report.quizzes.length === 1 ? "quiz" : "quizzes" }}. Missed
-            quizzes add zero points.
-          </p>
-        </div>
-        <p
-          v-if="report?.standings.length"
-          class="inline-flex w-fit items-center gap-2 rounded-full border-[2px] border-dashed border-jv-ink/30 px-3 py-1 font-feature text-[11px] font-black uppercase tracking-[0.16em] text-jv-muted sm:text-[12px]"
-        >
-          <span
-            class="size-2 rounded-full bg-jv-coral"
-            aria-hidden="true"
-          ></span>
-          {{ report.standings.length }} player{{
-            report.standings.length === 1 ? "" : "s"
-          }}
-        </p>
-      </div>
-    </div>
-    <p v-if="status === 'pending'" role="status">Loading room results…</p>
-    <div
-      v-else-if="error"
-      role="alert"
-      class="rounded border-2 border-jv-ink bg-jv-yellow-soft p-4"
-    >
-      Could not load room results.
-      <button
-        type="button"
-        class="cursor-pointer font-bold underline"
-        @click="refresh"
-      >
-        Try again
-      </button>
-    </div>
-    <template v-else-if="report">
-      <template v-if="!detailed || currentTab === 'standings'">
-        <div
-          v-if="!detailed && report.ended && report.standings.length"
-          class="flex flex-wrap justify-center gap-3 py-4"
-          aria-label="Final room winners"
-        >
-          <div
-            v-for="(player, index) in report.standings.filter(
-              (p) => p.rank <= 3
-            )"
-            :key="index"
-            class="rounded-xl border-2 border-jv-ink px-5 py-4 text-center shadow-brutal-sm"
-            :class="
-              player.rank === 1
-                ? 'bg-jv-yellow'
-                : player.rank === 2
-                  ? 'bg-jv-mint'
-                  : 'bg-jv-salmon'
-            "
-          >
-            <Trophy class="mx-auto mb-2 size-6" />
-            <p class="font-headings text-2xl">{{ player.name }}</p>
-            <p class="mt-1 font-bold">
-              #{{ player.rank }} · {{ player.score }} points
-            </p>
+
+      <template v-if="!showQuizzes">
+        <template v-if="report.standings.length">
+          <div class="rr-sub">
+            <h3 class="rp-k">
+              {{ report.ended ? "Final room standings" : "Overall standings" }}
+            </h3>
+            <span class="rp-note">Combined points from completed quizzes</span>
           </div>
-        </div>
-        <ScoreBoardTable
-          v-if="report.standings.length"
-          :flat="!detailed"
-          :scoreboard-data="
-            report.standings.map((p) => ({ ...p, firstname: p.name }))
-          "
-          :is-admin="report.is_host"
-          :user-name="report.username"
-          subtitle="Combined points from completed quizzes"
-        />
-        <p v-else class="py-6 text-center text-jv-muted">
-          {{
+          <ol class="rr-list">
+            <RankRow
+              v-for="(player, k) in report.standings"
+              :key="player.username"
+              :index="k"
+              :rank="player.rank"
+              :name="player.name || player.username"
+              :score="player.score"
+              :top="report.standings[0].score"
+              :you="!report.is_host && player.username === report.username"
+            />
+          </ol>
+        </template>
+        <ReportsListEmpty
+          v-else
+          :icon="Trophy"
+          :title="
             report.ended
-              ? "No player scores were recorded in this room."
-              : "Overall scores will appear after a quiz finishes."
-          }}
-        </p>
+              ? 'No player scores were recorded in this room.'
+              : 'Overall scores will appear after a quiz finishes.'
+          "
+        />
         <p
           v-if="report.quizzes.some((q) => !q.participant) && !report.is_host"
-          class="text-sm text-jv-muted"
+          class="rp-note rr-foot"
         >
           Missed quizzes count as zero in your overall score.
         </p>
       </template>
-      <section v-else class="space-y-4" aria-label="Played quizzes">
-        <p
-          v-if="!report.quizzes.length"
-          class="jv-border-rough bg-jv-white p-5 text-center text-jv-muted shadow-brutal-sm"
-        >
-          Completed quizzes will appear here.
-        </p>
-        <article
-          v-for="(quiz, index) in report.quizzes"
-          :key="quiz.id"
-          class="flex flex-wrap items-center justify-between gap-4 jv-border-rough bg-jv-white p-5 shadow-brutal-sm sm:p-7"
-        >
-          <div class="min-w-0">
-            <p
-              class="text-xs font-black uppercase tracking-widest text-jv-coral"
-            >
-              Quiz {{ index + 1 }}
-            </p>
-            <h3 class="mt-2 break-words font-headings text-2xl font-bold">
-              {{ quiz.title }}
-            </h3>
-          </div>
-          <NuxtLink
-            v-if="report.is_host || quiz.participant"
-            :to="
-              report.is_host
-                ? `/admin/reports/${quiz.id}?room=${roomId}&title=${encodeURIComponent(quiz.title || '')}`
-                : `/join/${encodeURIComponent(report.username)}/scoreboard?user_played_quiz=${quiz.participant}&view=quiz`
-            "
-            class="inline-flex h-11 items-center gap-2 rounded-full border-2 border-jv-ink bg-jv-white px-5 font-bold shadow-brutal-sm transition-transform hover:-rotate-1 active:shadow-none"
-            >{{ report.is_host ? "View analysis" : "View results"
-            }}<ArrowRight class="size-4" /></NuxtLink
-          ><span v-else class="text-sm font-bold text-jv-muted"
-            >Did not participate</span
+
+      <ReportsListEmpty
+        v-else-if="!report.quizzes.length"
+        :icon="ClipboardList"
+        title="No quiz has finished in this room yet."
+        description="Completed quizzes will appear here."
+      />
+      <template v-else>
+        <div class="rr-sub">
+          <h3 class="rp-k">Played quizzes</h3>
+          <span class="rp-note"
+            >Missed quizzes add zero points to a player's total.</span
           >
-        </article>
-      </section>
+        </div>
+        <ol class="rr-list">
+          <li
+            v-for="(quiz, k) in report.quizzes"
+            :key="quiz.id"
+            class="rpt-r rr-quiz"
+            :class="{ cur: k === current, off: !resultOf(quiz) }"
+            :data-sheet="k"
+            :style="{ '--i': Math.min(k, 9) }"
+          >
+            <span class="rr-no" aria-hidden="true">{{ k + 1 }}</span>
+            <div class="rpt-name">
+              <b>{{ quiz.title }}</b>
+              <span class="rp-note">{{ aboutQuiz(quiz) }}</span>
+            </div>
+            <Accuracy :percent="quiz.accuracy ?? NaN" />
+            <NuxtLink
+              v-if="resultOf(quiz)"
+              :to="resultOf(quiz)"
+              class="rpt-link"
+              :aria-label="`${report.is_host ? 'View analysis' : 'View results'}: ${quiz.title}`"
+              ><span class="rr-go"
+                >{{ report.is_host ? "View analysis" : "View results"
+                }}<ChevronRight aria-hidden="true" /></span
+            ></NuxtLink>
+            <span v-else class="rp-note">Did not participate</span>
+          </li>
+        </ol>
+      </template>
     </template>
   </section>
 </template>

@@ -30,6 +30,11 @@ type ResUserPlayedQuizWithCount struct {
 
 type ResUserPlayedQuizAnalyticsBoard struct {
 	QuestionID       uuid.UUID         `db:"question_id" json:"-"`
+	PlayerName       string            `db:"player_name" json:"player_name"`
+	Duration         int               `db:"duration" json:"duration"`
+	RoomPlayers      int               `db:"room_players" json:"room_players"`
+	RoomCorrect      int               `db:"room_correct" json:"room_correct"`
+	RoomAvgTime      float64           `db:"room_avg_response_time" json:"room_avg_response_time"`
 	SelectedAnswer   sql.NullString    `db:"selected_answer,omitempty" json:"selected_answer"`
 	CorrectAnswer    string            `db:"correct_answer,omitempty" json:"correct_answer"`
 	CalculatedScore  int               `db:"calculated_score,omitempty" json:"calculated_score"`

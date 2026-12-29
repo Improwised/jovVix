@@ -120,7 +120,14 @@ export default class QuizHandler {
       this.currentEvent == constants.GetQuestion
     ) {
       this.currentQuestion = message.data.id;
-      this.currentQuestionGetTime = new Date();
+      // Count from when the question opened, not from when this page heard of it: a reload or a
+      // second tab joins the same clock. Both times are the server's, so a wrong clock on this
+      // device does not matter.
+      const running =
+        new Date(message.data.server_time) - new Date(message.data.start_time);
+      this.currentQuestionGetTime = new Date(
+        Date.now() - Math.max(0, running || 0)
+      );
     } else if (this.currentComponent == constants.Question) {
       // In-question events (e.g. another player's answer-submitted broadcast that
       // the host receives in a public quiz) must not clobber the host's response

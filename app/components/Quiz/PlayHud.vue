@@ -50,6 +50,10 @@ const props = defineProps({
   /* no stage: the page draws the question itself between the bars */
   flat: { type: Boolean, default: false },
   phase: { type: String, default: "" },
+  /* the top bar is measured where it rests, and on a small screen the stage keeps at least this
+     much clear above it (px): the analysis page's cameras were tuned that way */
+  rested: { type: Boolean, default: false },
+  phoneTop: { type: Number, default: 0 },
 });
 
 const stage = useStage();
@@ -63,7 +67,8 @@ const inset = reactive({ top: 0, bottom: 0, right: 0, bar: 0 });
    place over a question, 14px above it over the rank board. Its camera was tuned with those
    numbers, so the same ones are used here; with the bar's resting place the room would sit a
    little further back than the design. A small screen stacks its bars and has no such slide. */
-const topLift = () => (window.innerWidth < 900 ? 0 : props.board ? 14 : 8);
+const topLift = () =>
+  window.innerWidth < 900 || props.rested ? 0 : props.board ? 14 : 8;
 const measure = () => {
   if (!import.meta.client) return;
   const W = window.innerWidth,
@@ -93,6 +98,7 @@ const measure = () => {
       t = Math.max(t, box.bottom + 8 - (el === top.value ? topLift() : 0));
     else if (box.top > H * 0.45) b = Math.max(b, H - box.top + 8);
   });
+  if (W < 900) t = Math.max(t, props.phoneTop);
   /* how much of the window the bottom bar takes, for anything that stands on top of it */
   const bar = bot.value
     ? Math.round(H - bot.value.getBoundingClientRect().top)

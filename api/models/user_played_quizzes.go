@@ -260,19 +260,27 @@ func (model *UserPlayedQuizModel) GetActiveSession(id string, invitationCode str
 	return activeQuiz, nil
 }
 
-func (model *UserPlayedQuizModel) GetCurrentActiveQuestion(id string) (uuid.UUID, error) {
-	var currentQuestion uuid.UUID
-	found, err := model.db.Select("current_question").From(ActiveQuizzesTable).Where(goqu.Ex{"is_question_active": true, "id": id}).ScanVal(&currentQuestion)
+// GetCurrentActiveQuestion returns the question that is open now and how many milliseconds ago it
+// was opened. The database does the subtraction, so its own clock is the only one involved.
+func (model *UserPlayedQuizModel) GetCurrentActiveQuestion(id string) (uuid.UUID, int, error) {
+	var current struct {
+		Question  uuid.UUID `db:"current_question"`
+		ElapsedMs int       `db:"elapsed_ms"`
+	}
+	found, err := model.db.Select(
+		"current_question",
+		goqu.L("LEAST(COALESCE(EXTRACT(EPOCH FROM now() - question_delivery_time) * 1000, 0), 2147483647)::int").As("elapsed_ms"),
+	).From(ActiveQuizzesTable).Where(goqu.Ex{"is_question_active": true, "id": id}).ScanStruct(&current)
 
 	if err != nil {
-		return uuid.UUID{}, err
+		return uuid.UUID{}, 0, err
 	}
 
 	if !found {
-		return uuid.UUID{}, sql.ErrNoRows
+		return uuid.UUID{}, 0, sql.ErrNoRows
 	}
 
-	return currentQuestion, nil
+	return current.Question, current.ElapsedMs, nil
 }
 
 // IsParticipant verifies that a played-quiz record belongs to the requesting user,
@@ -421,8 +429,30 @@ func (model *UserPlayedQuizModel) ListUserPlayedQuizes(userId string, page int, 
 func (model *UserPlayedQuizModel) ListUserPlayedQuizesWithQuestionById(UserPlayedQuizId string) ([]structs.ResUserPlayedQuizAnalyticsBoard, error) {
 	var userPlayedQuizAnalyticsBoard []structs.ResUserPlayedQuizAnalyticsBoard
 
-	query := model.db.From(UserPlayedQuizTable).
+	// How the whole room did on each question, next to this player's own answer.
+	room := model.db.From(goqu.T(UserPlayedQuizTable).As("p")).
+		Join(goqu.T(UserQuizResponsesTable).As("r"), goqu.On(goqu.I("r.user_played_quiz_id").Eq(goqu.I("p.id")))).
+		Join(goqu.T(constants.QuestionsTable).As("q"), goqu.On(goqu.I("q.id").Eq(goqu.I("r.question_id")))).
+		Where(
+			goqu.I("p.is_host").IsFalse(),
+			goqu.I("p.active_quiz_id").Eq(model.db.From(UserPlayedQuizTable).Select("active_quiz_id").Where(goqu.Ex{"id": UserPlayedQuizId})),
+		).
+		GroupBy("r.question_id").
 		Select(
+			"r.question_id",
+			goqu.COUNT(goqu.Star()).As("room_players"),
+			goqu.L("count(*) FILTER (WHERE r.is_attend AND r.answers::jsonb <@ q.answers::jsonb)").As("room_correct"),
+			goqu.L("COALESCE(avg(r.response_time) FILTER (WHERE r.is_attend), 0)::float8").As("room_avg_response_time"),
+		)
+
+	query := model.db.From(UserPlayedQuizTable).
+		With("room", room).
+		Select(
+			goqu.COALESCE(goqu.I(UserPlayedQuizTable+".player_name"), goqu.I(UserTable+".first_name"), "").As("player_name"),
+			goqu.I(constants.QuestionsTable+".duration_in_seconds").As("duration"),
+			"room_players",
+			"room_correct",
+			"room_avg_response_time",
 			goqu.I(constants.UserQuizResponsesTable+".question_id").As("question_id"),
 			goqu.I(constants.UserQuizResponsesTable+".answers").As("selected_answer"),
 			goqu.I(constants.QuestionsTable+".answers").As("correct_answer"),
@@ -440,9 +470,13 @@ func (model *UserPlayedQuizModel) ListUserPlayedQuizesWithQuestionById(UserPlaye
 		).
 		InnerJoin(goqu.T(constants.UserQuizResponsesTable), goqu.On(goqu.I(UserPlayedQuizTable+".id").Eq(goqu.I(constants.UserQuizResponsesTable+".user_played_quiz_id")))).
 		InnerJoin(goqu.T(constants.QuestionsTable), goqu.On(goqu.I(constants.UserQuizResponsesTable+".question_id").Eq(goqu.I(constants.QuestionsTable+".id")))).
+		InnerJoin(goqu.T(UserTable), goqu.On(goqu.I(UserTable+".id").Eq(goqu.I(UserPlayedQuizTable+".user_id")))).
+		LeftJoin(goqu.T("room"), goqu.On(goqu.I("room.question_id").Eq(goqu.I(constants.UserQuizResponsesTable+".question_id")))).
 		Where(goqu.Ex{
 			UserPlayedQuizTable + ".id": UserPlayedQuizId,
-		})
+		}).
+		// The order the session asked them in, so "question 1" is the same one for every player.
+		Order(goqu.L("(SELECT min(aqq.order_no) FROM active_quiz_questions aqq WHERE aqq.active_quiz_id = user_played_quizzes.active_quiz_id AND aqq.question_id = user_quiz_responses.question_id)").Asc().NullsLast())
 
 	sql, args, err := query.ToSQL()
 	if err != nil {

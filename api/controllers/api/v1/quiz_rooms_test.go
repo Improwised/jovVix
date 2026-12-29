@@ -131,7 +131,9 @@ func TestQuizRoomsPostgres(t *testing.T) {
 	check(200, "GET", path+"/report", "two", "")
 	check(200, "POST", path+"/leave", "two", "")
 	check(403, "GET", path+"/report", "two", "")
-	check(200, "GET", path+"/report", "host", "")
+	if data := check(200, "GET", path+"/report", "host", "")["data"].(map[string]any); data["code"] != float64(123456) {
+		t.Fatalf("room report code: %v", data["code"])
+	}
 	check(403, "GET", path+"/report", "new", "")
 	check(403, "GET", path, "two", "")
 	// Names stay reserved for a returning member across rounds.

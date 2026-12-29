@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs";
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { flushPromises, mount } from "@vue/test-utils";
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import Reports from "~/pages/admin/reports/index.vue";
 
 const route = vi.hoisted(() => ({ path: "/admin/reports", query: {} }));
@@ -21,6 +22,15 @@ const session = (id, quizId, sessions) => ({
   participants: 2,
   questions: 2,
   correct_answers: 2,
+  winner: "Priya",
+  accuracy: 50,
+});
+const bar = ({ id, title }) => ({
+  id,
+  title,
+  started: "2026-11-01T10:00:00Z",
+  participants: 2,
+  accuracy: 50,
 });
 
 let quizData;
@@ -31,7 +41,22 @@ const fetchReports = vi.hoisted(() => vi.fn());
 const loadReports = vi.hoisted(() => vi.fn());
 mockNuxtImport("useFetch", () => (url, options) => {
   if (String(url).endsWith("/room-reports")) {
-    return { data: roomData, error: ref(null), status: roomStatus };
+    return {
+      data: roomData,
+      error: ref(null),
+      status: roomStatus,
+      execute: vi.fn(),
+    };
+  }
+  if (String(url).endsWith("/reports/chart")) {
+    return {
+      data: computed(() => ({
+        data: (quizData.value?.data.data || []).map(bar),
+      })),
+      error: ref(null),
+      pending: ref(false),
+      execute: vi.fn(),
+    };
   }
   fetchReports(options);
   return {
@@ -56,9 +81,7 @@ beforeEach(async () => {
   quizPending = ref(false);
   roomData = ref(null);
   roomStatus = ref("idle");
-  wrapper = mount(Reports, {
-    global: { stubs: { Pagination: true } },
-  });
+  wrapper = mount(Reports);
   await flushPromises();
 });
 
@@ -66,10 +89,10 @@ describe("Reports list states", () => {
   it("shows placeholders during loading, then explains an empty quiz list", async () => {
     quizPending.value = true;
     quizData.value = null;
+    wrapper = mount(Reports);
     await flushPromises();
     expect(wrapper.get('[role="status"]').text()).toBe("Loading quiz reports…");
     expect(wrapper.find('[data-slot="skeleton"]').exists()).toBe(true);
-    expect(wrapper.find("pagination-stub").exists()).toBe(false);
     expect(wrapper.text()).not.toContain("No quiz reports yet");
 
     quizPending.value = false;
@@ -87,14 +110,41 @@ describe("Reports list states", () => {
     );
   });
 
-  it("keeps pagination available when other pages still have reports", async () => {
+  it("keeps the list on the page while the next one loads", async () => {
+    quizPending.value = true;
+    await flushPromises();
+    expect(wrapper.findAll(".rl-r")).toHaveLength(2);
+    expect(wrapper.find('[data-slot="skeleton"]').exists()).toBe(false);
+    expect(wrapper.find('[aria-busy="true"]').exists()).toBe(true);
+  });
+
+  it("sorts names from A, everything else from the most, and turns the list round", async () => {
+    const press = (name) =>
+      wrapper.get(`button[aria-label="Sort by ${name}"]`).trigger("click");
+    const sorted = () => navigate.mock.lastCall[0].query;
+    await press("Quiz");
+    expect(sorted()).toMatchObject({ orderBy: "title", order: "asc" });
+    await press("Participants");
+    expect(sorted()).toMatchObject({ orderBy: "participants", order: "desc" });
+    await press("Ended at");
+    expect(sorted()).toMatchObject({ orderBy: "activated_to", order: "desc" });
+  });
+
+  it("shows which part of a long list is on the page, with links to the others", async () => {
+    quizData.value = {
+      data: { count: 12, data: [session("s1", "quiz-a", 1)] },
+    };
+    await flushPromises();
+    expect(wrapper.get(".rpt-foot").text()).toMatch(/Showing 1 to 1 of\s+12/);
+    const pager = wrapper.get('nav[aria-label="Pagination"]');
+    expect(pager.get('[aria-current="page"]').text()).toBe("1");
+    expect(pager.find('[aria-label="Page 2"]').exists()).toBe(true);
+
+    /* a page that is no longer there still leads back */
     quizData.value = { data: { count: 12, data: [] } };
     await flushPromises();
-
-    expect(wrapper.get('[role="status"]').text()).toContain(
-      "No quiz reports on this page"
-    );
-    expect(wrapper.find("pagination-stub").exists()).toBe(true);
+    expect(wrapper.text()).toContain("No quiz reports on this page");
+    expect(wrapper.find('nav[aria-label="Pagination"]').exists()).toBe(true);
   });
 
   it("shows room placeholders before and during the fetch and a date-specific empty state afterward", async () => {
@@ -141,12 +191,11 @@ describe("Reports list combined report button", () => {
       "Combine results from multiple sessions of this quiz into one leaderboard."
     );
     // Hidden until the button's wrapper is hovered or holds keyboard focus.
-    expect(tip.classes()).toEqual(
-      expect.arrayContaining([
-        "invisible",
-        "group-hover:visible",
-        "group-focus-within:visible",
-      ])
+    expect(tip.element.parentElement).toBe(button.element.parentElement);
+    const css = readFileSync("assets/css/reports.css", "utf8");
+    expect(css.match(/^\.rpt-tip \{[^}]*\}/m)[0]).toMatch(/opacity: 0;/);
+    expect(css).toMatch(
+      /\.rpt-combs:hover \.rpt-tip,\s*\.rpt-combs:focus-within \.rpt-tip \{\s*opacity: 1;/
     );
   });
 
@@ -164,7 +213,7 @@ it("waits until the quiz tab is selected when opening room reports", async () =>
   route.query.type = "rooms";
   loadReports.mockClear();
   const rooms = mount(Reports, {
-    global: { stubs: { RoomReportList: true, Pagination: true } },
+    global: { stubs: {} },
   });
   try {
     expect(fetchReports.mock.lastCall[0].immediate).toBe(false);

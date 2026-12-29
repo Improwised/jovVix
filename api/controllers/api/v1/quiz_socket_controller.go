@@ -431,7 +431,7 @@ func onConnectHandleUser(c *websocket.Conn, qc *quizSocketController, response *
 			"no":             currentQuestion.OrderNumber,
 			"duration":       currentQuestion.DurationInSeconds,
 			"points":         currentQuestion.Points,
-			"start_time":     session.QuestionDeliveryTime.Time.Format(time.RFC3339),
+			"start_time":     session.QuestionDeliveryTime.Time.Format(time.RFC3339Nano),
 			"server_time":    time.Now().UTC().Format(time.RFC3339Nano),
 			"question":       currentQuestion.Question,
 			"options":        options,
@@ -439,6 +439,15 @@ func onConnectHandleUser(c *websocket.Conn, qc *quizSocketController, response *
 			"question_media": currentQuestion.QuestionMedia,
 			"options_media":  currentQuestion.OptionsMedia,
 			"resource":       currentQuestion.Resource.String,
+		}
+		// A reload or a second tab shows the answer this player has already given.
+		if userPlayedQuizId != uuid.Nil {
+			answer, err := qc.userQuizResponseModel.GetSubmittedKeys(userPlayedQuizId, currentQuestion.ID)
+			if err != nil {
+				qc.logger.Error("error getting the submitted answer", zap.Error(err))
+			} else if len(answer) > 0 {
+				responseData["answer"] = answer
+			}
 		}
 		response.Data = responseData
 		response.Component = constants.Question
@@ -738,8 +747,18 @@ func (qc *quizSocketController) Arrange(c *websocket.Conn) {
 		return
 	}
 
-	releaseHost, acquired := qc.hostConnection(c, sessionId)
-	if !acquired {
+	releaseHost, taken := qc.hostConnection(c, sessionId)
+	if releaseHost == nil {
+		// Say why before closing, so the page can tell the host where the quiz is open.
+		if taken {
+			response.Component = constants.Loading
+			response.Data = constants.ErrHostElsewhere
+			arrangeMu.Lock()
+			if err := utils.JSONFailWs(c, constants.EventSessionValidation, response); err != nil {
+				qc.logger.Error("error telling the host the quiz is open elsewhere", zap.Error(err))
+			}
+			arrangeMu.Unlock()
+		}
 		c.Close()
 		return
 	}
@@ -1496,7 +1515,7 @@ func sendSingleQuestion(c *websocket.Conn, qc *quizSocketController, wg *sync.Wa
 		"no":             question.OrderNumber,
 		"duration":       question.DurationInSeconds,
 		"points":         question.Points,
-		"start_time":     questionStartTime.Format(time.RFC3339),
+		"start_time":     questionStartTime.Format(time.RFC3339Nano),
 		"server_time":    time.Now().UTC().Format(time.RFC3339Nano),
 		"question":       question.Question,
 		"options":        question.Options,
@@ -1837,7 +1856,7 @@ func (qc *quizSocketController) SetAnswer(c *fiber.Ctx) error {
 	}
 
 	// check for question is active or not to receive answers
-	currentQuestion, err := qc.userPlayedQuizModel.GetCurrentActiveQuestion(sessionId)
+	currentQuestion, elapsedMs, err := qc.userPlayedQuizModel.GetCurrentActiveQuestion(sessionId)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			qc.logger.Error("error during answer submit get current active question", zap.Any("answers", answer), zap.Any("current_quiz_id", currentQuizId))
@@ -1865,6 +1884,10 @@ func (qc *quizSocketController) SetAnswer(c *fiber.Ctx) error {
 		return utils.JSONFail(c, http.StatusBadRequest, "error while get answer, points, duration and type")
 	}
 
+	// The answer time counts from when the question opened. The time the browser sends is ignored: it
+	// starts again when the page is reloaded, which gave a higher score.
+	answer.ResponseTime = utils.AnswerTime(elapsedMs, answerDurationInSeconds)
+
 	// calculate points
 	points, score := utils.CalculatePointsAndScore(answer, answers, answerPoints, answerDurationInSeconds, questionType)
 
@@ -1884,7 +1907,12 @@ func (qc *quizSocketController) SetAnswer(c *fiber.Ctx) error {
 	// Submit answer
 	if err := qc.userQuizResponseModel.SubmitAnswer(currentQuizId, answer, points, finalScore, newSreakCount); err != nil {
 		if err == sql.ErrNoRows {
-			return utils.JSONFail(c, http.StatusBadRequest, constants.ErrAnswerAlreadySubmitted)
+			// Another tab got there first: send back the answer that counts.
+			stored, storedErr := qc.userQuizResponseModel.GetSubmittedKeys(currentQuizId, answer.QuestionId)
+			if storedErr != nil {
+				qc.logger.Error("error getting the submitted answer", zap.Error(storedErr))
+			}
+			return utils.JSONFail(c, http.StatusConflict, fiber.Map{"message": constants.ErrAnswerAlreadySubmitted, "answer": stored})
 		}
 		qc.logger.Error("error during answer submit", zap.Error(err))
 		return utils.JSONFail(c, http.StatusInternalServerError, constants.UnknownError)

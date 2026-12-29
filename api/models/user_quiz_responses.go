@@ -302,6 +302,45 @@ func (model *UserQuizResponseModel) TranslateAnswerKeys(userPlayedQuizId, questi
 	return translatedKeys, nil
 }
 
+// GetSubmittedKeys returns the answer a participant has given to a question, as the option
+// keys they saw on their own screen. It is empty while the question is unanswered.
+func (model *UserQuizResponseModel) GetSubmittedKeys(userPlayedQuizId, questionId uuid.UUID) ([]int, error) {
+	var row struct {
+		Answers     sql.NullString `db:"answers"`
+		OptionOrder sql.NullString `db:"option_order"`
+	}
+	found, err := model.db.From(UserQuizResponsesTable).
+		Select("answers", "option_order").
+		Where(goqu.Ex{"user_played_quiz_id": userPlayedQuizId, "question_id": questionId}).
+		ScanStruct(&row)
+	if err != nil || !found || !row.Answers.Valid {
+		return nil, err
+	}
+	var keys []int
+	if err := json.Unmarshal([]byte(row.Answers.String), &keys); err != nil {
+		return nil, err
+	}
+	if !row.OptionOrder.Valid || row.OptionOrder.String == "" {
+		return keys, nil
+	}
+	var optionOrder map[string]int
+	if err := json.Unmarshal([]byte(row.OptionOrder.String), &optionOrder); err != nil {
+		return nil, err
+	}
+	displayed := make(map[int]int, len(optionOrder))
+	for shown, original := range optionOrder {
+		if displayed[original], err = strconv.Atoi(shown); err != nil {
+			return nil, err
+		}
+	}
+	for i, original := range keys {
+		if shown, ok := displayed[original]; ok {
+			keys[i] = shown
+		}
+	}
+	return keys, nil
+}
+
 func (model *UserQuizResponseModel) SubmitAnswer(userPlayedQuizId uuid.UUID, answerStruct structs.ReqAnswerSubmit, points sql.NullInt16, score, streakCount int) error {
 
 	answerArray, err := json.Marshal(answerStruct.AnswerKeys)

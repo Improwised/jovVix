@@ -1,9 +1,10 @@
+import { readFileSync } from "node:fs";
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { flushPromises, mount } from "@vue/test-utils";
 import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
 import { defineComponent, h, Suspense } from "vue";
 import CombinedReport from "~/pages/admin/reports/combined/[quizId].vue";
-import ScoreBoardTable from "~/components/ScoreBoardTable.vue";
+import RankRow from "~/components/reports/desk/RankRow.vue";
 
 const route = vi.hoisted(() => ({
   path: "/admin/reports/combined/quiz-1",
@@ -128,28 +129,28 @@ describe("Combined report page", () => {
   it("shows combined participants, sessions and the merged leaderboard", () => {
     const text = wrapper.text();
     expect(text).toContain("Space Quiz");
-    expect(text).toContain("5 plays across 2 of 3 sessions");
     expect(page.vm.stats).toEqual([
       { label: "Participants", value: 4 },
-      { label: "Sessions", value: 2 },
+      { label: "Sessions", value: "2 of 3" },
+      { label: "Plays", value: 5 },
       { label: "Accuracy", value: "63%" },
     ]);
-    const table = wrapper.findComponent(ScoreBoardTable);
-    expect(table.props("scoreboardData").map((r) => r.firstname)).toEqual([
+    const rows = wrapper.findAllComponents(RankRow);
+    expect(rows.map((r) => r.props("name"))).toEqual([
       "Chen",
       "Asha",
       "Dana",
       "Bilal",
     ]);
     // Top scorers get the rank badges; the merged board shares rank 1.
-    expect(table.findAll('[aria-label="First place"]')).toHaveLength(2);
+    expect(wrapper.findAll('.p1 [aria-label="Rank 1"]')).toHaveLength(2);
     expect(text).toContain("best of 2 plays");
   });
 
   it("ticks the selected sessions and regenerates with the new choice", async () => {
     const boxes = wrapper.findAll('input[type="checkbox"]');
-    expect(boxes.map((b) => b.element.checked)).toEqual([true, true, false]);
-    await boxes[2].setValue(true);
+    expect(boxes.map((b) => b.element.checked)).toEqual([false, true, true]);
+    await boxes[0].setValue(true);
     await wrapper.find("form").trigger("submit");
     expect(navigate).toHaveBeenCalledWith({
       path: route.path,
@@ -184,9 +185,11 @@ describe("Combined report page", () => {
 
   it("scrolls a long session list inside its own box", () => {
     const list = wrapper.find('[data-testid="session-list"]');
-    expect(list.classes()).toEqual(
-      expect.arrayContaining(["max-h-72", "overflow-y-auto"])
-    );
+    expect(list.classes()).toContain("cb-sess");
+    const css = readFileSync("assets/css/reports.css", "utf8");
+    const rule = css.match(/^\.cb-sess \{[^}]*\}/m)[0];
+    expect(rule).toMatch(/max-height: /);
+    expect(rule).toMatch(/overflow-y: auto/);
     expect(list.findAll('input[type="checkbox"]')).toHaveLength(3);
   });
 

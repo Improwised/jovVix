@@ -142,3 +142,11 @@ func TestCalculateStreakScore(t *testing.T) {
 		assert.Equal(t, 11, newStreak)
 	})
 }
+
+// The score follows the time since the question opened, so it can only go down as time passes.
+func TestAnswerTime(t *testing.T) {
+	assert.Equal(t, 1, AnswerTime(0, 30))
+	assert.Equal(t, 1, AnswerTime(-20, 30))
+	assert.Equal(t, 12345, AnswerTime(12345, 30))
+	assert.Equal(t, 30000, AnswerTime(99000, 30))
+}

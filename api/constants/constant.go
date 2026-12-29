@@ -276,6 +276,7 @@ const (
 	EventSessionValidation  = "session_validation"
 	ActionSessionValidation = "session validation from server side"
 	ErrSessionNotFound      = "session unavailable"
+	ErrHostElsewhere        = "host_connected_elsewhere" // use by web
 
 	// Event 4. UserSession Validation <admin/user>
 	EventUserSessionValidation   = "user_validation"

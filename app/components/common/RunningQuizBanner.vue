@@ -11,7 +11,13 @@
     <Transition name="dock">
       <div
         v-if="visible"
-        class="fixed z-40 left-4 right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] sm:left-auto sm:right-6 sm:bottom-6 sm:w-[22rem]"
+        ref="dock"
+        class="fixed z-40 left-4 right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] sm:bottom-6 sm:w-[22rem]"
+        :class="
+          route.meta.dockLeft
+            ? 'sm:left-6 sm:right-auto'
+            : 'sm:left-auto sm:right-6'
+        "
       >
         <!-- Single running quiz: playful hand-drawn card -->
         <div
@@ -68,7 +74,12 @@
               {{ sessions[0].title || "Your session is still going" }}
             </p>
 
-            <div class="flex items-stretch gap-2">
+            <!-- Stopping a quiz turns this card into its room's card. The two buttons change
+                 sides then, so a second click where Stop was only returns to the room. -->
+            <div
+              class="flex items-stretch gap-2"
+              :class="{ 'flex-row-reverse': isBetweenQuizzes(sessions[0]) }"
+            >
               <button
                 type="button"
                 :disabled="resumingId === sessions[0].id"
@@ -178,6 +189,7 @@
               <button
                 type="button"
                 :disabled="resumingId === item.id"
+                :class="{ 'order-2': isBetweenQuizzes(item) }"
                 class="grid size-10 sm:size-9 shrink-0 place-items-center jv-border-even bg-jv-yellow text-jv-ink shadow-brutal-sm transition-transform active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-60 disabled:cursor-not-allowed"
                 :aria-label="`${isBetweenQuizzes(item) ? 'Return to room' : 'Resume'}: ${item.title || 'quiz'}`"
                 :title="`${isBetweenQuizzes(item) ? 'Return to room' : 'Resume'}: ${item.title || 'quiz'}`"
@@ -188,6 +200,7 @@
               <button
                 type="button"
                 :disabled="stopping"
+                :class="{ 'order-1': isBetweenQuizzes(item) }"
                 class="grid size-10 sm:size-9 shrink-0 place-items-center jv-border-even bg-jv-coral text-white shadow-brutal-sm transition-transform active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-60 disabled:cursor-not-allowed"
                 :aria-label="`${isBetweenQuizzes(item) ? 'End room' : 'Stop'}: ${item.title || 'quiz'}`"
                 :title="`${isBetweenQuizzes(item) ? 'End room' : 'Stop'}: ${item.title || 'quiz'}`"
@@ -232,6 +245,7 @@ import {
   ExternalLink,
   Sparkle,
 } from "lucide-vue-next";
+import { useResizeObserver } from "@vueuse/core";
 import { usePush } from "notivue";
 import { useSessionStore } from "~~/store/session";
 import { useUsersStore } from "~~/store/users";
@@ -303,6 +317,17 @@ const visible = computed(
 
 const isMulti = computed(() => sessions.value.length > 1);
 
+// A page whose list fills the phone's screen ends it above this card (--jv-dock).
+const dock = ref(null);
+useResizeObserver(dock, () => {
+  // An open list of sessions covers the page behind its scrim: the page keeps its place.
+  if (dock.value && !expanded.value)
+    document.documentElement.style.setProperty(
+      "--jv-dock",
+      `${dock.value.offsetHeight + 14}px`
+    );
+});
+
 const sync = (force = false) => syncActiveSessions({ force });
 
 const onFocus = () => sync();
@@ -339,6 +364,7 @@ onBeforeUnmount(() => {
   document.removeEventListener("visibilitychange", onVisibilityChange);
   window.removeEventListener("keydown", onKeydown);
   stopPolling();
+  document.documentElement.style.removeProperty("--jv-dock");
 });
 
 watch(visible, (isVisible) => {
@@ -347,6 +373,7 @@ watch(visible, (isVisible) => {
   } else {
     stopPolling();
     expanded.value = false;
+    document.documentElement.style.removeProperty("--jv-dock");
   }
 });
 

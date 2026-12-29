@@ -55,6 +55,11 @@ const userPlayedQuiz = computed(() => play.value.userPlayedQuiz);
 const sessionId = computed(() => play.value.sessionId);
 
 const selectedAnswer = ref(0);
+// An answer the server already had when this tab got the question (a reload, a second tab).
+const restoredAnswer = ref(0);
+const currentQuestionId = ref("");
+// Two tabs of the same player show the same answer.
+let answerChannel = null;
 // Goes up each time the room refuses an answer, so the screen lets the player answer again.
 const rejectedAnswers = ref(0);
 const quizState = ref(app.$Running);
@@ -74,9 +79,10 @@ const inGame = computed(() =>
 watch(
   [inLobby, inGame],
   ([lobby, game]) => {
+    // On the server the layout is drawn before this page: it could no longer follow.
+    if (!import.meta.client) return;
     stageUi.value.plain = !lobby && !game;
-    if (import.meta.client && (lobby || game))
-      stage.route = game ? "play" : "lobby";
+    if (lobby || game) stage.route = game ? "play" : "lobby";
   },
   { immediate: true }
 );
@@ -104,11 +110,18 @@ onBeforeUnmount(() => {
   stage.whenReady(() => stage.options());
 });
 
-const quizTitle = computed(() => activeQuizTitle.value || "");
+// The title and the name live in this browser only: the first picture, which the server drew
+// without them, has to match before they are filled in.
+const mounted = ref(false);
+onMounted(() => {
+  mounted.value = true;
+});
+const quizTitle = computed(
+  () => (mounted.value && activeQuizTitle.value) || ""
+);
 const showQuizTitleBar = computed(
-  // The game's own cards name the quiz themselves.
-  () =>
-    !!quizTitle.value && currentComponent.value !== "Waiting" && !inGame.value
+  // The lobby and the game name the quiz themselves.
+  () => !!quizTitle.value && !inLobby.value && !inGame.value
 );
 
 // event handlers
@@ -241,6 +254,14 @@ onMounted(async () => {
 
   if (cancelled.value) return;
 
+  if (window.BroadcastChannel) {
+    answerChannel = new BroadcastChannel(`jv-answer:${userPlayedQuiz.value}`);
+    answerChannel.onmessage = ({ data: said }) => {
+      if (said?.question === currentQuestionId.value)
+        selectedAnswer.value = said.answer;
+    };
+  }
+
   try {
     userOperationHandler.value = new UserOperation(
       code,
@@ -321,7 +342,11 @@ const handleQuizEvents = async (message) => {
       // Straight from the lobby: the quiz has just started.
       if (inLobby.value) fanfare(0.25);
       quizState.value = app.$Running;
-      selectedAnswer.value = 0;
+      if (message.event == app.$GetQuestion) {
+        currentQuestionId.value = message.data?.id || "";
+        restoredAnswer.value = message.data?.answer?.[0] || 0;
+      }
+      selectedAnswer.value = restoredAnswer.value;
     }
     data.value = message;
     currentComponent.value = message.component;
@@ -351,7 +376,8 @@ function handleNetworkEstablished() {
 const sendAnswer = async (answers) => {
   selectedAnswer.value = 0;
   try {
-    const { error } = await userOperationHandler.value.handleSendAnswer(
+    const question = currentQuestionId.value;
+    const { error, stored } = await userOperationHandler.value.handleSendAnswer(
       answers,
       userPlayedQuiz.value,
       sessionId.value
@@ -362,9 +388,14 @@ const sendAnswer = async (answers) => {
       toast.error(error);
       return;
     }
+    // The question has moved on while the answer was on its way.
+    if (question !== currentQuestionId.value) return;
+    if (stored) toast.info("You had already answered this question.");
     // The stage shows the answer going in, so no message is needed on top of it.
-    if (answers.length > 0) {
-      selectedAnswer.value = answers[0];
+    const given = stored || answers;
+    if (given.length > 0) {
+      selectedAnswer.value = given[0];
+      answerChannel?.postMessage({ question, answer: given[0] });
     }
   } catch {
     rejectedAnswers.value += 1;
@@ -388,6 +419,7 @@ useSeoMeta({
 
 onBeforeUnmount(() => {
   cancelled.value = true;
+  answerChannel?.close();
   userOperationHandler.value?.dispose();
   stageUi.value.plain = false;
 });
@@ -449,7 +481,7 @@ onBeforeUnmount(() => {
         :connecting="currentComponent === 'Loading'"
         :data="data"
         :code="code"
-        :user-name="firstname"
+        :user-name="mounted ? firstname : ''"
         :quiz-title="quizTitle"
         :participants="participants"
       ></QuizPlayerLobby>
@@ -461,6 +493,7 @@ onBeforeUnmount(() => {
         :display-name="firstname"
         :quiz-title="quizTitle"
         :code="code"
+        :restored-answer="restoredAnswer"
         :selected-answer="selectedAnswer"
         :rejected="rejectedAnswers"
         :quiz-state="quizState"

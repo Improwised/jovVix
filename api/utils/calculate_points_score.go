@@ -8,6 +8,11 @@ import (
 	"github.com/Improwised/jovvix/api/pkg/structs"
 )
 
+// AnswerTime is the time in milliseconds an answer took, kept between 1 and the question's length.
+func AnswerTime(elapsedMs, durationInSeconds int) int {
+	return max(1, min(elapsedMs, durationInSeconds*1000))
+}
+
 func CalculatePointsAndScore(userAnswer structs.ReqAnswerSubmit, answers []int, answerPoints int16, answerDurationInSeconds, questionType int) (sql.NullInt16, int) {
 
 	var points sql.NullInt16 = sql.NullInt16{}

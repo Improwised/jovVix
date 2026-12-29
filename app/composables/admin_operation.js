@@ -26,6 +26,8 @@ export default class AdminOperations extends QuizHandler {
     this.pingIntervalTime = 45000;
     this.pingInterval = null;
     this.isWaiting = true;
+    // How many times in a row the server has said that another tab holds the quiz.
+    this.refusals = 0;
 
     this.startPing();
   }
@@ -78,13 +80,13 @@ export default class AdminOperations extends QuizHandler {
   }
 
   handleConnectionProblem() {
-    this.errorHandler("problem in connecting with server");
+    if (!this.refusals) this.errorHandler("problem in connecting with server");
     if (this.disposed || this.reconnectTimer) return;
     this.reconnectAttempts = (this.reconnectAttempts || 0) + 1;
-    const delay = Math.min(
-      2000 * Math.pow(1.5, this.reconnectAttempts - 1),
-      30000
-    );
+    // Another tab holds the quiz: ask again at a steady pace, to take over when it closes.
+    const delay = this.refusals
+      ? 3000
+      : Math.min(2000 * Math.pow(1.5, this.reconnectAttempts - 1), 30000);
     this.reconnectTimer = setTimeout(async () => {
       this.reconnectTimer = null;
       try {
@@ -98,7 +100,23 @@ export default class AdminOperations extends QuizHandler {
     }, delay);
   }
 
+  // Go now instead of waiting for the next try.
+  retryNow() {
+    if (this.disposed || !this.reconnectTimer) return;
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+    this.connect();
+    this.startPing();
+  }
+
   async handler(message) {
+    if (message.data === constants.HostElsewhere) {
+      // A reload is refused once by the page it replaces, which takes a second to let go.
+      this.refusals += 1;
+      if (this.refusals > 1) this.componentHandler(message);
+      return;
+    }
+    this.refusals = 0;
     if (this.currentEvent == constants.NextQuestionAsk) {
       this.sendMessage(this.currentComponent, this.currentEvent);
     } else if (this.currentEvent == constants.AskSkip) {

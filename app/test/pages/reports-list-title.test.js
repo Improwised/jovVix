@@ -5,33 +5,36 @@ import { defineComponent, h, Suspense } from "vue";
 import ReportsPage from "~/pages/admin/reports/index.vue";
 
 const vue = await vi.hoisted(() => import("vue"));
-mockNuxtImport("useFetch", () => () => ({
+mockNuxtImport("useFetch", () => (url) => ({
+  execute: () => {},
   data: vue.ref({
-    data: {
-      count: 2,
-      data: [
-        {
-          id: "6f1c2a3e-0000-4000-8000-000000000001",
-          title: "Maps%20and%20Rivers",
-          description: { String: "", Valid: false },
-          activated_from: { Time: "20-Nov-2026 10:00:00" },
-          activated_to: { Time: "20-Nov-2026 10:30:00" },
-          questions: 3,
-          participants: 4,
-          correct_answers: 5,
+    data: String(url).endsWith("/chart")
+      ? []
+      : {
+          count: 2,
+          data: [
+            {
+              id: "6f1c2a3e-0000-4000-8000-000000000001",
+              title: "Maps%20and%20Rivers",
+              description: { String: "", Valid: false },
+              activated_from: { Time: "20-Nov-2026 10:00:00" },
+              activated_to: { Time: "20-Nov-2026 10:30:00" },
+              questions: 3,
+              participants: 4,
+              correct_answers: 5,
+            },
+            {
+              id: "6f1c2a3e-0000-4000-8000-000000000002",
+              title: "100% Math + C++",
+              description: { String: "", Valid: false },
+              activated_from: { Time: "21-Nov-2026 10:00:00" },
+              activated_to: { Time: "21-Nov-2026 10:30:00" },
+              questions: 3,
+              participants: 4,
+              correct_answers: 5,
+            },
+          ],
         },
-        {
-          id: "6f1c2a3e-0000-4000-8000-000000000002",
-          title: "100% Math + C++",
-          description: { String: "", Valid: false },
-          activated_from: { Time: "21-Nov-2026 10:00:00" },
-          activated_to: { Time: "21-Nov-2026 10:30:00" },
-          questions: 3,
-          participants: 4,
-          correct_answers: 5,
-        },
-      ],
-    },
   }),
   error: vue.ref(null),
   pending: vue.ref(false),
@@ -45,9 +48,7 @@ describe("Reports list", () => {
     const Parent = defineComponent({
       render: () => h(Suspense, null, { default: () => h(ReportsPage) }),
     });
-    const wrapper = mount(Parent, {
-      global: { stubs: { Pagination: true, RoomReportList: true } },
-    });
+    const wrapper = mount(Parent, {});
     await flushPromises();
     nav.mockClear();
 

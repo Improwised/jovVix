@@ -69,7 +69,8 @@ func TestCombinedReportPostgres(t *testing.T) {
  CREATE TABLE quizzes(id uuid PRIMARY KEY,title text,description text,creator_id bpchar(20));
  CREATE TABLE shared_quizzes(quiz_id uuid,shared_to text);
  CREATE TABLE active_quizzes(id uuid PRIMARY KEY,admin_id bpchar(20),quiz_id uuid,activated_from timestamp,activated_to timestamp);
- CREATE TABLE active_quiz_questions(active_quiz_id uuid,question_id uuid);
+ CREATE TABLE active_quiz_questions(active_quiz_id uuid,question_id uuid,order_no int);
+ CREATE TABLE questions(id uuid PRIMARY KEY,type int);
  CREATE TABLE user_played_quizzes(id uuid PRIMARY KEY,user_id bpchar(20),active_quiz_id uuid,is_host bool,player_name text);
  CREATE TABLE user_quiz_responses(id uuid PRIMARY KEY,user_played_quiz_id uuid,question_id uuid,calculated_score int,response_time int);
  INSERT INTO users(id,first_name,username,img_key) VALUES('host','Host','host',''),('other','Other','other',''),('a','Asha','asha',''),('b','Bilal','bilal',''),
@@ -84,7 +85,7 @@ func TestCombinedReportPostgres(t *testing.T) {
 			to = from
 		}
 		exec(`INSERT INTO active_quizzes VALUES($1,$2,$3,$4,$5)`, id, host, quizID, from, to)
-		exec(`INSERT INTO active_quiz_questions VALUES($1,$2),($1,$3)`, id, uuid.NewString(), uuid.NewString())
+		exec(`INSERT INTO active_quiz_questions(active_quiz_id,question_id) VALUES($1,$2),($1,$3)`, id, uuid.NewString(), uuid.NewString())
 		return id
 	}
 	// play stores one player's two answers in a session.
@@ -202,7 +203,7 @@ func TestCombinedReportPostgres(t *testing.T) {
 	request(404, "a", base)
 
 	// The reports list names the quiz and how many ended sessions it has.
-	list, count, err := qc.quizModel.ListQuizzesAnalysis("", "", "", "", "host", 1)
+	list, count, err := qc.quizModel.ListQuizzesAnalysis(models.ReportFilter{}, "", "", "host", 1)
 	if err != nil || count != 3 {
 		t.Fatalf("list: count=%d err=%v", count, err)
 	}
@@ -232,11 +233,11 @@ func TestCombinedReportPostgres(t *testing.T) {
 	exec(`INSERT INTO user_played_quizzes(id,active_quiz_id,is_host) VALUES($1,$2,false)`, playID, id)
 	exec(`INSERT INTO user_quiz_responses(id,user_played_quiz_id,question_id,calculated_score) VALUES($1,$2,$3,1)`, uuid.NewString(), playID, uuid.NewString())
 
-	for _, orderBy := range []string{"activated_to", "title", "participants", "questions", "sessions"} {
+	for _, orderBy := range []string{"activated_to", "title", "participants", "questions", "accuracy", "sessions"} {
 		t.Run(orderBy, func(t *testing.T) {
 			seen := make(map[uuid.UUID]bool)
 			for i, want := range []int{10, 1, 0} {
-				rows, count, err := qc.quizModel.ListQuizzesAnalysis("SPACE", "desc", orderBy, newest, "host", i+1)
+				rows, count, err := qc.quizModel.ListQuizzesAnalysis(models.ReportFilter{Name: "SPACE", Date: newest}, "desc", orderBy, "host", i+1)
 				if err != nil || count != 11 || len(rows) != want {
 					t.Fatalf("page %d: len=%d count=%d err=%v", i+1, len(rows), count, err)
 				}

@@ -28,9 +28,10 @@ type ReqLoginUser struct {
 }
 
 type ReqAnswerSubmit struct {
-	QuestionId   uuid.UUID `json:"id" validate:"required"`
-	AnswerKeys   []int     `json:"keys" validate:"required"`
-	ResponseTime int       `json:"response_time" validate:"required"`
+	QuestionId uuid.UUID `json:"id" validate:"required"`
+	AnswerKeys []int     `json:"keys" validate:"required"`
+	// Set by the server from when the question opened; what a client sends here is not used.
+	ResponseTime int `json:"response_time"`
 }
 
 type ReqUpdateQuestion struct {

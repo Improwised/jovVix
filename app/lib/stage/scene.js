@@ -1,6 +1,8 @@
 /* The stage: one persistent three.js world. Pages never reload it; they move the camera.
    Ported from the design prototype as a plain module. It deliberately stays outside Vue's
    reactivity: the UI talks to it through the plain `stage` object (see composables/useStage.js). */
+import { createChart } from "./chart";
+
 export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
   const noop = () => {};
   const fail = () => {
@@ -1232,6 +1234,25 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
   const seatClear = new Uint8Array(NT).fill(1),
     seatOn = new Uint8Array(NT),
     seatCrowd = new Uint8Array(NT);
+  /* The house behind the reports: every second seat of every row, the same on both sides, so it is
+     filled without being packed. The players of the report in front take the seats between them,
+     from the middle outwards. `turn` is a seat's place in that order; -1: its ball is always there. */
+  const REPORT_PLAYERS = 18; // the most of them who come in, or a big quiz would pack the house
+  for (let row = 0, base = 0, turn = 0; base < seats.length; row++) {
+    const n = Math.min(16 + row * 4, seats.length - base);
+    for (let off = n / 2 - 1; off >= 0; off--)
+      [base + off, base + n - 1 - off].forEach((i) => {
+        seats[i].turn = (off + row) % 2 ? turn++ : -1;
+      });
+    base += n;
+  }
+  /* Inside a report the house is as calm as on the reports list: the same seats are taken. Its players
+     get those first, the front row's from the middle outwards, and seats between only when there are
+     more of them than that. seats[i].guest is a seat's place in that queue. */
+  const guests = rankOrder
+    .filter((i) => seats[i].turn < 0)
+    .concat(rankOrder.filter((i) => seats[i].turn >= 0));
+  guests.forEach((i, k) => (seats[i].guest = k));
   /* The host lobby seats named players (S.roster). The room fills row by row from the front one,
      where a player and a name are largest, and each row from the seats the host sees best
      outwards. seatKey[i] is who sits in seat i. */
@@ -1260,6 +1281,29 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
   let rosterRef = null,
     hadRoster = false,
     cheer = 0;
+  /* How much of a ball may be drawn at height y: nothing once it would touch one of the page's words,
+     all of it from 10px off, as near as a seat that is taken may be. Asked on every frame, for the camera moves while the list scrolls. */
+  const clearOfWords = (s, y, words) => {
+    vD.set(s.x, y, s.z).applyMatrix4(cam.matrixWorldInverse);
+    if (vD.z > -0.1) return 1;
+    const h = window.innerHeight,
+      r =
+        ((TOK_R * cam.projectionMatrix.elements[5] * h) / 2 / vD.z ** 2) *
+        vD.length();
+    vD.applyMatrix4(cam.projectionMatrix);
+    const x = ((vD.x + 1) / 2) * window.innerWidth,
+      top = ((1 - vD.y) / 2) * h;
+    let gap = 24;
+    for (const q of words)
+      gap = Math.min(
+        gap,
+        Math.hypot(
+          Math.max(q[0] - x, x - q[2], 0),
+          Math.max(q[1] - top, top - q[3], 0)
+        ) - r
+      );
+    return smooth(clamp((gap - 2) / 8, 0, 1));
+  };
   let coverTick = 0,
     mySeat = -1,
     myColor = null;
@@ -2257,6 +2301,13 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
     d: 10.5,
     rx: 0,
     tag: "",
+    /* the change from one question to the next: how far the card is tipped, and what waits */
+    sw: 0,
+    swOn: false,
+    swT: 0,
+    swQ: null,
+    swR: null,
+    swTm: null,
   };
   const PLAY_MAX = 6,
     PLAY_KEYS = "ABCDEF",
@@ -2409,6 +2460,8 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
       basicNF(C.sun)
     );
     barFill.position.set(-bl / 2, by, 0.287);
+    /* a board rebuilt for a new window size keeps its time */
+    barFill.scale.x = Math.max(0.0001, PS.f || 0);
     pSlab.add(bInk, bBg, barFill);
     const y0 = top - QH - L.qgap - BH / 2,
       lw = L.BW - 0.16,
@@ -2751,6 +2804,7 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
     (Array.isArray(v) ? v : v == null || v < 0 ? [] : [v]).map(Number);
   /* The page drives the question with a few words:
      show    {key,n,total,cat,text,code,img,opts,survey,tag}  a question lands (same key: redraw)
+     swap    the same, when another question is up: its card tips away and returns as this one
      select  {list}                  the question is open; these answers are chosen, none locked
      lock    {list}                  the answer is in
      reveal  {correct,picks,pct,counts,party}  the truth, your answer, then the room's
@@ -2760,6 +2814,29 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
      timer   {f,secs,hot}   pause {on}   inset {top,bottom,right}   hover {i} */
   S.play = (cmd, o) => {
     o = o || {};
+    if (cmd === "swap") {
+      if (!PS.on || RM || !PB.length) return S.play("show", o);
+      PS.swQ = o;
+      PS.swR = PS.swTm = null;
+      PS.swOn = true;
+      PS.swT = 0;
+      return;
+    }
+    /* leaving the questions cancels a card that was still on its way */
+    if (cmd === "phase" && o.on === false) {
+      PS.swQ = PS.swR = PS.swTm = null;
+      PS.swOn = false;
+      PS.sw = 0;
+    }
+    /* an answer or a clock reading that arrives while the card is changing waits for it */
+    if (cmd === "reveal" && PS.swOn) {
+      PS.swR = o;
+      return;
+    }
+    if (cmd === "timer" && PS.swOn && PS.swQ) {
+      PS.swTm = o;
+      return;
+    }
     if (cmd === "show") {
       PS.on = true;
       const fresh = PS.key !== o.key,
@@ -2887,6 +2964,8 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
     } else if (cmd === "card") PS.on = false;
     else if (cmd === "timer") {
       PS.f = clamp(o.f, 0, 1);
+      /* drawn at once: a reveal in the same breath stops the bar where it stands */
+      if (PS.phase !== "reveal") barFill.scale.x = Math.max(0.0001, PS.f);
       if (o.secs !== PS.secs || !!o.hot !== PS.hot) {
         PS.secs = o.secs;
         PS.hot = !!o.hot;
@@ -4123,14 +4202,9 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
       P(-23.5, 3.4, 12.8, -24, 3, 4, -3, -1.3),
       P(-20.5, 5.5, 13.8, -24, 3, 4, -2, -1),
     ],
-    reports: [
-      P(-22, 5.5, -17, -30, 1.6, -28, -3.4, -2.4),
-      P(-20, 9.5, -15, -30, 1.6, -28, -2, -1.5),
-    ],
-    analysis: [
-      P(-23.5, 5, -17.5, -30, 1.8, -28, -3, -2.2),
-      P(-22.5, 8, -18, -30, 1.6, -28, -2, -1),
-    ],
+    /* a full house around the stage; the page's own cameras (recap, question, participants)
+       are worked out every frame from what it shows */
+    analysis: [P(0, 4.3, 13.9, 0, 3.3, 0), P(0, 4.3, 13.9, 0, 3.3, 0)],
     lost: [P(0.01, 15, 3, 0, 0, 0), P(0.01, 19, 5, 0, 0, 0)],
   };
   const camP = new V3(0, 4, 20),
@@ -4141,6 +4215,377 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
     vb = new V3();
   /* the picture never follows the cursor: the camera and the stage move only with the show */
   let aspect = 1;
+
+  /* ---------- quiz analysis: the room the quiz was played in ----------
+     Three pictures of one stage, all from the prototype (v24) with its numbers unchanged:
+     the results screen hung over the stage (recap), a question replayed on it, and the whole
+     house with a follow spot on one player (participants).
+     Player k sits in seat guests[k]: the front row first, from its middle outwards. */
+  const AN = { n: 0, rec: false, house: false, spotSeat: -1 };
+  let lookK = 0,
+    lookY = 2;
+  /* room {n, colors}: who sat where; no argument: everyone goes back to the house colours */
+  S.room = (o) => {
+    if (!o) {
+      S.house(false);
+      seats.forEach((st) => {
+        st.hop = null;
+      });
+      if (!AN.n) return;
+      AN.n = 0;
+      for (let i = 0; i < NT; i++) tok.setColorAt(i, col.set(seatColor(i)));
+      tok.instanceColor.needsUpdate = true;
+      return;
+    }
+    AN.n = Math.min(o.n, NT);
+    for (let k = 0; k < NT; k++) {
+      const i = guests[k];
+      tok.setColorAt(
+        i,
+        col.set((k < AN.n && o.colors && o.colors[k]) || seatColor(i))
+      );
+    }
+    tok.instanceColor.needsUpdate = true;
+  };
+
+  /* The results screen: a board of the same paper and ink as the rest of the studio, hung on two
+     cables from the rig. It is lowered in tilted, the cables take its weight, it swings and
+     settles, and it never hangs perfectly still. What it shows is the page's own panel, drawn
+     every frame onto the board's face through the camera, so it has the stage's perspective and
+     can still be read and clicked. */
+  const RS = {
+    el: null,
+    w: 900,
+    h: 409,
+    Ww: 9.6,
+    Hw: 4.363,
+    fy: 0.485,
+    g: new T.Group(),
+    b: new T.Group(),
+    cab: [],
+    built: "",
+    show: false,
+    fall: false,
+    lift: 0,
+    lt: 0,
+    y: 16,
+    vy: 0,
+    ax: 0,
+    vx: 0,
+    az: 0,
+    vz: 0,
+    bx: 0,
+    bvx: 0,
+    bz: 0,
+    bvz: 0,
+    L: 9,
+    yb: 1.05,
+    c: [new V3(), new V3(), new V3(), new V3()],
+    a: new V3(),
+    q: new V3(),
+    d: new V3(),
+    up: new V3(0, 1, 0),
+  };
+  RS.g.visible = false;
+  RS.g.add(RS.b);
+  scene.add(RS.g);
+  function rsBuild() {
+    const bw = RS.Ww + 0.5,
+      bh = RS.Hw + 0.5;
+    [RS.g, RS.b].forEach((grp) =>
+      grp.children.slice().forEach((m) => {
+        if (m === RS.b) return;
+        if (m.geometry) m.geometry.dispose();
+        /* the ink outline shares one material across the stage */
+        if (m.userData.own) m.material.dispose();
+        grp.remove(m);
+      })
+    );
+    const own = (m) => {
+      m.userData.own = true;
+      return m;
+    };
+    const board = own(
+      new T.Mesh(rbox(bw - 0.14, bh - 0.14, 0.34 - 0.14, 0.3), std(0xfffdf7))
+    );
+    board.castShadow = true;
+    RS.b.add(board, rboxE(bw - 0.14, bh - 0.14, 0.34 - 0.14, 0.3));
+    RS.b.position.set(0, -RS.L - bh / 2, 0);
+    RS.cab = [-1, 1].map((sd) => {
+      /* the clamp on the board's top edge that a cable ends in */
+      const lug = own(
+        new T.Mesh(rbox(0.28 - 0.1, 0.24 - 0.1, 0.4 - 0.1, 0.07), std(C.ink))
+      );
+      lug.position.set(sd * RS.Ww * 0.3, bh / 2 + 0.04, 0);
+      RS.b.add(lug);
+      const cab = own(
+        new T.Mesh(
+          new T.CylinderGeometry(0.035, 0.035, 1, 8),
+          new T.MeshBasicMaterial({ color: C.ink })
+        )
+      );
+      cab.userData.sd = sd;
+      RS.g.add(cab);
+      return cab;
+    });
+  }
+  /* screen {el, w, h, fy, phone}: the panel, its size in pixels and how far down the window its
+     middle stands (0 to 1); no argument: the screen is put away */
+  S.screen = (o) => {
+    if (!o) {
+      if (RS.el) RS.el.style.visibility = "";
+      RS.el = null;
+      RS.show = false;
+      RS.g.visible = false;
+      RS.y = 16;
+      RS.lift = RS.lt = 0;
+      AN.rec = false;
+      return;
+    }
+    RS.el = o.el;
+    RS.w = o.w;
+    RS.h = o.h;
+    RS.fy = o.fy;
+    RS.Ww = o.phone ? 4.5 : 9.6;
+    RS.Hw = (RS.Ww * o.h) / o.w;
+    RS.yb = o.phone ? 0.8 : 1.05;
+    const id = RS.Ww.toFixed(2) + "/" + RS.Hw.toFixed(2);
+    if (id !== RS.built) {
+      RS.built = id;
+      rsBuild();
+    }
+  };
+  /* drop: the first time, it falls in from the rig; after that it is let down again */
+  S.screenShow = (on, drop) => {
+    if (on && !RS.show) {
+      RS.show = true;
+      RS.vy = 0;
+      if (RM) {
+        RS.y = RS.ax = RS.vx = RS.az = RS.vz = 0;
+        RS.bx = RS.bvx = RS.bz = RS.bvz = 0;
+        RS.fall = false;
+      } else {
+        RS.fall = true;
+        if (drop) {
+          RS.y = 15;
+          RS.ax = 0.13;
+          RS.az = -0.075;
+          RS.bx = 0.42;
+          RS.bz = -0.2;
+          RS.vx = RS.vz = RS.bvx = RS.bvz = 0;
+        } else {
+          RS.y = Math.max(RS.y, 9);
+          RS.bx = 0.14;
+          RS.bz = -0.05;
+        }
+      }
+    } else if (!on) RS.show = false;
+    AN.rec = !!on;
+  };
+  /* the page's scroll winds the screen up into the rig: 0 hanging, 1 gone */
+  S.screenLift = (u) => {
+    RS.lift = clamp(u || 0, 0, 1);
+  };
+  function rsTick(dt0, t) {
+    if (!RS.el) return;
+    const n = 2,
+      dt = Math.min(dt0, 0.04) / n;
+    for (let k = 0; k < n; k++) {
+      if (!RS.show) {
+        /* lifted away while a question is replayed */
+        RS.y = damp(RS.y, 16, 4.5, dt);
+        RS.vy = 0;
+      } else if (RS.fall) {
+        RS.vy -= 58 * dt;
+        RS.y += RS.vy * dt;
+        if (RS.y <= 0) {
+          /* the cables go tight: most of the fall is taken up, the rest becomes swing */
+          RS.y = 0;
+          RS.fall = false;
+          RS.vy *= 0.07;
+          RS.vx -= 0.2;
+          RS.vz += 0.09;
+          RS.bvx -= 2.6;
+          RS.bvz += 1.1;
+        }
+      } else {
+        const tg = RS.lift * 16;
+        RS.vy += (-130 * (RS.y - tg) - (tg > 0.05 ? 20 : 11) * RS.vy) * dt;
+        RS.y += RS.vy * dt;
+        RS.vx += (tg - RS.lt) * 0.012;
+        RS.lt = tg;
+      }
+      const ix = RM ? 0 : 0.011 * Math.sin(t * 0.8),
+        iz = RM ? 0 : 0.006 * Math.sin(t * 0.63 + 1);
+      RS.vx += (-5.3 * (RS.ax - ix) - 0.8 * RS.vx) * dt;
+      RS.ax += RS.vx * dt;
+      RS.vz += (-5.3 * (RS.az - iz) - 0.8 * RS.vz) * dt;
+      RS.az += RS.vz * dt;
+      if (RS.fall) {
+        /* in the air the board keeps turning slowly; once it hangs, it rights itself */
+        RS.bx += 0.25 * dt;
+        RS.bz -= 0.1 * dt;
+      } else {
+        RS.bvx += (-30 * RS.bx - 3.4 * RS.bvx) * dt;
+        RS.bx += RS.bvx * dt;
+        RS.bvz += (-30 * RS.bz - 3.4 * RS.bvz) * dt;
+        RS.bz += RS.bvz * dt;
+      }
+    }
+    const bh = RS.Hw + 0.5;
+    RS.g.visible = RS.y < 15.6;
+    RS.g.position.set(0, RS.yb + bh + RS.L + RS.y, 0);
+    RS.g.rotation.set(RS.ax, 0, RS.az);
+    RS.b.rotation.set(RS.bx, 0, RS.bz);
+    /* each cable runs from the rig to wherever its clamp is now */
+    RS.cab.forEach((cab) => {
+      const x = cab.userData.sd * RS.Ww * 0.3;
+      RS.a.set(x, 4, 0);
+      RS.q
+        .set(x, bh / 2 + 0.1, 0)
+        .applyEuler(RS.b.rotation)
+        .add(RS.b.position);
+      cab.position.copy(RS.a).add(RS.q).multiplyScalar(0.5);
+      cab.scale.set(1, RS.a.distanceTo(RS.q), 1);
+      cab.quaternion.setFromUnitVectors(
+        RS.up,
+        RS.d.copy(RS.a).sub(RS.q).normalize()
+      );
+    });
+  }
+  /* the panel's four corners are the four corners of the board's face as the camera sees them */
+  function rsProject() {
+    const el = RS.el;
+    if (!el) return;
+    const hide = () => {
+      if (el.style.visibility !== "hidden") el.style.visibility = "hidden";
+    };
+    if (!RS.g.visible) return hide();
+    cam.updateMatrixWorld();
+    RS.g.updateMatrixWorld(true);
+    const W = window.innerWidth,
+      H = window.innerHeight,
+      hw = RS.Ww / 2,
+      hh = RS.Hw / 2;
+    let ok = true;
+    RS.c.forEach((v, i) => {
+      v.set(i === 1 || i === 2 ? hw : -hw, i < 2 ? hh : -hh, 0.186);
+      RS.b.localToWorld(v);
+      v.project(cam);
+      if (v.z > 1 || v.z < -1) ok = false;
+      v.x = (v.x * 0.5 + 0.5) * W;
+      v.y = (-v.y * 0.5 + 0.5) * H;
+    });
+    if (!ok) return hide();
+    const [p0, p1, p2, p3] = RS.c,
+      dx1 = p1.x - p2.x,
+      dx2 = p3.x - p2.x,
+      dx3 = p0.x - p1.x + p2.x - p3.x,
+      dy1 = p1.y - p2.y,
+      dy2 = p3.y - p2.y,
+      dy3 = p0.y - p1.y + p2.y - p3.y,
+      den = dx1 * dy2 - dx2 * dy1;
+    if (Math.abs(den) < 1e-6) return;
+    const g = (dx3 * dy2 - dx2 * dy3) / den,
+      h = (dx1 * dy3 - dx3 * dy1) / den,
+      m = [
+        (p1.x - p0.x + g * p1.x) / RS.w,
+        (p1.y - p0.y + g * p1.y) / RS.w,
+        0,
+        g / RS.w,
+        (p3.x - p0.x + h * p3.x) / RS.h,
+        (p3.y - p0.y + h * p3.y) / RS.h,
+        0,
+        h / RS.h,
+        0,
+        0,
+        1,
+        0,
+        p0.x,
+        p0.y,
+        0,
+        1,
+      ];
+    el.style.transform =
+      "matrix3d(" + m.map((v) => v.toFixed(7)).join(",") + ")";
+    if (el.style.visibility !== "visible") el.style.visibility = "visible";
+  }
+
+  /* the participants: the whole house, and a follow spot on the player whose row is being read */
+  const SP = {
+    k: 0,
+    on: false,
+    pos: new V3(0, 0, -8),
+    tgt: new V3(0, 0, -8),
+    cone: new T.Mesh(
+      new T.ConeGeometry(1, 1, 32, 1, true).translate(0, -0.5, 0),
+      new T.MeshBasicMaterial({
+        color: 0xffe98a,
+        transparent: true,
+        opacity: 0,
+        alphaMap: coneAlpha,
+        depthWrite: false,
+        side: T.DoubleSide,
+        fog: false,
+      })
+    ),
+    pool: new T.Mesh(
+      new T.CircleGeometry(1, 40),
+      new T.MeshBasicMaterial({
+        map: poolTex,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        fog: false,
+      })
+    ),
+  };
+  SP.cone.visible = SP.pool.visible = false;
+  SP.pool.rotation.x = -Math.PI / 2;
+  SP.cone.renderOrder = 9;
+  SP.pool.renderOrder = 8;
+  scene.add(SP.cone, SP.pool);
+  S.house = (on) => {
+    AN.house = !!on;
+    if (!on) S.spot(-1);
+  };
+  S.spot = (k) => {
+    if (k == null || k < 0 || k >= AN.n) {
+      SP.on = false;
+      AN.spotSeat = -1;
+      return;
+    }
+    const st = seats[guests[k]];
+    AN.spotSeat = guests[k];
+    SP.tgt.set(st.x, st.y, st.z);
+    if (!SP.on) {
+      SP.on = true;
+      if (SP.k < 0.05) SP.pos.copy(SP.tgt);
+    }
+  };
+  /* one small hop, for the players who got the replayed question right */
+  S.hop = (list) => {
+    if (RM) return;
+    (list || []).forEach((k, i) => {
+      if (k >= 0 && k < AN.n) seats[guests[k]].hop = t + 0.05 + (i % 9) * 0.035;
+    });
+  };
+  function spTick(dt) {
+    SP.k = damp(SP.k, SP.on ? 1 : 0, 6, dt);
+    const vis = SP.k > 0.01;
+    SP.cone.visible = SP.pool.visible = vis;
+    if (!vis) return;
+    SP.pos.lerp(SP.tgt, RM ? 1 : 1 - Math.exp(-7 * dt));
+    SP.cone.position.set(SP.pos.x * 0.7, SP.pos.y + 13, SP.pos.z * 0.7 + 2);
+    va.copy(SP.pos).sub(SP.cone.position);
+    SP.cone.scale.set(1.15, va.length() + 0.3, 1.15);
+    SP.cone.quaternion.setFromUnitVectors(vb.set(0, -1, 0), va.normalize());
+    SP.cone.material.opacity = 0.55 * SP.k;
+    SP.pool.position.set(SP.pos.x, SP.pos.y - 0.27, SP.pos.z);
+    SP.pool.scale.setScalar(1.35);
+    SP.pool.material.opacity = 0.95 * SP.k;
+  }
+
   function pose(A, B, u) {
     const narrow = aspect < 0.95,
       k = 1 + clamp(1 - aspect, 0, 0.6) * 1.25;
@@ -4365,6 +4810,27 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
     burst(wp.set(0, 3, -4), 150, 1.3);
   };
   if (S.boardState) S.board(S.boardState);
+  const chart = createChart({
+    T,
+    scene,
+    cam,
+    C,
+    INK,
+    DISP,
+    RM,
+    clamp,
+    smooth,
+    damp,
+    tex,
+    rr,
+    rbox,
+    rboxE,
+    edge,
+    plane,
+    std,
+    inkMat,
+  });
+  S.chart = chart.ask;
   scene.traverse((o) => {
     if (o.isMesh && o.material && o.material.isMeshStandardMaterial)
       o.castShadow = true;
@@ -4438,7 +4904,11 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
       host = route === "host",
       /* the winners' stage: the ceremony page and the scoreboard page behind it */
       ccR = route === "podium" || route === "scoreboard",
-      onShow = route === "play" || ccR;
+      /* the analysis page replays the quiz on the same stage it was played on */
+      onAn = route === "analysis",
+      onQ = route === "play" || onAn,
+      /* the analysis pages show a quiz on the same stage: nothing else is on the horizon */
+      onShow = onQ || ccR || route === "analysis";
 
     /* camera */
     /* the six screens: which one is active, and a camera that walks the arc with it */
@@ -4502,9 +4972,38 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
         tp.sub(tl).multiplyScalar(0.58).add(tl);
       }
     }
+    /* the reports are a chart on the stage; on the analysis page, one block per question */
+    const onChart =
+        route === "reports" || route === "room-report" || route === "combined",
+      onRecap = onAn && chart.recap() && !PS.on;
     /* the play camera: it measures the space the page leaves free, picks the layout that fits
        it, and stands exactly far enough back */
-    if (route === "play" && PS.on) {
+    if (onAn && !PS.on) {
+      const Hh = window.innerHeight;
+      if (AN.house) {
+        /* the participants' camera: high and well back, the whole house in view, set in the
+           part of the screen the list leaves free */
+        const ins = PS.ins,
+          upp = (0.828 * 21) / Hh,
+          sx = (ins.right / 2) * upp,
+          sy = ((ins.bottom - ins.top) / 2) * upp * 0.9,
+          far = aspect < 1 ? 8 : 0;
+        tp.set(sx, 8.4 - sy, 10.5 + far);
+        tl.set(sx, 1.3 - sy, -5.5);
+      } else {
+        /* the recap camera: square on to the results screen and a little above it. It stands
+           exactly far enough back for the screen's face to be drawn at the size its text was
+           laid out for. The page waits here too while its numbers are on their way. */
+        const d = (Hh * RS.Ww) / (0.828 * RS.w),
+          el = 0.06,
+          cyw = RS.yb + (RS.Hw + 0.5) / 2,
+          sh = ((1 - 2 * RS.fy) * d * 0.4142) / Math.cos(el);
+        tp.set(0, cyw + Math.sin(el) * d, Math.cos(el) * d);
+        tl.set(0, cyw - sh, 0);
+      }
+    }
+    if (onChart || onRecap) chart.aim(tp, tl);
+    if (onQ && PS.on) {
       const ph = PS.phase,
         Wd = window.innerWidth,
         Hh = window.innerHeight,
@@ -4613,7 +5112,11 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
         tl.lerp(ccW, CC.visit);
       } /* the visit: the camera goes to the player's own place and looks down on it from outside the rings, so the player is in front, the bars stand beyond them, and nothing is close to the lens */
     }
-    const ck = RM ? 60 : 2.4;
+    const ck = RM
+      ? 60
+      : onChart || onRecap
+        ? chart.pace(camP.distanceTo(tp))
+        : 2.4;
     camP.x = damp(camP.x, tp.x, ck, dt);
     camP.y = damp(camP.y, tp.y, ck, dt);
     camP.z = damp(camP.z, tp.z, ck, dt);
@@ -4632,12 +5135,11 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
     key.position.set(camL.x + 7, 16, camL.z + 9);
 
     /* question cluster */
-    const mode =
-        route === "play"
-          ? "play"
-          : route === "lobby" || route === "join"
-            ? "up"
-            : "hero",
+    const mode = onQ
+        ? "play"
+        : route === "lobby" || route === "join"
+          ? "up"
+          : "hero",
       cl = CL[mode];
     cluster.position.y =
       damp(cluster.position.y, cl[0], 3, dt) + Math.sin(t * 0.9) * 0.0016;
@@ -4741,6 +5243,9 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
                 clamp((f - 0.3) / 0.75, 0.08, 1) * NT
               ); /* the crowd goes home once the show part of the page is over */
     else if (route === "lobby" || route === "play") want = S.players;
+    else if (onChart)
+      want = route === "reports" ? Math.min(chart.seats(), REPORT_PLAYERS) : 0;
+    if (onAn) want = AN.n;
     /* the show part of the page is over: everyone leaves at once */
     if (isHome && want === 0 && wantWas > 20) sfx("exit");
     wantWas = isHome ? want : 0;
@@ -4748,7 +5253,9 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
       house = !roster && route === "play" && want > 0,
       byRank = route === "lobby" || route === "play" || !!roster,
       cover =
-        (byRank || route === "join" || host) && S.cover && S.cover.length
+        (byRank || route === "join" || host || onChart) &&
+        S.cover &&
+        S.cover.length
           ? S.cover
           : null;
     if (!cover) seatClear.fill(1);
@@ -4767,7 +5274,9 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
         vD.set(s.x, s.y + 0.04, s.z)
           .addScaledVector(vR, TOK_R)
           .project(cam);
-        const r = Math.abs(((1 - vD.y) / 2) * h - cy) + (seatClear[i] ? 4 : 22);
+        const r =
+          Math.abs(((1 - vD.y) / 2) * h - cy) +
+          (seatClear[i] ? (onChart ? 10 : 4) : 24);
         /* nor may the edge of the window slice a ball in two */
         let ok =
           cx - r > -8 && cx + r < w + 8 ? 1 : cx + r < 0 || cx - r > w ? 1 : 0;
@@ -4888,18 +5397,34 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
       tok.instanceColor.needsUpdate = true;
     }
     cheer = Math.max(0, cheer - dt * 0.55);
+    rsTick(dt, t);
+    spTick(dt);
+    /* on the analysis page the room looks up: at the results screen, or at the question */
+    const recLook = onAn && AN.rec && !PS.on,
+      qLook = onAn && PS.on && PS.phase !== "count" && PS.phase !== "off";
+    lookK = damp(lookK, recLook || qLook ? 1 : 0, 3, dt);
+    lookY = damp(lookY, recLook ? RS.yb + RS.Hw / 2 + 0.4 : PS.cy + 0.6, 3, dt);
     let youOn = false;
     /* during Curtain Call the ceremony places every ball itself */
     const ccLive = ccR && PS.phase === "cc" && CC.on && CC.n > 0;
     glints.visible = !ccLive;
+    const words = onChart ? cover : null;
+    if (words) cam.updateMatrixWorld();
     for (let i = 0; i < NT && !ccLive; i++) {
       const s = seats[i],
         target = byRank
           ? seatOn[i]
-          : i < want && seatClear[i] && !(route === "join" && i === MYSEAT)
+          : (onAn
+                ? s.turn < 0 || s.guest < want
+                : (onChart ? s.turn : i) < want) &&
+              seatClear[i] &&
+              !(route === "join" && i === MYSEAT)
             ? 1
             : 0;
       const a0 = s.a;
+      /* beside the words of the reports list a ball grows in its seat: one that dropped into it, or
+         left it upwards, would cross them */
+      if (a0 === 0 || a0 === 1) s.grows = !!words;
       s.a = clamp(
         s.a + (target ? dt * (0.9 + (i % 5) * 0.12) : -dt * 2.5),
         0,
@@ -4918,7 +5443,7 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
       }
       const y =
           s.y +
-          (1 - bounce(s.a)) * 9 +
+          (s.grows ? 0 : (1 - bounce(s.a)) * 9) +
           ((0.5 - 0.5 * Math.cos(t * 2 + s.ph)) * (1 - groove) +
             (0.5 - 0.5 * Math.cos(beat * Math.PI + s.ph * 0.3)) * groove) *
             0.08 *
@@ -4926,8 +5451,19 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
           /* the room jumps when the quiz starts, and a player you point at perks up */
           (cheer > 0
             ? Math.abs(Math.sin(t * 9 + s.ph)) * 0.6 * smooth(cheer * 2) * s.a
+            : 0) +
+          (s.hop != null && t > s.hop && t - s.hop < 0.55
+            ? Math.sin(((t - s.hop) / 0.55) * Math.PI) * 0.5
             : 0),
-        sc = s.a > 0 ? 1 : 0.0001;
+        /* the player in the follow spot stands a little larger */
+        big = AN.spotSeat === i ? 1 + 0.24 * SP.k : 1,
+        sc = Math.max(
+          0.0001,
+          (s.a > 0 ? big : 0) *
+            (s.grows ? smooth(s.a) : 1) *
+            (words ? clearOfWords(s, y, words) : 1)
+        );
+      if (words) s.drawn = sc;
       if (roster) {
         const who = s.a > 0.85 ? rosterKeys.get(seatKey[i]) : null,
           sp = who ? plateFor(i) : plates.get(i);
@@ -4962,16 +5498,20 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
       tokE.setMatrixAt(i, dummy.matrix);
       /* everyone looks at the middle of the stage; the host's players look out at the host */
       const fx = roster ? -s.x * 0.5 : -s.x,
-        fz = roster ? 5 - s.z : -s.z,
-        L = Math.hypot(fx, fz),
+        fz = roster ? 5 - s.z : 0.4 * lookK - s.z,
+        fy = (lookY - y) * lookK,
+        L = Math.hypot(fx, fy, fz),
         dx = fx / L,
+        dy = fy / L,
         dz = fz / L;
       for (let e = 0; e < 2; e++) {
         const sd = e ? 0.105 : -0.105;
         /* a point on the ball's surface, and the eye laid flat against it */
-        vD.set(dx * 0.27 - dz * sd, 0.075, dz * 0.27 + dx * sd).setLength(
-          0.297
-        );
+        vD.set(
+          dx * 0.27 - dz * sd,
+          0.075 + dy * 0.27,
+          dz * 0.27 + dx * sd
+        ).setLength(0.297 * sc);
         dummy.position.set(s.x + vD.x, y + vD.y, s.z + vD.z);
         dummy.lookAt(s.x + vD.x * 2, y + vD.y * 2, s.z + vD.z * 2);
         dummy.scale.set(sc, sc * 1.22, sc * 0.4);
@@ -5107,39 +5647,69 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
       (route === "lobby" && aspect < 0.95) || (host && S.boardOn === false);
     /* the demo answer blocks never share the screen with real answers */
     cluster.visible =
-      !onJoin && !tight && !host && !onShow && !(isHome && f > 2.6);
+      !onJoin && !tight && !host && !onShow && !onChart && !(isHome && f > 2.6);
     const orbWas = orb.visible;
     orb.visible = orbPlat.visible =
-      !onJoin && !onShow && (!isHome || (f > 2.3 && f < 4.2));
+      !onJoin && !onShow && !onChart && (!isHome || (f > 2.3 && f < 4.2));
     if (isHome && wasHome && orb.visible && !orbWas) sfx("orb", { x: 0.3 });
     wasHome = isHome;
     portal.visible = portalPlat.visible =
-      !onJoin && !isHome && !tight && !host && !onShow;
+      !onJoin && !isHome && !tight && !host && !onShow && !onChart;
     pod.visible = podPlat.visible = isHome
       ? f > 1.15 && f < 3.1
-      : !tight && !onShow;
+      : !tight && !onShow && !onChart;
     wheelPlat.visible = route === "quizzes";
-    barsG.visible = barsPlat.visible = !onJoin && !isHome && !tight && !onShow;
+    barsG.visible = barsPlat.visible =
+      !onJoin && !isHome && !tight && !onShow && !onChart;
     hostShow(dt, host && !tight);
 
     /* the question on stage */
-    const stageOn = route === "play" && PS.on,
+    const stageOn = onQ && PS.on,
       asking = stageOn && (PS.phase === "ask" || PS.phase === "locked"),
       shownQ = (asking || (stageOn && PS.phase === "reveal")) && PB.length > 0;
     /* the haze is the focus pull */
     if (!(ccR && PS.phase === "cc" && CC.on))
       scene.fog.density = damp(
         scene.fog.density,
-        asking ? 0.03 * clamp(10.5 / (PS.d || 10.5), 0.6, 1) : 0.021,
+        asking
+          ? 0.03 * clamp(10.5 / (PS.d || 10.5), 0.6, 1)
+          : onChart || onRecap
+            ? 0.015
+            : 0.021,
         2.2,
         dt
       );
     PS.out = damp(PS.out, shownQ ? 0 : 1, shownQ ? 8 : 11, dt);
     playG.visible = PS.out < 0.985 && PB.length > 0;
+    /* the card on the stage tips back and drops, and comes forward again as the next question */
+    if (PS.swOn) {
+      PS.swT += dt;
+      if (PS.swT < 0.2) PS.sw = Math.pow(PS.swT / 0.2, 2);
+      else {
+        if (PS.swQ) {
+          const q = PS.swQ,
+            tm = PS.swTm;
+          PS.swQ = PS.swTm = null;
+          S.play("show", q);
+          if (tm) S.play("timer", tm);
+        }
+        const u = Math.min(1, (PS.swT - 0.2) / 0.34);
+        PS.sw = 1 - u * u * (3 - 2 * u);
+        if (u >= 1) {
+          const r = PS.swR;
+          PS.sw = 0;
+          PS.swOn = false;
+          PS.swR = null;
+          if (r) S.play("reveal", r);
+        }
+      }
+    } else PS.sw = 0;
     if (playG.visible) {
       PS.t += dt;
-      playG.scale.setScalar(Math.max(0.001, 1 - PS.out) * L.k);
-      playG.position.y = PS.cy;
+      playG.scale.setScalar(
+        Math.max(0.001, 1 - PS.out) * L.k * (1 - PS.sw * 0.2)
+      );
+      playG.position.y = PS.cy - PS.sw * 1.5;
       playG.rotation.y = damp(
         playG.rotation.y,
         Math.sin(t * 0.45) * 0.035,
@@ -5147,7 +5717,7 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
         dt
       );
       PS.rx = damp(PS.rx, 0, 3, dt);
-      playG.rotation.x = PS.rx;
+      playG.rotation.x = PS.rx - PS.sw * 0.62;
       const land = RM ? 1 : easeBack(PS.t / 0.55);
       pSlab.position.y = pSlab.userData.y + (1 - land) * 1.6;
       pSlab.scale.setScalar(Math.max(0.001, 0.7 + 0.3 * land));
@@ -5918,8 +6488,10 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
       route !== "quizzes" &&
       route !== "join" &&
       !host &&
+      !onShow &&
+      !onChart &&
       !isHome; /* on the public quizzes page the only cards are the real ones */
-    const barsOn = route === "reports" || route === "analysis" ? 1 : 0.2;
+    const barsOn = 0.2;
     bars.forEach((b, i) => {
       const u = b.userData;
       b.scale.y = damp(
@@ -5969,7 +6541,9 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
       conf.setMatrixAt(i, dummy.matrix);
     }
     conf.instanceMatrix.needsUpdate = true;
+    chart.tick(dt, t, onChart || onRecap);
     clearCard(dt, route);
+    rsProject();
     renderer.render(scene, cam);
   }
   raf = requestAnimationFrame(frame);
@@ -5989,6 +6563,14 @@ export function createStage({ canvas, THREE: T, stage: S, data: JV, onFail }) {
     "joinReset",
     "board",
     "go",
+    "room",
+    "screen",
+    "screenShow",
+    "screenLift",
+    "house",
+    "spot",
+    "hop",
+    "chart",
   ];
   function dispose() {
     if (dead) return;
