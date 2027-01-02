@@ -1,5 +1,6 @@
 <script setup>
 import { usePush } from "notivue";
+import { readApiError } from "@/composables/apiError";
 import { useListUserstore } from "~/store/userlist";
 import { useSessionStore } from "~~/store/session";
 
@@ -33,11 +34,6 @@ const handleStartDemo = async () => {
         Accept: "application/json",
       },
       onResponse({ response }) {
-        if (response.status != 202) {
-          requestPending.value = false;
-          toast.error("error while start quiz");
-          return;
-        }
         if (response.status == 202) {
           activeQuizId.value = response._data.data;
           requestPending.value = false;
@@ -45,7 +41,7 @@ const handleStartDemo = async () => {
       },
     });
   } catch (error) {
-    toast.error(error.message);
+    toast.error(readApiError(error, "Error while starting quiz."));
     requestPending.value = false;
     return;
   }
