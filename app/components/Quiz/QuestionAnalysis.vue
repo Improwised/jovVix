@@ -131,6 +131,7 @@ const userResultChip = computed(() => {
           type="button"
           class="grid size-9 place-items-center rounded-[8px] border-[2px] border-jv-ink bg-jv-yellow text-jv-ink shadow-brutal-sm transition-transform hover:rotate-[2deg] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
           title="Edit question"
+          :aria-label="props.order ? `Edit question ${props.order}` : 'Edit question'"
           @click="editQuestion(props.question?.question_id)"
         >
           <Pencil class="size-4" :stroke-width="2.4" />
@@ -139,6 +140,7 @@ const userResultChip = computed(() => {
           type="button"
           class="grid size-9 place-items-center rounded-[8px] border-[2px] border-jv-ink bg-jv-coral text-white shadow-brutal-sm transition-transform hover:rotate-[-2deg] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
           title="Delete question"
+          :aria-label="props.order ? `Delete question ${props.order}` : 'Delete question'"
           @click="showDeleteDialog = true"
         >
           <Trash2 class="size-4" :stroke-width="2.4" />
