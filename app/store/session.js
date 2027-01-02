@@ -120,7 +120,11 @@ export const useSessionStore = defineStore(
       {
         key: "session-store-play",
         pick: ["playSession"],
-        storage: import.meta.client ? window.sessionStorage : undefined,
+        // Read in the calls, as in plugins/pinia-persistedstate.client.ts.
+        storage: {
+          getItem: (key) => sessionStorage.getItem(key),
+          setItem: (key, value) => sessionStorage.setItem(key, value),
+        },
       },
     ],
   }
